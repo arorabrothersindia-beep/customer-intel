@@ -28,6 +28,10 @@ Source: [PRD.md](PRD.md) (Oct 23, 2026). Decisions below resolve gaps with defau
 | D12 | LLM router "provider-agnostic" | Interface is provider-agnostic; R1 ships the Anthropic adapter (claude-haiku-5-5 cheap tier, claude-sonnet-5-5 pitch tier) plus a stub for Ollama/local mode |
 | D13 | Search adapter off by default | Records with no URL and only free-mail go to the review queue with a "need website" fix suggestion |
 | D14 | Python version | 3.13 locally and in Docker; dependencies locked with uv |
+| D15 | Budget cap is checked before each step, not mid-step | A step already running finishes; spend can exceed the cap by at most one step's cost. Keep step costs small (one LLM call or one provider fetch per step) |
+| D16 | Some networks (DNS64/NAT64) return 64:ff9b::/96 addresses for every IPv4 host | The SSRF guard judges the embedded IPv4 address instead of blocking the prefix; local-use NAT64 (64:ff9b:1::/48) stays blocked |
+| D17 | trafilatura/lxml are native and untested under Smart App Control | Website text extraction uses the stdlib HTML parser for now (title, meta, JSON-LD, visible text, links); revisit with trafilatura inside Docker if extraction quality falls short in M5 |
+| D18 | Website resolution weights (name 0.45, page text 0.20, domain 0.20, provenance 0.15, city +0.05) | Starting values; tune on the 30-customer test set before the M2 gate |
 
 ## Stack
 

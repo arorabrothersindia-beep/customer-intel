@@ -23,6 +23,12 @@ uv run python -m uvicorn app.main:app --reload
 
 The Compose database listens on `127.0.0.1:5433` (`POSTGRES_PORT`), so it doesn't clash with a local PostgreSQL on 5432. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and stalls.
 
+Research runs in a separate worker process (Compose runs it as the `worker` service):
+
+```powershell
+uv run python -m app.worker
+```
+
 Sign in at http://127.0.0.1:8000/login. Admins add users under **Users**; leads upload lists under **Uploads**.
 
 Health check: http://127.0.0.1:8000/healthz. API docs: http://127.0.0.1:8000/api/v1/docs.

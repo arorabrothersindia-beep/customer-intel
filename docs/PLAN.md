@@ -25,11 +25,16 @@ Not in M1, carried forward: admin TOTP and login-attempt pruning (Phase 3); OAut
 
 ## M2 Batch runner and website resolution (F4, F13, FR-6, FR-18)
 Postgres job queue + worker, per-row status, pause/resume/cancel, retry, budget cap; safe crawler; website resolution with confidence and review queue.
-- [ ] Worker resumes a killed run from its last good step
-- [ ] Pause/resume/cancel and batch budget cap stop work within one step
-- [ ] Crawler: robots.txt, blocks private/metadata IPs (incl. DNS rebinding), redirect/size/time caps, per-domain rate limit
-- [ ] Website from URL or non-free-mail domain; name match confirms; < 0.8 confidence to review
-- [ ] Gate: 90% correct websites on the resolvable part of the 30-customer test set
+- [x] Worker resumes a killed run from its last good step (lease expiry; step not repeated)
+- [x] Pause/resume/cancel and batch budget cap stop work within one step (cap overshoot at most one step's cost, D15)
+- [x] Failed steps retry with backoff, then fail with the exception type only (no page text in errors)
+- [x] Crawler: robots.txt, blocks private/metadata IPs at connect time (DNS rebinding, NAT64, IPv4-mapped), redirect/size/time caps, gzip-bomb cap, per-domain rate limit; real HTTPS verified incl. bad-cert rejection
+- [x] Website from URL or non-free-mail domain; name match confirms; < 0.8 confidence to review; parked domains rejected; unreachable sites become report gaps
+- [x] Review queue: confirm / reject / enter URL; confirmed customers resume their run
+- [x] Every migration applies over existing rows and downgrades (test)
+- [ ] Gate: 90% correct websites on the resolvable part of the 30-customer test set (BLOCKED: needs Finn's hand-verified test set)
+
+Status: DONE except the test-set gate.
 
 ## M3 Social discovery and verification (F5, FR-7..9, SI-6)
 - [ ] Links from JSON-LD sameAs, footer, contact page, embeds; never a phone/email query (test asserts no such outbound call)
