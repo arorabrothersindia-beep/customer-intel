@@ -25,6 +25,9 @@ BatchStatus = Literal["uploaded", "imported", "failed"]
 CustomerKind = Literal["company", "individual"]
 CustomerStatus = Literal["imported", "ready", "needs_fix", "merged"]
 DuplicateStatus = Literal["open", "merged", "dismissed"]
+ResearchStatus = Literal["idle", "running", "paused", "cancelled", "done"]
+RunStatus = Literal["queued", "running", "done", "partial", "review", "failed", "cancelled"]
+WebsiteStatus = Literal["unresolved", "confirmed", "review", "rejected", "missing"]
 
 
 def _enum(*values: str, name: str) -> Enum:
@@ -113,6 +116,13 @@ class ImportBatch(UUIDPk, Timestamped, TenantScoped, Base):
     file_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     # [{"row": 7, "reason": "..."}]; reasons never contain cell values.
     rejected_rows: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    research_status: Mapped[ResearchStatus] = mapped_column(
+        _enum("idle", "running", "paused", "cancelled", "done", name="research_status"),
+        default="idle",
+        server_default="idle",
+    )
+    # Why the run is paused or stopped, e.g. "Budget cap reached"; shown to leads.
+    research_note: Mapped[str | None] = mapped_column(String(300))
 
 
 class Customer(UUIDPk, Timestamped, TenantScoped, Base):
@@ -143,6 +153,78 @@ class Customer(UUIDPk, Timestamped, TenantScoped, Base):
     merged_into_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id"))
     notes: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[dt.datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+    # Website resolution (FR-6). website_url above is what the file supplied.
+    website_status: Mapped[WebsiteStatus] = mapped_column(
+        _enum("unresolved", "confirmed", "review", "rejected", "missing", name="website_status"),
+        default="unresolved",
+        server_default="unresolved",
+    )
+    resolved_website: Mapped[str | None] = mapped_column(String(2048))
+    website_confidence: Mapped[float | None]
+    website_source: Mapped[str | None] = mapped_column(String(20))  # supplied|email|manual
+    website_signals: Mapped[dict[str, Any] | None]
+
+
+class ResearchRun(UUIDPk, Timestamped, TenantScoped, Base):
+    """One customer's pass through the pipeline; also the job-queue row."""
+
+    __tablename__ = "research_runs"
+    __table_args__ = (
+        Index("ix_research_runs_tenant_customer_started", "tenant_id", "customer_id", "started_at"),
+        Index("ix_research_runs_claim", "status", "next_attempt_at"),
+        Index("ix_research_runs_batch_status", "batch_id", "status"),
+    )
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    batch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("import_batches.id"))
+    status: Mapped[RunStatus] = mapped_column(
+        _enum(
+            "queued",
+            "running",
+            "done",
+            "partial",
+            "review",
+            "failed",
+            "cancelled",
+            name="run_status",
+        ),
+        default="queued",
+    )
+    # Last completed step; a resumed run continues after it.
+    step: Mapped[str | None] = mapped_column(String(40))
+    attempts: Mapped[int] = mapped_column(default=0)
+    next_attempt_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+    locked_by: Mapped[str | None] = mapped_column(String(100))
+    lease_until: Mapped[dt.datetime | None]
+    cost_inr: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=Decimal(0))
+    started_at: Mapped[dt.datetime | None]
+    finished_at: Mapped[dt.datetime | None]
+    error: Mapped[str | None] = mapped_column(String(500))
+    # Honest gaps for the report, e.g. ["website unreachable"].
+    gaps: Mapped[dict[str, Any]] = mapped_column(default=dict)
+
+
+class Source(UUIDPk, TenantScoped, Base):
+    """Immutable capture of a fetched page (SI-1); doubles as the crawl cache."""
+
+    __tablename__ = "sources"
+    __table_args__ = (Index("ix_sources_tenant_customer", "tenant_id", "customer_id"),)
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("research_runs.id", ondelete="SET NULL")
+    )
+    url: Mapped[str] = mapped_column(String(2048))
+    final_url: Mapped[str] = mapped_column(String(2048))
+    fetched_at: Mapped[dt.datetime]
+    http_status: Mapped[int]
+    content_type: Mapped[str | None] = mapped_column(String(100))
+    content_hash: Mapped[str] = mapped_column(String(64))  # SHA-256 of the raw body
+    raw: Mapped[bytes] = mapped_column(LargeBinary)  # body as fetched, size-capped
+    title: Mapped[str | None] = mapped_column(String(500))
+    text: Mapped[str | None] = mapped_column(Text)  # extracted visible text
+    adapter: Mapped[str] = mapped_column(String(40))  # e.g. "website:1"
 
 
 class CustomerPii(TenantScoped, Base):

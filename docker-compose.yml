@@ -27,5 +27,16 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
 
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+    stop_grace_period: 30s
+
 volumes:
   pgdata:

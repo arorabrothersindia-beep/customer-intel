@@ -1,0 +1,318 @@
+"""Postgres-backed job queue for research runs (FR-18).
+
+research_runs rows are the queue. Workers claim with FOR UPDATE SKIP LOCKED and hold a
+lease; a run whose lease expires (worker crashed) is reclaimed and resumes after its last
+completed step. Batch controls (pause, resume, cancel, budget cap) are checked between steps.
+"""
+
+import datetime as dt
+import logging
+import uuid
+from collections.abc import Sequence
+from decimal import Decimal
+
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.orm import Session
+
+from app import audit
+from app.config import Settings
+from app.crawl.fetcher import PageFetcher
+from app.db.session import system_session, tenant_session
+from app.models import Customer, ImportBatch, ResearchRun, ResearchStatus
+from app.research.pipeline import DEFAULT_STEPS, Step, StepContext
+
+log = logging.getLogger(__name__)
+
+TERMINAL = ("done", "partial", "review", "failed", "cancelled")
+
+
+class BatchControlError(ValueError):
+    pass
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+# --- batch controls (called from the web app, inside a tenant session) -------------------
+
+
+def start_research(
+    db: Session,
+    *,
+    batch: ImportBatch,
+    budget_cap_inr: Decimal | None,
+    user_id: uuid.UUID,
+    ip: str | None,
+) -> int:
+    """Queue a run for every researchable customer without an active or finished run."""
+    if batch.status != "imported":
+        raise BatchControlError("Import the file before starting research")
+    if batch.research_status == "running":
+        raise BatchControlError("Research is already running")
+    has_run = select(ResearchRun.customer_id).where(
+        ResearchRun.batch_id == batch.id, ResearchRun.status != "cancelled"
+    )
+    customers = db.scalars(
+        select(Customer).where(
+            Customer.batch_id == batch.id,
+            Customer.status == "ready",
+            Customer.suppressed.is_(False),
+            Customer.id.not_in(has_run),
+        )
+    ).all()
+    db.add_all(
+        ResearchRun(tenant_id=batch.tenant_id, customer_id=c.id, batch_id=batch.id)
+        for c in customers
+    )
+    batch.budget_cap_inr = budget_cap_inr
+    batch.research_status = "running"
+    batch.research_note = None
+    audit.record(
+        db,
+        tenant_id=batch.tenant_id,
+        user_id=user_id,
+        action="research.started",
+        target=str(batch.id),
+        ip=ip,
+        details={"queued": len(customers), "budget_cap_inr": str(budget_cap_inr)},
+    )
+    return len(customers)
+
+
+def set_research_status(
+    db: Session,
+    *,
+    batch: ImportBatch,
+    action: str,
+    user_id: uuid.UUID,
+    ip: str | None,
+) -> None:
+    allowed: dict[str, tuple[set[ResearchStatus], ResearchStatus]] = {
+        "pause": ({"running"}, "paused"),
+        "resume": ({"paused"}, "running"),
+        "cancel": ({"running", "paused"}, "cancelled"),
+    }
+    if action not in allowed:
+        raise BatchControlError("Unknown action")
+    sources, target = allowed[action]
+    if batch.research_status not in sources:
+        raise BatchControlError(f"Cannot {action} research that is {batch.research_status}")
+    if action == "resume" and _budget_exhausted(db, batch):
+        raise BatchControlError("Budget cap reached; raise the cap before resuming")
+    batch.research_status = target
+    batch.research_note = None
+    if action == "cancel":
+        db.execute(
+            update(ResearchRun)
+            .where(ResearchRun.batch_id == batch.id, ResearchRun.status == "queued")
+            .values(status="cancelled", finished_at=_now())
+        )
+    audit.record(
+        db,
+        tenant_id=batch.tenant_id,
+        user_id=user_id,
+        action=f"research.{target}",
+        target=str(batch.id),
+        ip=ip,
+    )
+
+
+def _budget_exhausted(db: Session, batch: ImportBatch) -> bool:
+    if batch.budget_cap_inr is None:
+        return False
+    spent = db.scalar(
+        select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
+            ResearchRun.batch_id == batch.id
+        )
+    )
+    return Decimal(spent or 0) >= batch.budget_cap_inr
+
+
+def requeue_after_review(db: Session, *, customer: Customer) -> None:
+    """A lead resolved the review item: continue that customer's run after its last step."""
+    run = db.scalar(
+        select(ResearchRun)
+        .where(
+            ResearchRun.customer_id == customer.id, ResearchRun.status.in_(("review", "partial"))
+        )
+        .order_by(ResearchRun.created_at.desc())
+        .limit(1)
+    )
+    if run is None:
+        return
+    run.status = "queued"
+    run.next_attempt_at = _now()
+    run.finished_at = None
+    batch = db.get(ImportBatch, run.batch_id)
+    # A finished batch wakes up for this one run; paused or cancelled batches stay as they are.
+    if batch is not None and batch.research_status == "done":
+        batch.research_status = "running"
+
+
+# --- worker side (system sessions: a worker serves every tenant) -------------------------
+
+
+def claim_next(worker_id: str, settings: Settings) -> uuid.UUID | None:
+    now = _now()
+    with system_session() as db:
+        run = db.scalar(
+            select(ResearchRun)
+            .join(ImportBatch, ImportBatch.id == ResearchRun.batch_id)
+            .where(
+                ImportBatch.research_status == "running",
+                or_(
+                    (ResearchRun.status == "queued") & (ResearchRun.next_attempt_at <= now),
+                    (ResearchRun.status == "running") & (ResearchRun.lease_until < now),
+                ),
+            )
+            .order_by(ResearchRun.next_attempt_at)
+            .limit(1)
+            .with_for_update(skip_locked=True, of=ResearchRun)
+        )
+        if run is None:
+            return None
+        run.attempts += 1
+        if run.attempts > settings.run_max_attempts:
+            run.status = "failed"
+            run.error = run.error or "Gave up after repeated failures"
+            run.finished_at = now
+            run.locked_by = None
+            db.commit()
+            _finish_batch_if_complete(run.batch_id)
+            return None
+        run.status = "running"
+        run.locked_by = worker_id
+        run.lease_until = now + dt.timedelta(seconds=settings.run_lease_seconds)
+        run.started_at = run.started_at or now
+        db.commit()
+        return run.id
+
+
+def process_run(
+    run_id: uuid.UUID,
+    *,
+    worker_id: str,
+    fetcher: PageFetcher,
+    settings: Settings,
+    steps: Sequence[Step] = DEFAULT_STEPS,
+) -> None:
+    with system_session() as db:
+        tenant_id = db.scalar(select(ResearchRun.tenant_id).where(ResearchRun.id == run_id))
+    if tenant_id is None:
+        return
+    with tenant_session(tenant_id) as db:
+        run = db.get(ResearchRun, run_id)
+        if run is None or run.locked_by != worker_id:
+            return
+        try:
+            _run_steps(
+                db, run, worker_id=worker_id, fetcher=fetcher, settings=settings, steps=steps
+            )
+        except Exception as exc:
+            db.rollback()
+            _record_failure(db, run_id, exc, settings)
+    _finish_batch_if_complete_for(run_id)
+
+
+def _run_steps(
+    db: Session,
+    run: ResearchRun,
+    *,
+    worker_id: str,
+    fetcher: PageFetcher,
+    settings: Settings,
+    steps: Sequence[Step],
+) -> None:
+    names = [name for name, _ in steps]
+    start = names.index(run.step) + 1 if run.step in names else 0
+    customer = db.get(Customer, run.customer_id)
+    batch = db.get(ImportBatch, run.batch_id)
+    if customer is None or batch is None:
+        run.status = "failed"
+        run.error = "Customer or batch no longer exists"
+        _release(run)
+        db.commit()
+        return
+
+    for name, func_ in steps[start:]:
+        db.refresh(batch)
+        if batch.research_status == "paused":
+            run.status = "queued"
+            _release(run)
+            db.commit()
+            return
+        if batch.research_status == "cancelled" or customer.suppressed:
+            run.status = "cancelled"
+            run.finished_at = _now()
+            _release(run)
+            db.commit()
+            return
+        if _budget_exhausted(db, batch):
+            batch.research_status = "paused"
+            batch.research_note = f"Budget cap of Rs {batch.budget_cap_inr} reached"
+            run.status = "queued"
+            _release(run)
+            db.commit()
+            return
+
+        result = func_(StepContext(db, run, customer, fetcher, settings))
+        run.step = name
+        run.cost_inr += result.cost_inr
+        if result.gaps:
+            run.gaps = {"items": [*run.gaps.get("items", []), *result.gaps]}
+        run.lease_until = _now() + dt.timedelta(seconds=settings.run_lease_seconds)
+        if result.stop_with is not None:
+            run.status = result.stop_with
+            run.finished_at = _now()
+            _release(run)
+            db.commit()
+            return
+        db.commit()
+
+    run.status = "partial" if run.gaps.get("items") else "done"
+    run.finished_at = _now()
+    _release(run)
+    db.commit()
+
+
+def _release(run: ResearchRun) -> None:
+    run.locked_by = None
+    run.lease_until = None
+
+
+def _record_failure(db: Session, run_id: uuid.UUID, exc: Exception, settings: Settings) -> None:
+    # Exception text can quote page content; store the type only.
+    log.warning("research run %s failed: %s", run_id, type(exc).__name__)
+    run = db.get(ResearchRun, run_id)
+    if run is None:
+        return
+    run.error = f"{type(exc).__name__} during step after {run.step or 'start'}"[:500]
+    _release(run)
+    if run.attempts >= settings.run_max_attempts:
+        run.status = "failed"
+        run.finished_at = _now()
+    else:
+        run.status = "queued"
+        run.next_attempt_at = _now() + dt.timedelta(seconds=30 * 2 ** (run.attempts - 1))
+    db.commit()
+
+
+def _finish_batch_if_complete_for(run_id: uuid.UUID) -> None:
+    with system_session() as db:
+        batch_id = db.scalar(select(ResearchRun.batch_id).where(ResearchRun.id == run_id))
+    if batch_id is not None:
+        _finish_batch_if_complete(batch_id)
+
+
+def _finish_batch_if_complete(batch_id: uuid.UUID) -> None:
+    with system_session() as db:
+        open_runs = db.scalar(
+            select(func.count())
+            .select_from(ResearchRun)
+            .where(ResearchRun.batch_id == batch_id, ResearchRun.status.not_in(TERMINAL))
+        )
+        batch = db.get(ImportBatch, batch_id)
+        if batch is not None and open_runs == 0 and batch.research_status == "running":
+            batch.research_status = "done"
+            db.commit()
