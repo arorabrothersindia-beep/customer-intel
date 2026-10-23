@@ -28,6 +28,8 @@ DuplicateStatus = Literal["open", "merged", "dismissed"]
 ResearchStatus = Literal["idle", "running", "paused", "cancelled", "done"]
 RunStatus = Literal["queued", "running", "done", "partial", "review", "failed", "cancelled"]
 WebsiteStatus = Literal["unresolved", "confirmed", "review", "rejected", "missing"]
+AccountType = Literal["business", "creator", "personal", "unknown"]
+SocialStatus = Literal["accepted", "review", "rejected"]
 
 
 def _enum(*values: str, name: str) -> Enum:
@@ -203,6 +205,38 @@ class ResearchRun(UUIDPk, Timestamped, TenantScoped, Base):
     error: Mapped[str | None] = mapped_column(String(500))
     # Honest gaps for the report, e.g. ["website unreachable"].
     gaps: Mapped[dict[str, Any]] = mapped_column(default=dict)
+
+
+class SocialAccount(UUIDPk, Timestamped, TenantScoped, Base):
+    """A social profile found on the customer's website, with its match decision (FR-7..9)."""
+
+    __tablename__ = "social_accounts"
+    __table_args__ = (
+        UniqueConstraint("customer_id", "platform", "handle"),
+        Index("ix_social_accounts_customer_platform", "customer_id", "platform"),
+        Index("ix_social_accounts_tenant_status", "tenant_id", "status"),
+    )
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("research_runs.id", ondelete="SET NULL")
+    )
+    platform: Mapped[str] = mapped_column(String(20))
+    handle: Mapped[str] = mapped_column(String(120))
+    url: Mapped[str] = mapped_column(String(500))
+    account_type: Mapped[AccountType] = mapped_column(
+        _enum("business", "creator", "personal", "unknown", name="account_type"),
+        default="unknown",
+        server_default="unknown",
+    )
+    match_score: Mapped[float]
+    match_signals: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    status: Mapped[SocialStatus] = mapped_column(
+        _enum("accepted", "review", "rejected", name="social_status")
+    )
+    discovered_via: Mapped[str] = mapped_column(String(20))  # same_as|placement|...|manual
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[dt.datetime | None]
 
 
 class Source(UUIDPk, TenantScoped, Base):

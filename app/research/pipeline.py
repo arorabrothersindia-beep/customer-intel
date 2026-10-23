@@ -6,14 +6,18 @@ import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
+from urllib.parse import urlsplit
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.crawl.fetcher import PageFetcher
-from app.models import Customer, ResearchRun, RunStatus, Source
+from app.crawl.extract import PageFacts, extract
+from app.crawl.fetcher import FetchError, FetchResult, PageFetcher, decode_body
+from app.models import Customer, ResearchRun, RunStatus, SocialAccount, Source
 from app.research.inputs import ResearchInput
 from app.research.website import resolve_website
+from app.social.discovery import contact_pages, score_candidates, sightings_from_page
 
 WEBSITE_ADAPTER = "website:1"
 
@@ -49,24 +53,8 @@ def website_step(ctx: StepContext) -> StepResult:
         confirm_threshold=ctx.settings.website_confirm_threshold,
     )
     if result.page is not None:
-        page = result.page
-        title = result.facts.title if result.facts and result.facts.title else None
-        ctx.db.add(
-            Source(
-                tenant_id=customer.tenant_id,
-                customer_id=customer.id,
-                run_id=ctx.run.id,
-                url=page.url[:2048],
-                final_url=page.final_url[:2048],
-                fetched_at=dt.datetime.now(dt.UTC),
-                http_status=page.status,
-                content_type=(page.content_type or "")[:100] or None,
-                content_hash=hashlib.sha256(page.body).hexdigest(),
-                raw=page.body,
-                title=title[:500] if title else None,
-                text=result.facts.text if result.facts else None,
-                adapter=WEBSITE_ADAPTER,
-            )
+        _capture(
+            ctx, result.page, result.facts or extract(result.page.text(), result.page.final_url)
         )
     customer.website_status = result.outcome
     customer.resolved_website = result.url
@@ -81,5 +69,121 @@ def website_step(ctx: StepContext) -> StepResult:
     return StepResult(gaps=gaps)
 
 
-# Later milestones append social discovery, collection, analysis and reporting steps.
-DEFAULT_STEPS: list[Step] = [("website", website_step)]
+def _capture(ctx: StepContext, page: FetchResult, facts: PageFacts) -> Source:
+    """Store a fetched page immutably with its hash (SI-1)."""
+    source = Source(
+        tenant_id=ctx.customer.tenant_id,
+        customer_id=ctx.customer.id,
+        run_id=ctx.run.id,
+        url=page.url[:2048],
+        final_url=page.final_url[:2048],
+        fetched_at=dt.datetime.now(dt.UTC),
+        http_status=page.status,
+        content_type=(page.content_type or "")[:100] or None,
+        content_hash=hashlib.sha256(page.body).hexdigest(),
+        raw=page.body,
+        title=facts.title[:500] if facts.title else None,
+        text=facts.text,
+        adapter=WEBSITE_ADAPTER,
+    )
+    ctx.db.add(source)
+    return source
+
+
+def _homepage(ctx: StepContext) -> tuple[str, PageFacts] | None:
+    """The confirmed homepage: reuse this run's capture, else fetch it (manual confirmations)."""
+    customer = ctx.customer
+    source = ctx.db.scalar(
+        select(Source)
+        .where(Source.customer_id == customer.id, Source.adapter == WEBSITE_ADAPTER)
+        .order_by(Source.fetched_at.desc())
+        .limit(1)
+    )
+    if source is not None and _same_site(source.final_url, customer.resolved_website):
+        html = decode_body(source.raw, source.content_type)
+        return source.final_url, extract(html, source.final_url)
+    if not customer.resolved_website:
+        return None
+    try:
+        page = ctx.fetcher.fetch(customer.resolved_website)
+    except FetchError:
+        return None
+    if page.status >= 400:
+        return None
+    facts = extract(page.text(), page.final_url)
+    _capture(ctx, page, facts)
+    return page.final_url, facts
+
+
+def _same_site(a: str, b: str | None) -> bool:
+    def host(url: str) -> str:
+        return (urlsplit(url).hostname or "").removeprefix("www.")
+
+    return b is not None and host(a) == host(b)
+
+
+def social_step(ctx: StepContext) -> StepResult:
+    customer = ctx.customer
+    if customer.website_status != "confirmed":
+        return StepResult(gaps=["No confirmed website, so social profiles were not looked for"])
+    home = _homepage(ctx)
+    if home is None:
+        return StepResult(gaps=["Confirmed website could not be fetched for social links"])
+    home_url, home_facts = home
+
+    sightings = sightings_from_page(home_facts, home_url, "home")
+    for url in contact_pages(home_facts, home_url):
+        try:
+            page = ctx.fetcher.fetch(url)
+        except FetchError:
+            continue  # a missing contact page is not worth a gap
+        if page.status >= 400:
+            continue
+        facts = extract(page.text(), page.final_url)
+        _capture(ctx, page, facts)
+        sightings += sightings_from_page(facts, page.final_url, "contact")
+
+    candidates = score_candidates(
+        sightings, company_key=customer.company_key, domain=customer.business_domain
+    )
+    existing = {
+        (a.platform, a.handle): a
+        for a in ctx.db.scalars(
+            select(SocialAccount).where(SocialAccount.customer_id == customer.id)
+        )
+    }
+    for candidate in candidates:
+        ref = candidate.ref
+        account = existing.get((ref.platform, ref.handle))
+        if account is not None and account.decided_by is not None:
+            continue  # a lead already decided; never overwrite a human decision
+        if account is None:
+            account = SocialAccount(
+                tenant_id=customer.tenant_id,
+                customer_id=customer.id,
+                platform=ref.platform,
+                handle=ref.handle,
+                url=ref.url,
+                match_score=candidate.score,
+                status=candidate.status,
+                discovered_via=candidate.discovered_via,
+            )
+            ctx.db.add(account)
+        account.run_id = ctx.run.id
+        account.match_score = candidate.score
+        account.status = candidate.status
+        account.match_signals = candidate.signals
+        account.discovered_via = candidate.discovered_via
+        if ref.personal:
+            account.account_type = "personal"  # skipped and logged (FR-9)
+
+    gaps: list[str] = []
+    if not candidates:
+        gaps.append("No social profiles are linked from the website")
+    waiting = sum(1 for c in candidates if c.status == "review")
+    if waiting:
+        gaps.append(f"{waiting} social profile(s) awaiting review")
+    return StepResult(gaps=gaps)
+
+
+DEFAULT_STEPS: list[Step] = [("website", website_step), ("social", social_step)]
