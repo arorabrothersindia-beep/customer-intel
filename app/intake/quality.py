@@ -1,0 +1,135 @@
+"""Clean a mapped row (FR-3) and score its completeness with fix suggestions (FR-5).
+
+Suggestions never repeat field values: issue rows are stored outside the PII vault.
+"""
+
+from app.intake.normalize import (
+    clean_text,
+    company_key,
+    is_free_mail,
+    normalize_country,
+    normalize_email,
+    normalize_phone,
+    normalize_website,
+)
+from app.intake.records import CanonicalField, CleanRecord, Issue, MappedRow, Severity
+
+_SUGGESTIONS: dict[str, str] = {
+    "NOT_RESEARCHABLE": (
+        "Add the company name, the website, or a business email address; the record cannot be "
+        "researched without one of them."
+    ),
+    "MISSING_COMPANY": "Add the company name.",
+    "FREE_MAIL_NO_WEBSITE": (
+        "Email uses a free-mail provider and no website is given; ask the customer for their "
+        "website."
+    ),
+    "MISSING_WEBSITE": "Add the website if known; otherwise it is resolved from the email domain.",
+    "INVALID_WEBSITE": "Website is not a valid address; correct it or leave it blank.",
+    "INVALID_EMAIL": "Email address is not valid; correct or remove it.",
+    "MISSING_EMAIL": "Add a contact email address.",
+    "INVALID_PHONE": "Phone number is not valid for the country; check the digits and code.",
+    "PHONE_NEEDS_COUNTRY": "Add the country or an international (+) prefix to the phone number.",
+    "MISSING_PHONE": "Add a contact phone number.",
+    "MISSING_COUNTRY": "Add the country; it is needed to format phone numbers and match locations.",
+    "INVALID_COUNTRY": "Country is not recognized; use the country name or ISO code.",
+    "MISSING_CITY": "Add the city; it improves duplicate detection and profile matching.",
+}
+
+# Completeness weights, summing to 100.
+_WEIGHTS = {
+    "company": 25,
+    "website": 20,
+    "email": 15,
+    "phone": 15,
+    "country": 15,
+    "location": 5,
+    "contact": 5,
+}
+_DOMAIN_ONLY_WEBSITE_CREDIT = 15
+
+
+def _issue(
+    record: CleanRecord, code: str, field: CanonicalField | None, severity: Severity
+) -> None:
+    record.issues.append(
+        Issue(code=code, field=field, severity=severity, suggestion=_SUGGESTIONS[code])
+    )
+
+
+def clean_row(row: MappedRow) -> CleanRecord:
+    values = row.values
+    company_name = clean_text(values.get("company_name"))
+    contact_name = clean_text(values.get("contact_name"))
+    record = CleanRecord(
+        row_number=row.row_number,
+        kind="company" if company_name or not contact_name else "individual",
+        external_ref=clean_text(values.get("external_ref")),
+        company_name=company_name,
+        company_key=company_key(company_name),
+        contact_name=contact_name,
+        address=clean_text(values.get("address")),
+        city=clean_text(values.get("city")),
+        notes=clean_text(values.get("notes")),
+    )
+
+    raw_country = clean_text(values.get("country"))
+    record.country = normalize_country(raw_country)
+    if raw_country is None:
+        _issue(record, "MISSING_COUNTRY", "country", "warning")
+    elif record.country is None:
+        _issue(record, "INVALID_COUNTRY", "country", "warning")
+
+    email, domain, email_issue = normalize_email(values.get("email"))
+    record.email, record.email_domain = email, domain
+    record.is_free_mail = is_free_mail(domain)
+    if email_issue:
+        _issue(record, email_issue, "email", "warning")
+    elif email is None:
+        _issue(record, "MISSING_EMAIL", "email", "info")
+
+    phone, phone_issue = normalize_phone(values.get("phone"), record.country)
+    record.phone_e164 = phone
+    if phone_issue:
+        _issue(record, phone_issue, "phone", "warning")
+    elif clean_text(values.get("phone")) is None:
+        _issue(record, "MISSING_PHONE", "phone", "info")
+
+    website, host, website_issue = normalize_website(values.get("website"))
+    record.website, record.website_host = website, host
+    if website_issue:
+        _issue(record, website_issue, "website", "warning")
+
+    if not record.is_researchable:
+        _issue(record, "NOT_RESEARCHABLE", None, "blocker")
+    if company_name is None and record.kind == "company":
+        _issue(record, "MISSING_COMPANY", "company_name", "warning")
+    if website is None and website_issue is None:
+        if record.is_free_mail:
+            _issue(record, "FREE_MAIL_NO_WEBSITE", "website", "warning")
+        elif record.business_domain is None:
+            _issue(record, "MISSING_WEBSITE", "website", "info")
+    if record.city is None and record.address is None:
+        _issue(record, "MISSING_CITY", "city", "info")
+    return record
+
+
+def quality_score(record: CleanRecord) -> int:
+    score = 0
+    if record.company_name:
+        score += _WEIGHTS["company"]
+    if record.website:
+        score += _WEIGHTS["website"]
+    elif record.business_domain:
+        score += _DOMAIN_ONLY_WEBSITE_CREDIT
+    if record.email:
+        score += _WEIGHTS["email"]
+    if record.phone_e164:
+        score += _WEIGHTS["phone"]
+    if record.country:
+        score += _WEIGHTS["country"]
+    if record.city or record.address:
+        score += _WEIGHTS["location"]
+    if record.contact_name:
+        score += _WEIGHTS["contact"]
+    return score
