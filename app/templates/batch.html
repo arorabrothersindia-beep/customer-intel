@@ -97,10 +97,10 @@
 </table></div>
 {% endif %}
 
-<h2>Customers</h2>
+<h2 id="customers">Customers</h2>
 <p class="muted">Lowest data quality first. Contact details are kept in the encrypted vault and not shown here.</p>
 <div class="scroll"><table>
-  <tr><th>Row</th><th>Company</th><th>Kind</th><th>Location</th><th>Website / domain</th><th>Quality</th><th>Status</th><th>Research</th></tr>
+  <tr><th>Row</th><th>Company</th><th>Kind</th><th>Location</th><th>Website / domain</th><th>Quality</th><th>Status</th><th>Research</th><th>Social</th></tr>
   {% for c in customers %}
   <tr>
     <td>{{ c.source_row }}</td>
@@ -118,6 +118,18 @@
       {% if run %}<span class="pill {{ 'ready' if run.status == 'done' else ('warning' if run.status in ('review', 'partial') else ('blocker' if run.status == 'failed' else '')) }}">{{ run.status }}</span>
       {% for gap in run.gaps.get("items", []) %}<div class="muted">{{ gap }}</div>{% endfor %}
       {% else %}<span class="muted">–</span>{% endif %}
+    </td>
+    <td>
+      {% for a in profiles.get(c.id, []) %}
+      <div>{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.platform }}</a>
+        {% else %}<span class="muted">{{ a.platform }} (review)</span>{% endif %}</div>
+      {% endfor %}
+      {% if can_edit %}
+      <form method="post" action="/customers/{{ c.id }}/profiles" style="margin-top:4px">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <input name="url" placeholder="Add profile URL" aria-label="Add a social profile for {{ c.company_name or 'customer' }}" style="width:150px" required>
+      </form>
+      {% endif %}
     </td>
   </tr>
   {% endfor %}

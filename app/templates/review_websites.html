@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Website review</h1>
+{% set active = "websites" %}{% include "_review_tabs.html" %}
 <p class="muted">Customers whose website could not be confirmed automatically. Confirm the candidate,
 reject it, or enter the right address. Research continues once a website is confirmed.</p>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}

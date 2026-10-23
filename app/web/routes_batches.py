@@ -28,6 +28,7 @@ from app.models import (
     ImportBatch,
     MappingTemplate,
     ResearchRun,
+    SocialAccount,
 )
 from app.web.deps import AppSettings, Auth, Cipher, Csrf, Db, client_ip, render, require_role
 
@@ -248,6 +249,14 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
             .order_by(ResearchRun.created_at)
         ).all()
     }
+    profiles: dict[uuid.UUID, list[SocialAccount]] = {}
+    for account in db.scalars(
+        select(SocialAccount)
+        .join(Customer, Customer.id == SocialAccount.customer_id)
+        .where(Customer.batch_id == batch.id, SocialAccount.status != "rejected")
+        .order_by(SocialAccount.platform)
+    ):
+        profiles.setdefault(account.customer_id, []).append(account)
     not_yet_researched = db.scalar(
         select(func.count())
         .select_from(Customer)
@@ -284,6 +293,7 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
         latest_runs=latest_runs,
         spent=spent,
         not_yet_researched=not_yet_researched or 0,
+        profiles=profiles,
     )
 
 

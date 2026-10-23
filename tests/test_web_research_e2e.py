@@ -98,6 +98,12 @@ def _run_status(customer_id: uuid.UUID) -> str:
         return run.status
 
 
+def _run_gaps(customer_id: uuid.UUID) -> list[str]:
+    with system_session() as db:
+        run = db.scalars(select(ResearchRun).where(ResearchRun.customer_id == customer_id)).one()
+        return list(run.gaps.get("items", []))
+
+
 def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
     batch_id, ids = _seed_batch(seed)
@@ -124,7 +130,9 @@ def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
     assert (acme.website_status, acme.resolved_website) == ("confirmed", "http://acme-jewels.test")
     assert acme.website_confidence is not None
     assert acme.website_confidence >= 0.8
-    assert _run_status(ids["acme"]) == "done"
+    # Website confirmed; the site links no social profiles, which is recorded as a gap.
+    assert _run_status(ids["acme"]) == "partial"
+    assert _run_gaps(ids["acme"]) == ["No social profiles are linked from the website"]
     assert _customer(ids["plumber"]).website_status == "review"
     assert _run_status(ids["plumber"]) == "review"
     assert _customer(ids["parked"]).website_status == "rejected"
@@ -167,7 +175,11 @@ def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
 
     with serve() as (_site, fetcher):
         drain(worker_id="w1", fetcher=fetcher, settings=get_settings())
-    assert _run_status(ids["plumber"]) == "done"  # continued after the website step
+    # Continued after the website step: the social step ran (the manual site does not exist).
+    assert _run_status(ids["plumber"]) == "partial"
+    assert (
+        _run_gaps(ids["plumber"])[-1] == "Confirmed website could not be fetched for social links"
+    )
     assert _customer(ids["plumber"]).resolved_website == "https://stardiamonds.test"  # kept
 
     with system_session() as db:

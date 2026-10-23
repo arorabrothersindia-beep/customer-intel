@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Social profile review</h1>
+{% set active = "profiles" %}{% include "_review_tabs.html" %}
+<p class="muted">Profiles found on customers' websites that could not be matched with confidence.
+Accept only if the profile clearly belongs to the customer's business. Personal accounts are never analyzed.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if rows %}
+<div class="scroll"><table>
+  <tr><th>Customer</th><th>Profile</th><th>Score</th><th>Why</th><th>Decision</th></tr>
+  {% for account, customer in rows %}
+  {% set s = account.match_signals or {} %}
+  <tr>
+    <td>{{ customer.company_name or "(no company name)" }}
+      <div class="muted">{{ customer.resolved_website or "" }}</div></td>
+    <td>{{ account.platform }}<div><a href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ account.handle }}</a></div></td>
+    <td>{{ "%.2f"|format(account.match_score) }}</td>
+    <td class="muted">
+      {% set where = {"same_as": "site's structured data", "placement": "site header/footer",
+                      "embed": "embedded feed", "contact_page": "contact/about page",
+                      "body": "page text", "manual": "added by hand"} %}
+      linked from {% for v in (s.get("via") or [account.discovered_via]) %}{{ where.get(v, v) }}{% if not loop.last %}, {% endif %}{% endfor %}
+      · on {{ s.get("pages", 1) }} page{{ "s" if s.get("pages", 1) != 1 }}
+      · name match {{ s.get("handle_similarity", 0) }}
+      {% if s.get("multiple_candidates") %}<div>several {{ account.platform }} profiles on the site: {{ s.multiple_candidates|join(", ") }}</div>{% endif %}
+    </td>
+    <td>
+      {% for action, label, cls in (("accept", "Accept", ""), ("reject", "Reject", "secondary")) %}
+      <form class="inline" method="post" action="/review/profiles/{{ account.id }}">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <input type="hidden" name="action" value="{{ action }}"><button class="{{ cls }}">{{ label }}</button>
+      </form>
+      {% endfor %}
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<p class="muted">Nothing to review.</p>
+{% endif %}
+{% endblock %}

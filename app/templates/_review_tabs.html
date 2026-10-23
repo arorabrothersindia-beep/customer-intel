@@ -1,0 +1,6 @@
+{% if counts %}
+<p>
+  <a href="/review/websites" class="pill {{ 'ready' if active == 'websites' else '' }}">Websites · {{ counts.websites }}</a>
+  <a href="/review/profiles" class="pill {{ 'ready' if active == 'profiles' else '' }}">Social profiles · {{ counts.profiles }}</a>
+</p>
+{% endif %}

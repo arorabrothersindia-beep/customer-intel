@@ -4,12 +4,13 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.auth.service import AuthContext
-from app.models import Customer, ImportBatch
+from app.models import Customer, ImportBatch, SocialAccount
 from app.research.queue import BatchControlError, set_research_status, start_research
 from app.research.review import ReviewError, resolve_website_review
+from app.social.review import ProfileReviewError, add_profile, decide_profile
 from app.web.deps import Csrf, Db, client_ip, render, require_role
 
 router = APIRouter()
@@ -65,6 +66,18 @@ def research_control(
     return RedirectResponse(f"/batches/{batch.id}", status_code=303)
 
 
+def _review_counts(db: Db) -> dict[str, int]:
+    websites = db.scalar(
+        select(func.count())
+        .select_from(Customer)
+        .where(Customer.website_status.in_(("review", "missing")), Customer.status != "merged")
+    )
+    profiles = db.scalar(
+        select(func.count()).select_from(SocialAccount).where(SocialAccount.status == "review")
+    )
+    return {"websites": websites or 0, "profiles": profiles or 0}
+
+
 @router.get("/review/websites")
 def website_review_page(request: Request, db: Db, ctx: Lead, error: str | None = None) -> Response:
     customers = db.scalars(
@@ -73,7 +86,82 @@ def website_review_page(request: Request, db: Db, ctx: Lead, error: str | None =
         .order_by(Customer.website_confidence.desc().nulls_last(), Customer.company_name)
         .limit(200)
     ).all()
-    return render(request, "review_websites.html", ctx, customers=customers, error=error)
+    return render(
+        request,
+        "review_websites.html",
+        ctx,
+        customers=customers,
+        error=error,
+        counts=_review_counts(db),
+    )
+
+
+def _profiles_page(request: Request, db: Db, ctx: AuthContext, error: str | None) -> Response:
+    rows = db.execute(
+        select(SocialAccount, Customer)
+        .join(Customer, Customer.id == SocialAccount.customer_id)
+        .where(SocialAccount.status == "review", Customer.status != "merged")
+        .order_by(Customer.company_name, SocialAccount.platform, SocialAccount.match_score.desc())
+        .limit(300)
+    ).all()
+    response = render(
+        request,
+        "review_profiles.html",
+        ctx,
+        rows=rows,
+        error=error,
+        counts=_review_counts(db),
+    )
+    if error:
+        response.status_code = 400
+    return response
+
+
+@router.get("/review/profiles")
+def profile_review_page(request: Request, db: Db, ctx: Lead) -> Response:
+    return _profiles_page(request, db, ctx, None)
+
+
+@router.post("/review/profiles/{account_id}", dependencies=[Csrf])
+def profile_review_action(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    account_id: uuid.UUID,
+    action: Annotated[Literal["accept", "reject"], Form()],
+) -> Response:
+    account = db.get(SocialAccount, account_id)
+    if account is None:
+        raise HTTPException(status_code=404)
+    try:
+        decide_profile(
+            db, account=account, action=action, user_id=ctx.user_id, ip=client_ip(request)
+        )
+    except ProfileReviewError as exc:
+        db.rollback()
+        return _profiles_page(request, db, ctx, str(exc))
+    db.commit()
+    return RedirectResponse("/review/profiles", status_code=303)
+
+
+@router.post("/customers/{customer_id}/profiles", dependencies=[Csrf])
+def add_profile_action(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    customer_id: uuid.UUID,
+    url: Annotated[str, Form(max_length=500)],
+) -> Response:
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(status_code=404)
+    try:
+        add_profile(db, customer=customer, url=url, user_id=ctx.user_id, ip=client_ip(request))
+    except ProfileReviewError as exc:
+        db.rollback()
+        return _profiles_page(request, db, ctx, str(exc))
+    db.commit()
+    return RedirectResponse(f"/batches/{customer.batch_id}#customers", status_code=303)
 
 
 @router.post("/review/websites/{customer_id}", dependencies=[Csrf])
