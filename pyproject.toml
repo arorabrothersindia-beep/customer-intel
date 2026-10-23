@@ -20,6 +20,7 @@ dependencies = [
     "email-validator>=2.2",
     "pycountry>=24.6",
     "rapidfuzz>=3.10",
+    "argon2-cffi>=23.1",
 ]
 
 [dependency-groups]
@@ -43,7 +44,8 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "ASYNC", "PT"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# Tests use fixed fake passwords and query a fixed list of table names.
+"tests/**" = ["S101", "S105", "S106", "S608"]
 
 # pyright instead of mypy: mypy 2.x needs a compiled runtime (librt) that Smart App Control
 # blocks on the dev machine; pyright runs on the signed node.exe.
