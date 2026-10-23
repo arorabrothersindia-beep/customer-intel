@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Customer uploads</h1>
+{% if auth.role in ("admin", "lead") %}
+<div class="card">
+  <form method="post" action="/batches" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+    <label for="file">Upload a customer list (.xlsx or .csv, up to 5,000 rows)</label>
+    <input id="file" name="file" type="file" accept=".xlsx,.csv" required>
+    <button>Upload</button>
+  </form>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+</div>
+{% endif %}
+<h2>Previous uploads</h2>
+{% if batches %}
+<div class="scroll"><table>
+  <tr><th>File</th><th>Rows</th><th>Status</th><th>Uploaded</th></tr>
+  {% for b in batches %}
+  <tr>
+    <td><a href="/batches/{{ b.id }}{% if b.status == 'uploaded' %}/mapping{% endif %}">{{ b.file_name }}</a></td>
+    <td>{{ b.row_count }}</td>
+    <td><span class="pill">{{ b.status }}</span></td>
+    <td class="muted">{{ b.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<p class="muted">No uploads yet.</p>
+{% endif %}
+{% endblock %}

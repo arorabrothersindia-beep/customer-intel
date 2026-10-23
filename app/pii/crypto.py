@@ -53,16 +53,21 @@ class PiiCipher:
         self._index_key = index_key
 
     def encrypt(self, plaintext: str, *, context: bytes) -> bytes:
-        nonce = os.urandom(_NONCE_LEN)
-        ciphertext = self._aead.encrypt(nonce, plaintext.encode(), context)
-        return bytes([_VERSION]) + nonce + ciphertext
+        return self.encrypt_bytes(plaintext.encode(), context=context)
 
     def decrypt(self, token: bytes, *, context: bytes) -> str:
+        return self.decrypt_bytes(token, context=context).decode()
+
+    def encrypt_bytes(self, plaintext: bytes, *, context: bytes) -> bytes:
+        nonce = os.urandom(_NONCE_LEN)
+        return bytes([_VERSION]) + nonce + self._aead.encrypt(nonce, plaintext, context)
+
+    def decrypt_bytes(self, token: bytes, *, context: bytes) -> bytes:
         if len(token) < 1 + _NONCE_LEN + 16 or token[0] != _VERSION:
             raise PiiDecryptError("Unsupported or truncated ciphertext")
         nonce = token[1 : 1 + _NONCE_LEN]
         try:
-            return self._aead.decrypt(nonce, token[1 + _NONCE_LEN :], context).decode()
+            return self._aead.decrypt(nonce, token[1 + _NONCE_LEN :], context)
         except InvalidTag as exc:
             raise PiiDecryptError("Ciphertext failed authentication") from exc
 

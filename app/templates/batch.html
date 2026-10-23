@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ batch.file_name }}</h1>
+<div class="stats">
+  <div class="card"><b>{{ batch.row_count }}</b>rows in file</div>
+  <div class="card"><b>{{ status_counts.get("ready", 0) }}</b>ready to research</div>
+  <div class="card"><b>{{ status_counts.get("needs_fix", 0) }}</b>need fixing first</div>
+  <div class="card"><b>{{ rejected|length }}</b>rejected rows</div>
+  <div class="card"><b>{{ duplicates|length }}</b>possible duplicates</div>
+  <div class="card"><b>{{ avg_score if avg_score is not none else "–" }}</b>avg. data quality</div>
+</div>
+
+{% if can_edit %}
+<p><a class="button" href="/batches/{{ batch.id }}/needs-fixing.csv">Download needs-fixing list</a></p>
+{% endif %}
+
+{% if issue_counts %}
+<h2>Data quality issues</h2>
+<div class="scroll"><table>
+  <tr><th>Issue</th><th>Severity</th><th>Records</th></tr>
+  {% for code, severity, count in issue_counts %}
+  <tr><td>{{ code }}</td><td><span class="pill {{ severity }}">{{ severity }}</span></td><td>{{ count }}</td></tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+
+<h2 id="duplicates">Possible duplicates</h2>
+{% if duplicates %}
+<div class="scroll"><table>
+  <tr><th>Customer A</th><th>Customer B</th><th>Matched on</th>{% if can_edit %}<th>Decision</th>{% endif %}</tr>
+  {% for d in duplicates %}
+  {% set a = by_id[d.customer_a_id] %}{% set b = by_id[d.customer_b_id] %}
+  <tr>
+    <td>{{ a.company_name or "(no company)" }}<div class="muted">row {{ a.source_row }} · {{ a.city or "" }} {{ a.country or "" }}</div></td>
+    <td>{{ b.company_name or "(no company)" }}<div class="muted">row {{ b.source_row }} · {{ b.city or "" }} {{ b.country or "" }}</div></td>
+    <td>{{ d.reasons.replace(",", ", ") }}</td>
+    {% if can_edit %}
+    <td>
+      {% for keep, label in ((a.id, "Keep A"), (b.id, "Keep B")) %}
+      <form class="inline" method="post" action="/duplicates/{{ d.id }}">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <input type="hidden" name="action" value="merge"><input type="hidden" name="keep" value="{{ keep }}">
+        <button>{{ label }}</button>
+      </form>
+      {% endfor %}
+      <form class="inline" method="post" action="/duplicates/{{ d.id }}">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <input type="hidden" name="action" value="dismiss">
+        <button class="secondary">Not a duplicate</button>
+      </form>
+    </td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<p class="muted">None open.</p>
+{% endif %}
+
+{% if rejected %}
+<h2>Rejected rows</h2>
+<div class="scroll"><table>
+  <tr><th>Row</th><th>Reason</th></tr>
+  {% for r in rejected %}<tr><td>{{ r.row }}</td><td>{{ r.reason }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+
+<h2>Customers</h2>
+<p class="muted">Lowest data quality first. Contact details are kept in the encrypted vault and not shown here.</p>
+<div class="scroll"><table>
+  <tr><th>Row</th><th>Company</th><th>Kind</th><th>Location</th><th>Website / domain</th><th>Quality</th><th>Status</th></tr>
+  {% for c in customers %}
+  <tr>
+    <td>{{ c.source_row }}</td>
+    <td>{{ c.company_name or "(none)" }}{% if c.external_ref %}<div class="muted">{{ c.external_ref }}</div>{% endif %}</td>
+    <td>{{ c.kind }}</td>
+    <td>{{ c.city or "" }} {{ c.country or "" }}</td>
+    <td>{{ c.website_url or c.business_domain or "–" }}</td>
+    <td>{{ c.quality_score }}</td>
+    <td><span class="pill {{ 'ready' if c.status == 'ready' else ('blocker' if c.status == 'needs_fix' else '') }}">{{ c.status }}</span></td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

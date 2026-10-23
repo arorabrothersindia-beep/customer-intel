@@ -38,9 +38,9 @@ class DuplicateCandidate:
     reasons: tuple[str, ...]
 
 
-def keys_for_record(record: CleanRecord, cipher: PiiCipher) -> MatchKeys:
+def keys_for_record(record: CleanRecord, cipher: PiiCipher, ref: str | None = None) -> MatchKeys:
     return MatchKeys(
-        ref=f"row:{record.row_number}",
+        ref=ref or f"row:{record.row_number}",
         is_existing=False,
         email_bidx=cipher.blind_index("email", record.email) if record.email else None,
         phone_bidx=cipher.blind_index("phone", record.phone_e164) if record.phone_e164 else None,

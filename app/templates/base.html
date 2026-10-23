@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Customer Intelligence{% endblock %}</title>
+  <style>
+    :root { --fg:#1d2330; --muted:#5c6577; --line:#dfe3ea; --bg:#f7f8fa; --card:#fff;
+            --accent:#2f5bd3; --warn:#a15c00; --bad:#b42318; --ok:#1b7a3d; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+           color:var(--fg); background:var(--bg); }
+    header { background:var(--card); border-bottom:1px solid var(--line); }
+    header .bar { max-width:1200px; margin:0 auto; padding:10px 16px; display:flex;
+                  gap:20px; align-items:center; }
+    header .brand { font-weight:600; margin-right:auto; }
+    header a { color:var(--fg); text-decoration:none; }
+    main { max-width:1200px; margin:0 auto; padding:24px 16px; }
+    h1 { font-size:22px; margin:0 0 16px; } h2 { font-size:17px; margin:28px 0 10px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+    table { width:100%; border-collapse:collapse; background:var(--card); }
+    th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line);
+             vertical-align:top; }
+    th { font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
+    .scroll { overflow-x:auto; border:1px solid var(--line); border-radius:8px; }
+    .muted { color:var(--muted); } .error { color:var(--bad); }
+    .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px;
+            background:#eef1f6; }
+    .pill.blocker { background:#fde8e6; color:var(--bad); }
+    .pill.warning { background:#fff3dc; color:var(--warn); }
+    .pill.ready { background:#e3f5ea; color:var(--ok); }
+    .stats { display:flex; gap:12px; flex-wrap:wrap; }
+    .stats .card { min-width:140px; } .stats b { display:block; font-size:22px; }
+    button, .button { font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--accent);
+             background:var(--accent); color:#fff; cursor:pointer; text-decoration:none;
+             display:inline-block; }
+    button.secondary { background:var(--card); color:var(--accent); }
+    input, select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+    form.inline { display:inline; }
+    label { display:block; margin:10px 0 4px; font-weight:500; }
+  </style>
+</head>
+<body>
+  {% if auth %}
+  <header><div class="bar">
+    <span class="brand">Customer Intelligence</span>
+    <a href="/batches">Uploads</a>
+    {% if auth.role == "admin" %}<a href="/admin/users">Users</a>{% endif %}
+    <span class="muted">{{ auth.email }} · {{ auth.role }}</span>
+    <form class="inline" method="post" action="/logout"><button class="secondary">Sign out</button></form>
+  </div></header>
+  {% endif %}
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

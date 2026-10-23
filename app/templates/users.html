@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Users</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="scroll"><table>
+  <tr><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr>
+  {% for u in users %}
+  <tr>
+    <td>{{ u.email }}</td><td>{{ u.role }}</td>
+    <td><span class="pill {{ 'ready' if u.active else 'blocker' }}">{{ "active" if u.active else "deactivated" }}</span></td>
+    <td class="muted">{{ u.last_login_at.strftime("%Y-%m-%d %H:%M") ~ " UTC" if u.last_login_at else "never" }}</td>
+    <td>
+      {% if u.id != auth.user_id %}
+      <form class="inline" method="post" action="/admin/users/{{ u.id }}/active">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <input type="hidden" name="active" value="{{ 'false' if u.active else 'true' }}">
+        <button class="secondary">{{ "Deactivate" if u.active else "Reactivate" }}</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+
+<h2>Add a user</h2>
+<form class="card" method="post" action="/admin/users" style="max-width:420px">
+  <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+  <label for="email">Email</label><input id="email" name="email" type="email" required style="width:100%">
+  <label for="role">Role</label>
+  <select id="role" name="role"><option value="rep">Sales rep</option><option value="lead">Sales lead</option><option value="admin">Admin</option></select>
+  <label for="password">Temporary password (12+ characters)</label>
+  <input id="password" name="password" type="password" minlength="12" autocomplete="new-password" required style="width:100%">
+  <p><button>Create user</button></p>
+</form>
+{% endblock %}

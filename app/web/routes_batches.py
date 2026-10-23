@@ -1,0 +1,292 @@
+import uuid
+from collections import Counter
+from typing import Annotated, Literal
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
+from fastapi.responses import RedirectResponse, Response
+from sqlalchemy import func, select
+
+from app import audit
+from app.auth.service import AuthContext
+from app.intake.mapping import MappingError, suggest_mapping, validate_mapping
+from app.intake.parse import IntakeError
+from app.intake.records import CANONICAL_FIELDS, CanonicalField
+from app.intake.service import (
+    PREVIEW_ROWS,
+    DuplicateResolutionError,
+    create_batch,
+    import_batch,
+    load_table,
+    needs_fixing_csv,
+    resolve_duplicate,
+)
+from app.models import (
+    Customer,
+    DataQualityIssue,
+    DuplicateCandidate,
+    ImportBatch,
+    MappingTemplate,
+)
+from app.web.deps import AppSettings, Auth, Cipher, Csrf, Db, client_ip, render, require_role
+
+router = APIRouter()
+Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
+
+FIELD_LABELS: dict[CanonicalField, str] = {
+    "external_ref": "Customer ID",
+    "company_name": "Company",
+    "contact_name": "Contact name",
+    "phone": "Phone",
+    "email": "Email",
+    "address": "Address",
+    "city": "City",
+    "country": "Country",
+    "website": "Website",
+    "notes": "Notes",
+}
+
+
+def _batch_or_404(db: Db, batch_id: uuid.UUID) -> ImportBatch:
+    batch = db.get(ImportBatch, batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404)
+    return batch
+
+
+@router.get("/")
+def home() -> Response:
+    return RedirectResponse("/batches", status_code=303)
+
+
+@router.get("/batches")
+def batches_page(request: Request, db: Db, ctx: Auth) -> Response:
+    batches = db.scalars(select(ImportBatch).order_by(ImportBatch.created_at.desc())).all()
+    return render(request, "batches.html", ctx, batches=batches, error=None)
+
+
+@router.post("/batches", dependencies=[Csrf])
+async def upload(
+    request: Request, db: Db, ctx: Lead, cipher: Cipher, settings: AppSettings, file: UploadFile
+) -> Response:
+    data = await file.read(settings.max_upload_bytes + 1)
+    error: str | None = None
+    if len(data) > settings.max_upload_bytes:
+        error = f"File is larger than {settings.max_upload_bytes // (1024 * 1024)} MB"
+    else:
+        try:
+            batch, _ = create_batch(
+                db,
+                cipher,
+                tenant_id=ctx.tenant_id,
+                user_id=ctx.user_id,
+                file_name=file.filename or "upload",
+                data=data,
+                max_rows=settings.max_upload_rows,
+                ip=client_ip(request),
+            )
+        except IntakeError as exc:
+            error = str(exc)
+        else:
+            db.commit()
+            return RedirectResponse(f"/batches/{batch.id}/mapping", status_code=303)
+    batches = db.scalars(select(ImportBatch).order_by(ImportBatch.created_at.desc())).all()
+    response = render(request, "batches.html", ctx, batches=batches, error=error)
+    response.status_code = 400
+    return response
+
+
+@router.get("/batches/{batch_id}/mapping")
+def mapping_page(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    cipher: Cipher,
+    settings: AppSettings,
+    batch_id: uuid.UUID,
+    template: uuid.UUID | None = None,
+    error: str | None = None,
+) -> Response:
+    batch = _batch_or_404(db, batch_id)
+    if batch.status != "uploaded":
+        return RedirectResponse(f"/batches/{batch.id}", status_code=303)
+    table = load_table(cipher, batch, max_rows=settings.max_upload_rows)
+    mapping = suggest_mapping(table.headers)
+    templates = db.scalars(select(MappingTemplate).order_by(MappingTemplate.name)).all()
+    chosen = next((t for t in templates if t.id == template), None)
+    if chosen is not None:
+        mapping = {h: chosen.column_map.get(h) for h in table.headers}
+    # The preview shows contact details to the lead, so it is a PII view.
+    audit.record(
+        db,
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user_id,
+        action="pii.viewed",
+        target=str(batch.id),
+        ip=client_ip(request),
+        details={"purpose": "upload_preview", "rows": min(PREVIEW_ROWS, len(table.rows))},
+    )
+    db.commit()
+    return render(
+        request,
+        "mapping.html",
+        ctx,
+        batch=batch,
+        headers=table.headers,
+        preview=table.rows[:PREVIEW_ROWS],
+        mapping=mapping,
+        fields=CANONICAL_FIELDS,
+        labels=FIELD_LABELS,
+        templates=templates,
+        template_id=template,
+        error=error,
+    )
+
+
+@router.post("/batches/{batch_id}/mapping", dependencies=[Csrf])
+async def submit_mapping(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    cipher: Cipher,
+    settings: AppSettings,
+    batch_id: uuid.UUID,
+) -> Response:
+    batch = _batch_or_404(db, batch_id)
+    if batch.status != "uploaded":
+        return RedirectResponse(f"/batches/{batch.id}", status_code=303)
+    form = await request.form()
+    headers = load_table(cipher, batch, max_rows=settings.max_upload_rows).headers
+    mapping: dict[str, CanonicalField | None] = {}
+    for index, header in enumerate(headers):
+        value = form.get(f"col_{index}")
+        mapping[header] = next((f for f in CANONICAL_FIELDS if f == value), None)
+    try:
+        validate_mapping(headers, mapping)
+    except MappingError as exc:
+        return RedirectResponse(
+            f"/batches/{batch.id}/mapping?error={quote(str(exc), safe='')}", status_code=303
+        )
+
+    template_name = form.get("template_name")
+    if isinstance(template_name, str) and template_name.strip():
+        name = template_name.strip()[:100]
+        existing = db.scalar(select(MappingTemplate).where(MappingTemplate.name == name))
+        if existing is None:
+            db.add(
+                MappingTemplate(
+                    tenant_id=ctx.tenant_id,
+                    name=name,
+                    column_map=dict(mapping),
+                    created_by=ctx.user_id,
+                )
+            )
+        else:
+            existing.column_map = dict(mapping)
+
+    import_batch(
+        db,
+        cipher,
+        batch=batch,
+        mapping=mapping,
+        user_id=ctx.user_id,
+        max_rows=settings.max_upload_rows,
+        ip=client_ip(request),
+    )
+    db.commit()
+    return RedirectResponse(f"/batches/{batch.id}", status_code=303)
+
+
+@router.get("/batches/{batch_id}")
+def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Response:
+    batch = _batch_or_404(db, batch_id)
+    customers = db.scalars(
+        select(Customer)
+        .where(Customer.batch_id == batch.id)
+        .order_by(Customer.quality_score, Customer.source_row)
+        .limit(500)
+    ).all()
+    status_counts = Counter(
+        dict(
+            db.execute(
+                select(Customer.status, func.count())
+                .where(Customer.batch_id == batch.id)
+                .group_by(Customer.status)
+            ).all()
+        )
+    )
+    avg_score = db.scalar(
+        select(func.avg(Customer.quality_score)).where(Customer.batch_id == batch.id)
+    )
+    issue_counts = db.execute(
+        select(DataQualityIssue.code, DataQualityIssue.severity, func.count())
+        .join(Customer, Customer.id == DataQualityIssue.customer_id)
+        .where(Customer.batch_id == batch.id)
+        .group_by(DataQualityIssue.code, DataQualityIssue.severity)
+        .order_by(func.count().desc())
+    ).all()
+    duplicates = db.scalars(
+        select(DuplicateCandidate)
+        .where(DuplicateCandidate.batch_id == batch.id, DuplicateCandidate.status == "open")
+        .limit(200)
+    ).all()
+    involved = {c.customer_a_id for c in duplicates} | {c.customer_b_id for c in duplicates}
+    by_id = {c.id: c for c in db.scalars(select(Customer).where(Customer.id.in_(involved))).all()}
+    return render(
+        request,
+        "batch.html",
+        ctx,
+        batch=batch,
+        customers=customers,
+        status_counts=status_counts,
+        avg_score=round(float(avg_score)) if avg_score is not None else None,
+        issue_counts=issue_counts,
+        duplicates=duplicates,
+        by_id=by_id,
+        rejected=batch.rejected_rows.get("rows", []),
+        can_edit=ctx.role in ("admin", "lead"),
+    )
+
+
+@router.post("/duplicates/{candidate_id}", dependencies=[Csrf])
+def duplicate_action(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    candidate_id: uuid.UUID,
+    action: Annotated[Literal["merge", "dismiss"], Form()],
+    keep: Annotated[uuid.UUID | None, Form()] = None,
+) -> Response:
+    try:
+        candidate = resolve_duplicate(
+            db,
+            candidate_id=candidate_id,
+            action=action,
+            keep_id=keep,
+            user_id=ctx.user_id,
+            ip=client_ip(request),
+        )
+    except DuplicateResolutionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    db.commit()
+    return RedirectResponse(f"/batches/{candidate.batch_id}#duplicates", status_code=303)
+
+
+@router.get("/batches/{batch_id}/needs-fixing.csv")
+def needs_fixing(request: Request, db: Db, ctx: Lead, batch_id: uuid.UUID) -> Response:
+    batch = _batch_or_404(db, batch_id)
+    body = needs_fixing_csv(db, batch.id)
+    audit.record(
+        db,
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user_id,
+        action="export.needs_fixing",
+        target=str(batch.id),
+        ip=client_ip(request),
+    )
+    db.commit()
+    return Response(
+        content="﻿" + body,  # BOM so Excel opens UTF-8 correctly
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="needs-fixing-{batch.id}.csv"'},
+    )

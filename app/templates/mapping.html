@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Map columns · {{ batch.file_name }}</h1>
+<p class="muted">{{ batch.row_count }} rows. Check what each column holds; unmapped columns are ignored.
+A row needs at least a company name, a website or a business email to be researched.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+{% if templates %}
+<form method="get" class="card" style="margin-bottom:16px">
+  <label for="template">Apply a saved mapping</label>
+  <select id="template" name="template">
+    <option value="">Suggested mapping</option>
+    {% for t in templates %}<option value="{{ t.id }}" {% if t.id == template_id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
+  </select>
+  <button class="secondary">Apply</button>
+</form>
+{% endif %}
+
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+  <div class="scroll"><table>
+    <tr>
+      {% for h in headers %}
+      <th>
+        <div>{{ h }}</div>
+        <select name="col_{{ loop.index0 }}" aria-label="Field for column {{ h }}">
+          <option value="">— ignore —</option>
+          {% for f in fields %}<option value="{{ f }}" {% if mapping.get(h) == f %}selected{% endif %}>{{ labels[f] }}</option>{% endfor %}
+        </select>
+      </th>
+      {% endfor %}
+    </tr>
+    {% for number, cells in preview %}
+    <tr>{% for c in cells %}<td>{{ c }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table></div>
+  <p class="muted">Showing the first {{ preview|length }} rows.</p>
+  <label for="template_name">Save this mapping as a template (optional)</label>
+  <input id="template_name" name="template_name" maxlength="100" placeholder="e.g. CRM export">
+  <p><button>Import {{ batch.row_count }} rows</button></p>
+</form>
+{% endblock %}
