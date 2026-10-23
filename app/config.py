@@ -31,6 +31,21 @@ class ProviderConfig(BaseModel):
     actors: dict[str, ActorConfig]
 
 
+class LLMRoute(BaseModel):
+    model: str
+    effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
+    max_tokens: int = 8000
+    fallback_model: str | None = None
+
+
+class ModelPrice(BaseModel):
+    input: Decimal
+    output: Decimal
+    long_input: Decimal | None = None
+    long_output: Decimal | None = None
+    long_threshold: int | None = None
+
+
 class Settings(BaseSettings):
     """All runtime configuration. Values come from the environment or a local .env file."""
 
@@ -86,6 +101,34 @@ class Settings(BaseSettings):
     inactive_after_days: int = 365
     per_customer_cap_inr: Decimal = Decimal(15)
     source_timeout_seconds: float = 120.0
+
+    # LLM router (M5). Without a key the analysis step records a gap instead of failing.
+    anthropic_api_key: SecretStr | None = None
+    llm_routes: dict[str, LLMRoute] = {
+        # Cheap tier for extraction, verification and image reading (PRD cost model);
+        # low effort keeps adaptive thinking (billed as output) small (DECISIONS D4).
+        "extract": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=8000,
+                            fallback_model="claude-sonnet-5-5"),
+        "verify": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=4000,
+                           fallback_model="claude-sonnet-5-5"),
+        "images": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=3000,
+                           fallback_model=None),
+        # Stronger tier only where the rep reads the writing (M6).
+        "pitch": LLMRoute(model="claude-sonnet-5-5", effort="medium", max_tokens=8000,
+                          fallback_model=None),
+    }  # fmt: skip
+    # USD per million tokens (Anthropic price page, 2026-10). Long-context price applies
+    # above the threshold; cache writes cost 1.25x input, cache reads 0.1x input.
+    llm_prices_usd: dict[str, ModelPrice] = {
+        "claude-haiku-5-5": ModelPrice(input=Decimal("0.10"), output=Decimal("0.50"),
+                                       long_input=Decimal("0.50"), long_output=Decimal("2.50"),
+                                       long_threshold=100_000),
+        "claude-sonnet-5-5": ModelPrice(input=Decimal("2"), output=Decimal("10")),
+    }  # fmt: skip
+    inr_per_usd: Decimal = Decimal(90)
+    llm_max_input_chars: int = 240_000  # about 60-80K tokens: stays under the 100K price step
+    llm_images_per_customer: int = 6
+    monthly_budget_warn_ratio: Decimal = Decimal("0.8")
 
     @property
     def secure_cookies(self) -> bool:
