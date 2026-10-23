@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Website review</h1>
+<p class="muted">Customers whose website could not be confirmed automatically. Confirm the candidate,
+reject it, or enter the right address. Research continues once a website is confirmed.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if customers %}
+<div class="scroll"><table>
+  <tr><th>Company</th><th>Candidate</th><th>Confidence</th><th>Why</th><th>Decision</th></tr>
+  {% for c in customers %}
+  {% set s = c.website_signals or {} %}
+  <tr>
+    <td>{{ c.company_name or "(no company name)" }}<div class="muted">row {{ c.source_row }} · {{ c.city or "" }} {{ c.country or "" }}</div></td>
+    <td>
+      {% if c.resolved_website %}
+      <a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website }}</a>
+      {% if s.get("site_name") %}<div class="muted">calls itself “{{ s.site_name }}”</div>{% endif %}
+      {% else %}<span class="muted">none found</span>{% endif %}
+    </td>
+    <td>{{ "%.2f"|format(c.website_confidence) if c.website_confidence is not none else "–" }}</td>
+    <td class="muted">
+      {% if c.website_status == "missing" %}No website or business email in the file.
+      {% else %}
+        {% if s.get("no_company_name") %}No company name to match.{% endif %}
+        {% if "name" in s %}name {{ s.name }} · text {{ s.text }} · domain {{ s.domain }}{% endif %}
+        {% if s.get("redirected_from") %}<div>redirected from {{ s.redirected_from }}</div>{% endif %}
+        {% for a in s.get("attempts", []) %}<div>{{ a.url }}: {{ a.error }}</div>{% endfor %}
+      {% endif %}
+    </td>
+    <td>
+      {% if c.resolved_website %}
+      <form class="inline" method="post" action="/review/websites/{{ c.id }}">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <input type="hidden" name="action" value="confirm"><button>Confirm</button>
+      </form>
+      <form class="inline" method="post" action="/review/websites/{{ c.id }}">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <input type="hidden" name="action" value="reject"><button class="secondary">Reject</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/review/websites/{{ c.id }}" style="margin-top:6px">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <input type="hidden" name="action" value="set_url">
+        <input name="url" placeholder="https://..." aria-label="Correct website for {{ c.company_name or 'customer' }}" required>
+        <button class="secondary">Use this</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}
+<p class="muted">Nothing to review.</p>
+{% endif %}
+{% endblock %}

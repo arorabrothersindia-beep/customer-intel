@@ -1,0 +1,181 @@
+import pytest
+
+from app.crawl.fetcher import FetchError, FetchResult
+from app.research.inputs import ResearchInput
+from app.research.website import candidates, resolve_website, score_page
+
+THRESHOLD = 0.8
+
+
+def _input(**overrides: str | None) -> ResearchInput:
+    values: dict[str, str | None] = {
+        "company_name": "Shree Ganesh Jewellers Pvt Ltd",
+        "company_key": "shree ganesh jewellers",
+        "city": "Surat",
+        "country": "IN",
+        "supplied_url": None,
+        "business_domain": "shreeganesh.in",
+    }
+    values.update(overrides)
+    return ResearchInput(**values)  # pyright: ignore[reportArgumentType]
+
+
+def _page(
+    url: str, html: str, *, final_url: str | None = None, redirects: tuple[str, ...] = ()
+) -> FetchResult:
+    return FetchResult(
+        url=url,
+        final_url=final_url or url,
+        status=200,
+        content_type="text/html; charset=utf-8",
+        body=html.encode(),
+        truncated=False,
+        redirects=redirects,
+    )
+
+
+class StubFetcher:
+    def __init__(self, pages: dict[str, FetchResult | FetchError]) -> None:
+        self.pages = pages
+        self.calls: list[str] = []
+
+    def fetch(self, url: str, *, accept: tuple[str, ...] = ()) -> FetchResult:
+        self.calls.append(url)
+        page = self.pages.get(url, FetchError("connection failed", url))
+        if isinstance(page, FetchError):
+            raise page
+        return page
+
+
+MATCHING = """<title>Shree Ganesh Jewellers | Surat</title>
+<meta property="og:site_name" content="Shree Ganesh Jewellers">
+<p>Shree Ganesh Jewellers has made gold and diamond jewellery in Surat since 1985.</p>"""
+
+
+def test_matching_site_from_email_domain_is_confirmed() -> None:
+    fetcher = StubFetcher({"https://shreeganesh.in": _page("https://shreeganesh.in", MATCHING)})
+
+    result = resolve_website(_input(), fetcher, confirm_threshold=THRESHOLD)
+
+    assert result.outcome == "confirmed"
+    assert result.url == "https://shreeganesh.in"
+    assert result.source == "email"
+    assert result.confidence >= THRESHOLD
+    assert result.signals["city_on_page"] is True
+
+
+def test_generic_name_only_match_goes_to_review() -> None:
+    other = "<title>Ganesh Jewellers Mumbai</title><p>Ganesh Jewellers, gold since 1990.</p>"
+    fetcher = StubFetcher({"https://example.in": _page("https://example.in", other)})
+
+    result = resolve_website(
+        _input(business_domain="example.in", city="Delhi"), fetcher, confirm_threshold=THRESHOLD
+    )
+
+    assert result.outcome == "review"
+    assert result.confidence < THRESHOLD
+
+
+def test_unrelated_site_scores_low() -> None:
+    page = _page("https://acme.example", "<title>Cloud hosting</title><p>Servers and VPS.</p>")
+
+    result = score_page(_input(business_domain="acme.example"), page, "email")
+
+    assert result.confidence < 0.5
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<title>shreeganesh.in is for sale!</title><p>Buy this domain today.</p>",
+        "<p>This domain may be for sale. Contact us.</p>",
+    ],
+)
+def test_parked_domain_rejected(html: str) -> None:
+    fetcher = StubFetcher({"https://shreeganesh.in": _page("https://shreeganesh.in", html)})
+
+    result = resolve_website(_input(), fetcher, confirm_threshold=THRESHOLD)
+
+    assert result.outcome == "rejected"
+    assert result.gap == "Domain is parked or for sale"
+
+
+def test_redirect_to_parking_host_rejected() -> None:
+    page = _page(
+        "https://shreeganesh.in",
+        "<p>Make an offer</p>",
+        final_url="https://www.sedo.com/search/details/?domain=shreeganesh.in",
+        redirects=("https://shreeganesh.in",),
+    )
+    result = resolve_website(
+        _input(), StubFetcher({"https://shreeganesh.in": page}), confirm_threshold=THRESHOLD
+    )
+
+    assert result.outcome == "rejected"
+
+
+def test_no_company_name_caps_confidence_for_review() -> None:
+    fetcher = StubFetcher({"https://shreeganesh.in": _page("https://shreeganesh.in", MATCHING)})
+
+    result = resolve_website(
+        _input(company_name=None, company_key=None), fetcher, confirm_threshold=THRESHOLD
+    )
+
+    assert result.outcome == "review"
+    assert result.confidence <= 0.6
+
+
+def test_unreachable_supplied_site_goes_to_review_with_gap() -> None:
+    result = resolve_website(
+        _input(supplied_url="https://shreeganesh.in", business_domain="shreeganesh.in"),
+        StubFetcher({}),
+        confirm_threshold=THRESHOLD,
+    )
+
+    assert result.outcome == "review"
+    assert result.url == "https://shreeganesh.in"
+    assert result.gap is not None
+    assert "could not be fetched" in result.gap
+
+
+def test_unreachable_email_domain_rejected() -> None:
+    result = resolve_website(_input(), StubFetcher({}), confirm_threshold=THRESHOLD)
+
+    assert result.outcome == "rejected"
+    assert result.url is None
+
+
+def test_missing_when_nothing_to_start_from() -> None:
+    fetcher = StubFetcher({})
+
+    result = resolve_website(_input(business_domain=None), fetcher, confirm_threshold=THRESHOLD)
+
+    assert result.outcome == "missing"
+    assert fetcher.calls == []
+
+
+def test_candidates_order_and_fallbacks() -> None:
+    urls = candidates(_input(supplied_url="https://shreeganesh.in/shop"))
+
+    assert urls == [
+        ("https://shreeganesh.in/shop", "supplied"),
+        ("https://www.shreeganesh.in/shop", "supplied"),
+        ("https://shreeganesh.in", "email"),
+        ("https://www.shreeganesh.in", "email"),
+        ("http://shreeganesh.in/shop", "supplied"),
+        ("http://www.shreeganesh.in/shop", "supplied"),
+        ("http://shreeganesh.in", "email"),
+        ("http://www.shreeganesh.in", "email"),
+    ]
+
+
+def test_falls_back_to_www_when_apex_fails() -> None:
+    fetcher = StubFetcher(
+        {"https://www.shreeganesh.in": _page("https://www.shreeganesh.in", MATCHING)}
+    )
+
+    result = resolve_website(_input(), fetcher, confirm_threshold=THRESHOLD)
+
+    assert result.outcome == "confirmed"
+    assert fetcher.calls[:2] == ["https://shreeganesh.in", "https://www.shreeganesh.in"]
+    assert result.attempts == [{"url": "https://shreeganesh.in", "error": "connection failed"}]

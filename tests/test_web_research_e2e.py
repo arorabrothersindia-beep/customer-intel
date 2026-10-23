@@ -1,0 +1,237 @@
+"""M2 end to end: start research in the UI, worker resolves websites against fake sites,
+leads work the review queue, and research continues."""
+
+import hashlib
+import re
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.config import get_settings
+from app.db.session import system_session
+from app.main import create_app
+from app.models import AuditLog, Customer, ImportBatch, ResearchRun, Source
+from app.worker import drain
+from tests.factories import PASSWORD, Seed, add_user, seed_tenant
+from tests.sitekit import Page, serve
+
+pytestmark = pytest.mark.usefixtures("db_clean")
+
+ACME = """<html><head><title>Acme Jewels | San Francisco</title>
+<meta property="og:site_name" content="Acme Jewels"></head>
+<body><h1>Acme Jewels</h1>
+<p>Acme Jewels designs engagement rings in San Francisco.</p></body></html>"""
+UNRELATED = "<title>Bob's Plumbing</title><p>Pipes and drains, 24/7.</p>"
+PARKED = "<title>brightgems.test</title><p>This domain is for sale! Make an offer.</p>"
+
+
+def _seed_batch(seed: Seed) -> tuple[uuid.UUID, dict[str, uuid.UUID]]:
+    rows = {
+        "acme": (
+            "Acme Jewels LLC",
+            "acme jewels",
+            "San Francisco",
+            "https://acme-jewels.test",
+            "acme-jewels.test",
+        ),
+        "plumber": ("Star Diamonds", "star diamonds", "London", None, "plumber.test"),
+        "parked": ("Bright Gems", "bright gems", "Surat", None, "brightgems.test"),
+        "nothing": ("Lone Jeweller", "lone jeweller", "Mumbai", None, None),
+    }
+    ids: dict[str, uuid.UUID] = {}
+    with system_session() as db:
+        batch = ImportBatch(
+            tenant_id=seed.tenant_id,
+            uploaded_by=seed.admin_id,
+            file_name="f.csv",
+            row_count=len(rows),
+            status="imported",
+        )
+        db.add(batch)
+        db.flush()
+        for i, (key, (name, ckey, city, url, domain)) in enumerate(rows.items()):
+            customer = Customer(
+                tenant_id=seed.tenant_id,
+                batch_id=batch.id,
+                source_row=i + 2,
+                kind="company",
+                company_name=name,
+                company_key=ckey,
+                city=city,
+                country="US",
+                website_url=url,
+                business_domain=domain,
+                quality_score=70,
+                status="ready",
+            )
+            db.add(customer)
+            db.flush()
+            ids[key] = customer.id
+        db.commit()
+        return batch.id, ids
+
+
+def _client(email: str) -> TestClient:
+    client = TestClient(create_app(), follow_redirects=False)
+    assert client.post("/login", data={"email": email, "password": PASSWORD}).status_code == 303
+    return client
+
+
+def _csrf(client: TestClient, path: str) -> str:
+    match = re.search(r'name="csrf_token" value="([^"]+)"', client.get(path).text)
+    assert match
+    return match.group(1)
+
+
+def _customer(customer_id: uuid.UUID) -> Customer:
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        return customer
+
+
+def _run_status(customer_id: uuid.UUID) -> str:
+    with system_session() as db:
+        run = db.scalars(select(ResearchRun).where(ResearchRun.customer_id == customer_id)).one()
+        return run.status
+
+
+def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    batch_id, ids = _seed_batch(seed)
+    lead = _client("admin@lgd.test")
+
+    response = lead.post(
+        f"/batches/{batch_id}/research",
+        data={
+            "csrf_token": _csrf(lead, f"/batches/{batch_id}"),
+            "action": "start",
+            "budget_cap_inr": "100",
+        },
+    )
+    assert response.status_code == 303
+
+    with serve() as (site, fetcher):
+        site.html("acme-jewels.test", "/", ACME)
+        site.html("plumber.test", "/", UNRELATED)
+        site.html("brightgems.test", "/", PARKED)
+        processed = drain(worker_id="w1", fetcher=fetcher, settings=get_settings())
+
+    assert processed == 4
+    acme = _customer(ids["acme"])
+    assert (acme.website_status, acme.resolved_website) == ("confirmed", "http://acme-jewels.test")
+    assert acme.website_confidence is not None
+    assert acme.website_confidence >= 0.8
+    assert _run_status(ids["acme"]) == "done"
+    assert _customer(ids["plumber"]).website_status == "review"
+    assert _run_status(ids["plumber"]) == "review"
+    assert _customer(ids["parked"]).website_status == "rejected"
+    assert _run_status(ids["parked"]) == "partial"
+    assert _customer(ids["nothing"]).website_status == "missing"
+
+    with system_session() as db:  # SI-1: immutable capture with hash
+        source = db.scalars(select(Source).where(Source.customer_id == ids["acme"])).one()
+    assert source.content_hash == hashlib.sha256(source.raw).hexdigest()
+    assert source.final_url == "http://acme-jewels.test"
+    assert source.title == "Acme Jewels | San Francisco"
+
+    page = lead.get(f"/batches/{batch_id}")
+    assert "website confirmed" in page.text
+    assert "Domain is parked or for sale" in page.text
+
+    review = lead.get("/review/websites")
+    assert "Star Diamonds" in review.text
+    assert "Lone Jeweller" in review.text
+    assert "Acme Jewels LLC" not in review.text
+
+    token = _csrf(lead, "/review/websites")
+    bad = lead.post(
+        f"/review/websites/{ids['plumber']}",
+        data={"csrf_token": token, "action": "set_url", "url": "javascript:alert(1)"},
+    )
+    assert bad.status_code == 400
+    ok = lead.post(
+        f"/review/websites/{ids['plumber']}",
+        data={"csrf_token": token, "action": "set_url", "url": "www.stardiamonds.test"},
+    )
+    assert ok.status_code == 303
+    star = _customer(ids["plumber"])
+    assert (star.website_status, star.website_source, star.resolved_website) == (
+        "confirmed",
+        "manual",
+        "https://stardiamonds.test",
+    )
+    assert _run_status(ids["plumber"]) == "queued"
+
+    with serve() as (_site, fetcher):
+        drain(worker_id="w1", fetcher=fetcher, settings=get_settings())
+    assert _run_status(ids["plumber"]) == "done"  # continued after the website step
+    assert _customer(ids["plumber"]).resolved_website == "https://stardiamonds.test"  # kept
+
+    with system_session() as db:
+        actions = set(db.scalars(select(AuditLog.action)))
+    assert {"research.started", "website.set_url"} <= actions
+
+
+def test_controls_and_review_are_lead_only_and_tenant_scoped() -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    add_user(seed, "rep@lgd.test", "rep")
+    batch_id, ids = _seed_batch(seed)
+    with system_session() as db:
+        customer = db.get(Customer, ids["plumber"])
+        assert customer is not None
+        customer.website_status = "review"
+        db.commit()
+
+    rep = _client("rep@lgd.test")
+    token = _csrf(rep, f"/batches/{batch_id}")
+    assert (
+        rep.post(
+            f"/batches/{batch_id}/research", data={"csrf_token": token, "action": "start"}
+        ).status_code
+        == 403
+    )
+    assert rep.get("/review/websites").status_code == 403
+
+    seed_tenant("Other", "admin@other.test")
+    intruder = _client("admin@other.test")
+    assert "Star Diamonds" not in intruder.get("/review/websites").text
+    response = intruder.post(
+        f"/review/websites/{ids['plumber']}",
+        data={"csrf_token": _csrf(intruder, "/review/websites"), "action": "reject"},
+    )
+    assert response.status_code == 404
+    response = intruder.post(
+        f"/batches/{batch_id}/research",
+        data={"csrf_token": _csrf(intruder, "/batches"), "action": "start"},
+    )
+    assert response.status_code == 404
+
+
+def test_blocked_and_failed_fetches_become_gaps_not_crashes() -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    batch_id, ids = _seed_batch(seed)
+    lead = _client("admin@lgd.test")
+    lead.post(
+        f"/batches/{batch_id}/research",
+        data={"csrf_token": _csrf(lead, f"/batches/{batch_id}"), "action": "start"},
+    )
+
+    # acme-jewels.test resolves to a private address; plumber.test errors; parked times out.
+    dns = {"acme-jewels.test": ["10.0.0.9"], "www.acme-jewels.test": ["192.168.1.5"]}
+    with serve(dns, timeout=1.0) as (site, fetcher):
+        site.add("plumber.test", "/", Page(status=500))
+        site.add("brightgems.test", "/", Page(body=b"slow", delay=3.0))
+        drain(worker_id="w1", fetcher=fetcher, settings=get_settings())
+
+    acme = _customer(ids["acme"])
+    assert acme.website_status == "review"  # supplied site: a human should look
+    assert acme.website_signals is not None
+    assert {a["error"] for a in acme.website_signals["attempts"]} >= {"blocked address"}
+    assert _customer(ids["plumber"]).website_status == "rejected"
+    assert _customer(ids["parked"]).website_status == "rejected"
+    with system_session() as db:
+        statuses = {r.status for r in db.scalars(select(ResearchRun))}
+    assert "failed" not in statuses

@@ -27,6 +27,7 @@ from app.models import (
     DuplicateCandidate,
     ImportBatch,
     MappingTemplate,
+    ResearchRun,
 )
 from app.web.deps import AppSettings, Auth, Cipher, Csrf, Db, client_ip, render, require_role
 
@@ -232,6 +233,40 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
     ).all()
     involved = {c.customer_a_id for c in duplicates} | {c.customer_b_id for c in duplicates}
     by_id = {c.id: c for c in db.scalars(select(Customer).where(Customer.id.in_(involved))).all()}
+    run_counts = dict(
+        db.execute(
+            select(ResearchRun.status, func.count())
+            .where(ResearchRun.batch_id == batch.id)
+            .group_by(ResearchRun.status)
+        ).all()
+    )
+    latest_runs = {
+        run.customer_id: run
+        for run in db.scalars(
+            select(ResearchRun)
+            .where(ResearchRun.batch_id == batch.id)
+            .order_by(ResearchRun.created_at)
+        ).all()
+    }
+    not_yet_researched = db.scalar(
+        select(func.count())
+        .select_from(Customer)
+        .where(
+            Customer.batch_id == batch.id,
+            Customer.status == "ready",
+            Customer.suppressed.is_(False),
+            Customer.id.not_in(
+                select(ResearchRun.customer_id).where(
+                    ResearchRun.batch_id == batch.id, ResearchRun.status != "cancelled"
+                )
+            ),
+        )
+    )
+    spent = db.scalar(
+        select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
+            ResearchRun.batch_id == batch.id
+        )
+    )
     return render(
         request,
         "batch.html",
@@ -245,6 +280,10 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
         by_id=by_id,
         rejected=batch.rejected_rows.get("rows", []),
         can_edit=ctx.role in ("admin", "lead"),
+        run_counts=run_counts,
+        latest_runs=latest_runs,
+        spent=spent,
+        not_yet_researched=not_yet_researched or 0,
     )
 
 

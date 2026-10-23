@@ -14,6 +14,38 @@
 <p><a class="button" href="/batches/{{ batch.id }}/needs-fixing.csv">Download needs-fixing list</a></p>
 {% endif %}
 
+<h2 id="research">Research</h2>
+<div class="card">
+  <p>Status: <span class="pill {{ 'ready' if batch.research_status in ('running', 'done') else ('warning' if batch.research_status == 'paused' else '') }}">{{ batch.research_status }}</span>
+  {% if batch.research_note %}<span class="error">{{ batch.research_note }}</span>{% endif %}
+  · spent Rs {{ "%.2f"|format(spent) }}{% if batch.budget_cap_inr %} of Rs {{ batch.budget_cap_inr }} cap{% endif %}</p>
+  {% if run_counts %}
+  <p class="muted">{% for status, n in run_counts|dictsort %}{{ n }} {{ status }}{% if not loop.last %} · {% endif %}{% endfor %}
+  {% if run_counts.get("review") %} · <a href="/review/websites">open review queue</a>{% endif %}</p>
+  {% endif %}
+  {% if can_edit and batch.status == "imported" %}
+    {% if batch.research_status in ("idle", "done", "cancelled") and not_yet_researched %}
+    <form method="post" action="/batches/{{ batch.id }}/research">
+      <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+      <input type="hidden" name="action" value="start">
+      <label for="cap">Budget cap for this batch (Rs, optional)</label>
+      <input id="cap" name="budget_cap_inr" inputmode="decimal" placeholder="e.g. 500">
+      <button>Start research on {{ not_yet_researched }} customer{{ "s" if not_yet_researched != 1 }}</button>
+    </form>
+    {% elif batch.research_status in ("running", "paused") %}
+    {% for action, label, cls in (("pause", "Pause", "secondary"), ("resume", "Resume", ""), ("cancel", "Cancel", "secondary")) %}
+      {% if (action == "pause" and batch.research_status == "running") or (action == "resume" and batch.research_status == "paused") or action == "cancel" %}
+      <form class="inline" method="post" action="/batches/{{ batch.id }}/research">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <input type="hidden" name="action" value="{{ action }}"><button class="{{ cls }}">{{ label }}</button>
+      </form>
+      {% endif %}
+    {% endfor %}
+    {% endif %}
+  {% endif %}
+</div>
+{% if batch.research_status == "running" %}<meta http-equiv="refresh" content="10">{% endif %}
+
 {% if issue_counts %}
 <h2>Data quality issues</h2>
 <div class="scroll"><table>
@@ -68,16 +100,25 @@
 <h2>Customers</h2>
 <p class="muted">Lowest data quality first. Contact details are kept in the encrypted vault and not shown here.</p>
 <div class="scroll"><table>
-  <tr><th>Row</th><th>Company</th><th>Kind</th><th>Location</th><th>Website / domain</th><th>Quality</th><th>Status</th></tr>
+  <tr><th>Row</th><th>Company</th><th>Kind</th><th>Location</th><th>Website / domain</th><th>Quality</th><th>Status</th><th>Research</th></tr>
   {% for c in customers %}
   <tr>
     <td>{{ c.source_row }}</td>
     <td>{{ c.company_name or "(none)" }}{% if c.external_ref %}<div class="muted">{{ c.external_ref }}</div>{% endif %}</td>
     <td>{{ c.kind }}</td>
     <td>{{ c.city or "" }} {{ c.country or "" }}</td>
-    <td>{{ c.website_url or c.business_domain or "–" }}</td>
+    <td>
+      {{ c.resolved_website or c.website_url or c.business_domain or "–" }}
+      {% if c.website_status != "unresolved" %}<div class="muted">website {{ c.website_status }}{% if c.website_confidence is not none and c.website_source != "manual" %} · {{ "%.2f"|format(c.website_confidence) }}{% endif %}</div>{% endif %}
+    </td>
     <td>{{ c.quality_score }}</td>
     <td><span class="pill {{ 'ready' if c.status == 'ready' else ('blocker' if c.status == 'needs_fix' else '') }}">{{ c.status }}</span></td>
+    <td>
+      {% set run = latest_runs.get(c.id) %}
+      {% if run %}<span class="pill {{ 'ready' if run.status == 'done' else ('warning' if run.status in ('review', 'partial') else ('blocker' if run.status == 'failed' else '')) }}">{{ run.status }}</span>
+      {% for gap in run.gaps.get("items", []) %}<div class="muted">{{ gap }}</div>{% endfor %}
+      {% else %}<span class="muted">–</span>{% endif %}
+    </td>
   </tr>
   {% endfor %}
 </table></div>
