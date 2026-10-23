@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.crawl.extract import PageFacts, extract
 from app.crawl.fetcher import FetchError, FetchResult, PageFetcher, decode_body
+from app.llm.router import Router
 from app.models import Customer, ResearchRun, RunStatus, SocialAccount, Source
 from app.research.inputs import ResearchInput
 from app.research.website import resolve_website
@@ -31,6 +32,7 @@ class StepContext:
     fetcher: PageFetcher
     settings: Settings
     sources: dict[str, list[Adapter]] = field(default_factory=dict[str, list[Adapter]])
+    llm: Router | None = None
 
 
 @dataclass

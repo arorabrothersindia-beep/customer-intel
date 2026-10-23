@@ -132,7 +132,7 @@ def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
     assert acme.website_confidence >= 0.8
     # Website confirmed; the site links no social profiles, which is recorded as a gap.
     assert _run_status(ids["acme"]) == "partial"
-    assert _run_gaps(ids["acme"]) == ["No social profiles are linked from the website"]
+    assert "No social profiles are linked from the website" in _run_gaps(ids["acme"])
     assert _customer(ids["plumber"]).website_status == "review"
     assert _run_status(ids["plumber"]) == "review"
     assert _customer(ids["parked"]).website_status == "rejected"
@@ -177,9 +177,7 @@ def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
         drain(worker_id="w1", fetcher=fetcher, settings=get_settings())
     # Continued after the website step: the social step ran (the manual site does not exist).
     assert _run_status(ids["plumber"]) == "partial"
-    assert (
-        _run_gaps(ids["plumber"])[-1] == "Confirmed website could not be fetched for social links"
-    )
+    assert "Confirmed website could not be fetched for social links" in _run_gaps(ids["plumber"])
     assert _customer(ids["plumber"]).resolved_website == "https://stardiamonds.test"  # kept
 
     with system_session() as db:

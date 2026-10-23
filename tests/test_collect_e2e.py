@@ -25,6 +25,7 @@ from app.models import (
 from app.pii.crypto import PiiCipher
 from app.pii.vault import build_pii_row
 from app.research.queue import refresh_social
+from app.research.steps import DEFAULT_STEPS
 from app.sources.chain import build_chains
 from app.worker import drain
 from tests.factories import Seed, seed_tenant
@@ -125,7 +126,13 @@ class World:
 
     def run(self, settings: Settings) -> None:
         sources = build_chains(settings, client=client(self.handler, self.recorder))
-        drain(worker_id="w1", fetcher=None, settings=settings, sources=sources)  # pyright: ignore[reportArgumentType]
+        drain(  # website, social and collect only; analysis is covered in test_analyze_e2e
+            worker_id="w1",
+            fetcher=None,  # pyright: ignore[reportArgumentType]
+            settings=settings,
+            sources=sources,
+            steps=[s for s in DEFAULT_STEPS if s[0] != "analyze"],
+        )
 
 
 def _seed(seed: Seed, cipher: PiiCipher) -> uuid.UUID:

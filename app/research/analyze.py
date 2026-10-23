@@ -1,0 +1,439 @@
+"""Analysis step (F7-F9, FR-11..FR-14, SI-3, SI-7).
+
+1. Collect stored pages and posts as numbered documents (S1.., P1..).
+2. Extraction call (cheap tier) proposes claims, each with document ids and exact quotes.
+3. Quote check in code: a quote counts only if it appears verbatim in the stored text.
+   This check does not depend on the model; a weaker model yields fewer claims, not
+   invented ones.
+4. Sensitive-trait filter in code drops claims about protected characteristics.
+5. Verification call checks that the surviving quotes actually support each claim:
+   supported -> verified, partial -> inferred, unsupported -> unverified.
+6. Image call reads post thumbnails in memory (by URL, nothing stored); every image-based
+   claim is inferred.
+7. Content statistics (frequency, formats, hashtags, engagement trend) are computed in code.
+"""
+
+import datetime as dt
+import logging
+import re
+import unicodedata
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Literal
+
+from sqlalchemy import delete, select
+
+from app.db.session import system_session
+from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableError, Router
+from app.models import Claim, Evidence, LLMCall, SocialAccount, SocialPost, Source, Tenant
+from app.research import prompts
+from app.research.budget import month_left
+from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult
+
+log = logging.getLogger(__name__)
+
+MAX_PAGES = 6
+PAGE_CHARS = 15_000
+POSTS_PER_ACCOUNT = 30
+MAX_CLAIMS = 40
+MIN_QUOTE_CHARS = 10
+STALE_AFTER_DAYS = 180
+
+Sink = Callable[[CallLog], None]
+
+_SENSITIVE = re.compile(
+    r"\b(religio\w*|caste|ethnic\w*|race|racial|political|politics|party member|"
+    r"sexual orientation|gay|lesbian|transgender|disab\w*|illness|diagnos\w*|pregnan\w*|"
+    r"trade union|union member\w*|hindu|muslim|christian|sikh|jain|jewish|buddhist)\b",
+    re.I,
+)
+_QUOTES = str.maketrans(
+    {
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u00a0": " ",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Doc:
+    id: str
+    kind: Literal["page", "post"]
+    row_id: Any  # Source.id or SocialPost.id
+    text: str
+    label: str  # url or "instagram post 2026-10-02 <permalink>"
+    posted_at: dt.datetime | None
+    thumbnail_url: str | None = None
+
+
+def normalize(text: str) -> str:
+    """Comparison form for the quote check: Unicode, quotes and whitespace normalized."""
+    text = unicodedata.normalize("NFKC", text).translate(_QUOTES)
+    return " ".join(text.split()).casefold()
+
+
+def quote_found(quote: str, doc_text: str) -> bool:
+    needle = normalize(quote)
+    return len(needle) >= MIN_QUOTE_CHARS and needle in normalize(doc_text)
+
+
+def load_docs(ctx: StepContext) -> list[Doc]:
+    customer = ctx.customer
+    docs: list[Doc] = []
+    pages = ctx.db.scalars(
+        select(Source)
+        .where(Source.customer_id == customer.id, Source.adapter == WEBSITE_ADAPTER)
+        .order_by(Source.fetched_at.desc())
+    ).all()
+    seen_urls: set[str] = set()
+    for page in pages:
+        if page.final_url in seen_urls or not page.text or page.http_status >= 400:
+            continue
+        seen_urls.add(page.final_url)
+        docs.append(Doc(f"S{len(seen_urls)}", "page", page.id, page.text[:PAGE_CHARS],
+                        page.final_url, None))  # fmt: skip
+        if len(seen_urls) >= MAX_PAGES:
+            break
+    posts = ctx.db.execute(
+        select(SocialPost, SocialAccount.platform)
+        .join(SocialAccount, SocialAccount.id == SocialPost.account_id)
+        .where(
+            SocialAccount.customer_id == customer.id,
+            SocialAccount.status == "accepted",
+            SocialAccount.account_type != "personal",
+            SocialPost.removed_at.is_(None),
+            SocialPost.caption_excerpt.is_not(None),
+        )
+        .order_by(SocialPost.posted_at.desc())
+    ).all()
+    per_platform: Counter[str] = Counter()
+    for post, platform in posts:
+        if per_platform[platform] >= POSTS_PER_ACCOUNT:
+            continue
+        per_platform[platform] += 1
+        label = f"{platform} post {post.posted_at:%Y-%m-%d} {post.permalink}"
+        docs.append(Doc(f"P{sum(per_platform.values())}", "post", post.id,
+                        post.caption_excerpt or "", label, post.posted_at,
+                        post.thumbnail_url))  # fmt: skip
+    return docs
+
+
+def _render(docs: list[Doc], max_chars: int) -> str:
+    parts: list[str] = []
+    used = 0
+    for doc in docs:
+        # A document cannot close its own tag and smuggle text outside it.
+        body = doc.text.replace("</document", "</ document")
+        block = (
+            f'<document id="{doc.id}" type="{doc.kind}" source="{doc.label}">\n{body}\n</document>'
+        )
+        if used + len(block) > max_chars:
+            break
+        parts.append(block)
+        used += len(block)
+    return "\n\n".join(parts)
+
+
+def analyze_step(ctx: StepContext) -> StepResult:
+    if ctx.llm is None:
+        return StepResult(gaps=["Analysis skipped: no language model is configured"])
+    docs = load_docs(ctx)
+    if not docs:
+        return StepResult(gaps=["Nothing to analyze: no website text or posts were collected"])
+
+    budget = Budget(
+        customer_left_inr=ctx.settings.per_customer_cap_inr - ctx.run.cost_inr,
+        month_left_inr=_month_left(ctx),
+    )
+    sink = _sink(ctx)
+    gaps: list[str] = []
+    # A rerun (refresh or resume) replaces this run's claims.
+    ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
+
+    by_id = {d.id: d for d in docs}
+    try:
+        extracted = ctx.llm.run(
+            "extract",
+            system=prompts.EXTRACT_SYSTEM,
+            content=[{"type": "text", "text": _render(docs, ctx.settings.llm_max_input_chars)}],
+            output=prompts.ExtractionOut,
+            prompt_version=prompts.EXTRACT_VERSION,
+            budget=budget,
+            sink=sink,
+        )
+        claims = _check_quotes(extracted.claims[:MAX_CLAIMS], by_id, ctx.customer.company_name)
+        try:
+            _verify(ctx.llm, claims, budget, sink)
+        except (LLMUnavailableError, CustomerCapError):
+            # Keep what was extracted, all unverified: never pitched, still auditable.
+            for claim in claims:
+                claim.status = "unverified"
+            gaps.append("Analysis failed: claims could not be verified and stay unverified")
+        _store(ctx, claims, by_id)
+    except CustomerCapError:
+        gaps.append("Per-customer cost cap reached; analysis is incomplete")
+    except LLMUnavailableError:
+        gaps.append("Analysis failed: the language model did not return a usable answer")
+
+    try:
+        _images(ctx, docs, budget, sink)
+    except CustomerCapError:
+        gaps.append("Per-customer cost cap reached; images were not analyzed")
+    except LLMUnavailableError:
+        gaps.append("Images could not be analyzed")
+
+    ctx.run.analysis = content_stats(ctx)
+    return StepResult(cost_inr=budget.spent_inr, gaps=gaps)
+
+
+@dataclass
+class _Checked:
+    out: prompts.ClaimOut
+    quotes: list[tuple[Doc, str, bool]]  # (doc, quote, found verbatim)
+    status: Literal["verified", "inferred", "unverified"] = "unverified"
+    note: str | None = None
+
+    @property
+    def has_valid_quote(self) -> bool:
+        return any(found for _, _, found in self.quotes)
+
+
+def is_sensitive(text: str, company_name: str | None) -> bool:
+    """True if the text mentions a protected characteristic.
+
+    The customer's own name is removed first: "Jain Jewellers" or "Christian Bros Gems" are
+    business names, not statements about anyone's religion. The filter errs on the side of
+    dropping a claim; a dropped claim is a gap, a wrongly kept one is a privacy breach.
+    """
+    if company_name:
+        for name in {company_name, *company_name.split(" ")}:
+            if len(name) >= 3 and name[0].isupper():
+                text = re.sub(rf"\b{re.escape(name)}\b", " ", text)
+    return bool(_SENSITIVE.search(text))
+
+
+def _check_quotes(
+    claims: list[prompts.ClaimOut], by_id: dict[str, Doc], company_name: str | None
+) -> list[_Checked]:
+    checked: list[_Checked] = []
+    for claim in claims:
+        text = " ".join(claim.text.split())[:500]
+        if not text or is_sensitive(text, company_name):
+            log.info("dropped claim: empty or sensitive")
+            continue
+        quotes: list[tuple[Doc, str, bool]] = []
+        for ev in claim.evidence[:3]:
+            doc = by_id.get(ev.doc.strip().upper())
+            if doc is None:
+                continue  # cites a document that does not exist
+            quotes.append((doc, ev.quote[:600], quote_found(ev.quote, doc.text)))
+        checked.append(_Checked(claim.model_copy(update={"text": text}), quotes))
+    return checked
+
+
+def _verify(router: Router, claims: list[_Checked], budget: Budget, sink: Sink) -> None:
+    candidates = [c for c in claims if c.has_valid_quote]
+    if not candidates:
+        return
+    lines: list[str] = []
+    for number, claim in enumerate(candidates, start=1):
+        quotes = " | ".join(f'"{q}"' for _, q, found in claim.quotes if found)
+        lines.append(f"{number}. Claim: {claim.out.text}\n   Quotes: {quotes}")
+    result = router.run(
+        "verify",
+        system=prompts.VERIFY_SYSTEM,
+        content=[{"type": "text", "text": "<claims>\n" + "\n".join(lines) + "\n</claims>"}],
+        output=prompts.VerificationOut,
+        prompt_version=prompts.VERIFY_VERSION,
+        budget=budget,
+        sink=sink,
+    )
+    verdicts = {r.claim: r for r in result.results}
+    for number, claim in enumerate(candidates, start=1):
+        verdict = verdicts.get(number)
+        if verdict is None:
+            continue  # unchecked stays unverified
+        if verdict.verdict == "supported":
+            claim.status = "verified"
+        elif verdict.verdict == "partial":
+            claim.status = "inferred"
+        else:
+            claim.status = "unverified"
+        claim.note = verdict.note[:500]
+
+
+def _store(ctx: StepContext, claims: list[_Checked], by_id: dict[str, Doc]) -> None:
+    now = dt.datetime.now(dt.UTC)
+    for item in claims:
+        dates = [d.posted_at for d, _, found in item.quotes if found and d.posted_at]
+        observed = max(dates) if dates else None
+        claim = Claim(
+            tenant_id=ctx.customer.tenant_id,
+            run_id=ctx.run.id,
+            customer_id=ctx.customer.id,
+            field=item.out.field,
+            text=item.out.text,
+            status=item.status if item.has_valid_quote else "unverified",
+            basis="text",
+            reasoning=item.note or (None if item.has_valid_quote else "No exact quote found"),
+            self_reported=True,  # v1 reads only the customer's own site and accounts (SI-7)
+            observed_at=observed,
+            stale=bool(observed and now - observed > dt.timedelta(days=STALE_AFTER_DAYS)),
+        )
+        ctx.db.add(claim)
+        ctx.db.flush()
+        for doc, quote, found in item.quotes:
+            ctx.db.add(
+                Evidence(
+                    tenant_id=ctx.customer.tenant_id,
+                    claim_id=claim.id,
+                    source_type=doc.kind,
+                    page_id=doc.row_id if doc.kind == "page" else None,
+                    post_id=doc.row_id if doc.kind == "post" else None,
+                    quote=quote,
+                    quote_found=found,
+                    accessed_at=now,
+                )
+            )
+
+
+def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> None:
+    if ctx.llm is None:
+        return
+    with_images = [d for d in docs if d.kind == "post" and d.thumbnail_url]
+    with_images = with_images[: ctx.settings.llm_images_per_customer]
+    if not with_images:
+        return
+    content: list[dict[str, Any]] = []
+    for doc in with_images:
+        content.append({"type": "text", "text": f"Image from post {doc.id}:"})
+        content.append({"type": "image", "source": {"type": "url", "url": doc.thumbnail_url}})
+    result = ctx.llm.run(
+        "images",
+        system=prompts.IMAGES_SYSTEM,
+        content=content,
+        output=prompts.ImagesOut,
+        prompt_version=prompts.IMAGES_VERSION,
+        budget=budget,
+        sink=sink,
+    )
+    by_id = {d.id: d for d in with_images}
+    now = dt.datetime.now(dt.UTC)
+    for obs in result.observations:
+        doc = by_id.get(obs.doc.strip().upper())
+        text = " ".join((obs.claim or "").split())[:500]
+        if (
+            doc is None
+            or not text
+            or is_sensitive(f"{text} {obs.description}", ctx.customer.company_name)
+        ):
+            continue
+        claim = Claim(
+            tenant_id=ctx.customer.tenant_id,
+            run_id=ctx.run.id,
+            customer_id=ctx.customer.id,
+            field=obs.field,
+            text=text,
+            status="inferred",  # FR-13: image-based claims are always inferred
+            basis="image",
+            self_reported=True,
+            observed_at=doc.posted_at,
+            stale=bool(doc.posted_at and now - doc.posted_at > dt.timedelta(days=STALE_AFTER_DAYS)),
+        )
+        ctx.db.add(claim)
+        ctx.db.flush()
+        ctx.db.add(
+            Evidence(
+                tenant_id=ctx.customer.tenant_id,
+                claim_id=claim.id,
+                source_type="post",
+                post_id=doc.row_id,
+                quote=None,
+                quote_found=False,
+                image_description=obs.description[:600],
+                accessed_at=now,
+            )
+        )
+
+
+def content_stats(ctx: StepContext) -> dict[str, Any]:
+    """FR-12 numbers computed in code, not by the model."""
+    now = dt.datetime.now(dt.UTC)
+    stats: dict[str, Any] = {"computed_at": now.isoformat(), "platforms": {}}
+    rows = ctx.db.execute(
+        select(SocialPost, SocialAccount.platform)
+        .join(SocialAccount, SocialAccount.id == SocialPost.account_id)
+        .where(SocialAccount.customer_id == ctx.customer.id, SocialAccount.status == "accepted")
+        .order_by(SocialPost.posted_at)
+    ).all()
+    by_platform: dict[str, list[SocialPost]] = {}
+    for post, platform in rows:
+        by_platform.setdefault(platform, []).append(post)
+    for platform, posts in by_platform.items():
+        recent = [p for p in posts if now - p.posted_at <= dt.timedelta(days=90)]
+        engagement = [
+            int(p.metrics.get("likes", 0)) + int(p.metrics.get("comments", 0)) for p in posts
+        ]
+        half = len(engagement) // 2
+        older, newer = engagement[:half], engagement[half:]
+        trend = None
+        if older and newer:
+            before, after = sum(older) / len(older), sum(newer) / len(newer)
+            trend = "up" if after > before * 1.15 else "down" if after < before * 0.85 else "flat"
+        tags: Counter[str] = Counter(t for p in posts for t in p.hashtags)
+        formats: Counter[str] = Counter((p.media_type or "unknown").lower() for p in posts)
+        stats["platforms"][platform] = {
+            "posts_stored": len(posts),
+            "posts_last_90_days": len(recent),
+            "posts_per_month": round(len(recent) / 3, 1),
+            "last_post": posts[-1].posted_at.isoformat() if posts else None,
+            "formats": dict(formats.most_common()),
+            "top_hashtags": [t for t, _ in tags.most_common(10)],
+            "avg_engagement": round(sum(engagement) / len(engagement), 1) if engagement else None,
+            "engagement_trend": trend,
+        }
+    return stats
+
+
+def _month_left(ctx: StepContext) -> Decimal | None:
+    tenant = ctx.db.get(Tenant, ctx.customer.tenant_id)
+    return month_left(ctx.db, tenant) if tenant is not None else None
+
+
+def _sink(ctx: StepContext) -> Sink:
+    """Write each call to the ledger immediately, in its own transaction, so spend is
+    recorded even if the step later fails and rolls back."""
+    run_id, customer_id, tenant_id = ctx.run.id, ctx.customer.id, ctx.customer.tenant_id
+
+    def write(call: CallLog) -> None:
+        with system_session() as db:
+            db.add(
+                LLMCall(
+                    tenant_id=tenant_id,
+                    run_id=run_id,
+                    customer_id=customer_id,
+                    task=call.task,
+                    provider=call.provider,
+                    model=call.model,
+                    prompt_version=call.prompt_version,
+                    input_tokens=call.input_tokens,
+                    output_tokens=call.output_tokens,
+                    cache_read_tokens=call.cache_read_tokens,
+                    cache_write_tokens=call.cache_write_tokens,
+                    cost_inr=call.cost_inr,
+                    latency_ms=call.latency_ms,
+                    status=call.status,
+                    stop_reason=call.stop_reason,
+                    error=call.error,
+                )
+            )
+            db.commit()
+
+    return write

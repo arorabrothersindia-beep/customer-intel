@@ -31,6 +31,7 @@ RunStatus = Literal["queued", "running", "done", "partial", "review", "failed", 
 WebsiteStatus = Literal["unresolved", "confirmed", "review", "rejected", "missing"]
 AccountType = Literal["business", "creator", "personal", "unknown"]
 SocialStatus = Literal["accepted", "review", "rejected"]
+ClaimStatus = Literal["verified", "inferred", "unverified"]
 
 
 def _enum(*values: str, name: str) -> Enum:
@@ -41,7 +42,10 @@ class Tenant(UUIDPk, Timestamped, Base):
     __tablename__ = "tenants"
 
     name: Mapped[str] = mapped_column(String(200))
+    # 0 means no monthly limit is enforced (set one in the admin console before the pilot).
     monthly_budget_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
+    # First day of the month the 80% warning was raised, so it is raised once per month.
+    budget_warned_for: Mapped[dt.date | None]
 
 
 class User(UUIDPk, Timestamped, TenantScoped, Base):
@@ -206,6 +210,8 @@ class ResearchRun(UUIDPk, Timestamped, TenantScoped, Base):
     error: Mapped[str | None] = mapped_column(String(500))
     # Honest gaps for the report, e.g. ["website unreachable"].
     gaps: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    # Content statistics computed in code (posting frequency, formats, hashtags, engagement).
+    analysis: Mapped[dict[str, Any] | None]
 
 
 class SocialAccount(UUIDPk, Timestamped, TenantScoped, Base):
@@ -274,6 +280,78 @@ class SocialPost(UUIDPk, TenantScoped, Base):
     fetched_at: Mapped[dt.datetime]
     last_seen_at: Mapped[dt.datetime]
     removed_at: Mapped[dt.datetime | None]
+
+
+class LLMCall(UUIDPk, Timestamped, TenantScoped, Base):
+    """Every model call with tokens and cost; source of truth for LLM spend (FR-20)."""
+
+    __tablename__ = "llm_calls"
+    __table_args__ = (Index("ix_llm_calls_tenant_created", "tenant_id", "created_at"),)
+
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("research_runs.id", ondelete="SET NULL")
+    )
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    task: Mapped[str] = mapped_column(String(30))
+    provider: Mapped[str] = mapped_column(String(30))
+    model: Mapped[str] = mapped_column(String(60))
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cache_read_tokens: Mapped[int]
+    cache_write_tokens: Mapped[int]
+    cost_inr: Mapped[Decimal] = mapped_column(Numeric(10, 4))
+    latency_ms: Mapped[int]
+    status: Mapped[str] = mapped_column(String(10))  # ok|invalid|refused|error
+    stop_reason: Mapped[str | None] = mapped_column(String(30))
+    error: Mapped[str | None] = mapped_column(String(300))
+
+
+class Claim(UUIDPk, Timestamped, TenantScoped, Base):
+    """A statement about the customer, never without evidence (FR-13, FR-14, SI-7).
+
+    verified: every quote appears verbatim in a stored source and the check call agrees.
+    inferred: supported only partly, or read from an image (never used alone in a pitch).
+    unverified: no valid quote, or the check call disagreed. Kept for audit; never pitched.
+    """
+
+    __tablename__ = "claims"
+    __table_args__ = (Index("ix_claims_run_status", "run_id", "status"),)
+
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("research_runs.id", ondelete="CASCADE"))
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    field: Mapped[str] = mapped_column(String(30))
+    text: Mapped[str] = mapped_column(String(500))
+    status: Mapped[ClaimStatus] = mapped_column(
+        _enum("verified", "inferred", "unverified", name="claim_status")
+    )
+    basis: Mapped[str] = mapped_column(String(10))  # text|image
+    reasoning: Mapped[str | None] = mapped_column(String(500))  # verifier's note
+    self_reported: Mapped[bool] = mapped_column(default=True)  # from the customer's own channels
+    observed_at: Mapped[dt.datetime | None]  # newest evidence date
+    stale: Mapped[bool] = mapped_column(default=False)
+
+
+class Evidence(UUIDPk, TenantScoped, Base):
+    """Links a claim to the stored page or post it came from. Deleting a source must first
+    deal with its claims (RESTRICT), so a claim can never silently lose its support."""
+
+    __tablename__ = "evidence"
+
+    claim_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("claims.id", ondelete="CASCADE"), index=True
+    )
+    source_type: Mapped[str] = mapped_column(String(10))  # page|post
+    page_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sources.id", ondelete="RESTRICT"))
+    post_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("social_posts.id", ondelete="RESTRICT")
+    )
+    quote: Mapped[str | None] = mapped_column(String(600))  # verbatim; None for image claims
+    quote_found: Mapped[bool]
+    image_description: Mapped[str | None] = mapped_column(String(600))
+    accessed_at: Mapped[dt.datetime]
 
 
 class ProviderCall(UUIDPk, Timestamped, TenantScoped, Base):

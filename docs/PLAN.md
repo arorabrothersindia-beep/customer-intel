@@ -58,12 +58,17 @@ Status: DONE except metadata signals (M4) and the test-set gate.
 Status: DONE against fakes; live verification waits for keys.
 
 ## M5 LLM router, analysis and evidence ledger (F7-F9, F14 LLM, FR-11..14, FR-20, FR-21, SI-3, SI-7)
-- [ ] Router: task-to-model config, fallback, token+cost logging per call; sync and Batch API paths
-- [ ] Monthly budget warn at 80%, stop at 100%; per-customer hard stop Rs 15
-- [ ] Prompts versioned; page/post text passed as untrusted data; outputs schema-validated
-- [ ] Text claims accepted only if quote appears verbatim in stored text; image claims labeled inferred; separate verification call downgrades failures
-- [ ] Sensitive-trait inference blocked in prompts and output checks
-- [ ] PII-leak test: no vault value in any captured LLM/provider payload
+- [x] Router: task-to-model config (Haiku 5.5 extract/verify/images at low effort, Sonnet 5.5 fallback and pitch), fallback on invalid/refused/retryable errors, token+cost logging per call to llm_calls in its own transaction (spend is recorded even when a step rolls back)
+- [ ] Batch API path for overnight runs (50% off): next, once live latency and volume are known (D29)
+- [x] Monthly budget warn at 80% (audited once per month), stop at 100% (queue pauses the batch before a step; router estimate stops a call mid-step); per-customer Rs 15 hard stop before every call
+- [x] Prompts versioned; page/post text wrapped as untrusted <document>s that cannot close their own tag; no tools; outputs schema-validated (strict JSON schema)
+- [x] Text claims accepted only if their quote appears verbatim (modulo whitespace/typography/case) in the stored text; image claims always inferred; separate verification call: supported -> verified, partial -> inferred, unsupported -> unverified; verification failure keeps claims unverified for audit
+- [x] Sensitive traits blocked in prompts and by a code filter that ignores the customer's own name ("Jain Jewellers")
+- [x] PII-leak test: no vault value in any captured LLM payload; injection test: an injected instruction that the model obeys still ends unverified
+- [x] Content stats computed in code (posts/month, formats, top hashtags, engagement trend); claims carry observed date, stale flag, self-reported label (SI-7)
+- [ ] Live run with ANTHROPIC_API_KEY on 3 real customers; then the 100-claim audit gate (M6)
+
+Status: DONE against a scripted model; live verification waits for the key.
 
 ## M6 Opportunities, pitch, reports, exports (F10-F12, FR-15..17, FR-23)
 - [ ] Product profile editor (versioned)

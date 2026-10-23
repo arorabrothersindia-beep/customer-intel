@@ -37,6 +37,12 @@ Source: [PRD.md](PRD.md) (Oct 23, 2026). Decisions below resolve gaps with defau
 | D22 | Provider actors are chosen in the bake-off; their output field names are not known yet | Actors and inputs are configuration; mapping tries common field names (listed in app/sources/provider.py). Fixtures are modeled on provider docs, not live output: verify the mapping against real responses before trusting collected data |
 | D23 | YouTube legacy /c/ URLs need search.list (100 quota units) to resolve | Not resolved automatically; the report gap asks for the channel's @handle or /channel/ URL, which a lead can add in the review queue |
 | D24 | Blank optional settings in .env ("PROVIDER_PRIMARY=") crashed startup | Settings ignore empty values, so a blank source is simply off |
+| D25 | Router fallback | Cheap tier first; on invalid JSON, truncation, refusal or retryable API error, one retry on Sonnet 5.5. Auth errors stop immediately. Each attempt is billed and logged |
+| D26 | "Verbatim" quote check | Exact substring after normalizing Unicode (NFKC), curly quotes/dashes/no-break spaces, whitespace and case; at least 10 characters. Done in code, independent of the model |
+| D27 | Verification outcomes | supported -> verified, partial -> inferred, unsupported or unchecked -> unverified. If the verification call fails, extracted claims are kept as unverified (auditable, never pitched) rather than discarded |
+| D28 | Sensitive-trait filter | Regex over claim text after removing the customer's own name; over-blocks by design (a dropped claim is a gap; a kept one is a privacy breach). Known gap: a claim repeating a word from the company name about a person ("Jain Jewellers' owner is Jain") passes; the prompt forbids such claims and the audit gate checks |
+| D29 | Batch API (50% off) for overnight runs | Not wired yet: the sync path is needed for interactive runs and testing. Add Batch for overnight batches once live latency and volume are measured |
+| D30 | Images are read by URL (Anthropic fetches the thumbnail); nothing is downloaded or stored | CDN URLs can expire or block fetches; failures become an "Images could not be analyzed" gap |
 | D18 | Website resolution weights (name 0.45, page text 0.20, domain 0.20, provenance 0.15, city +0.05) | Starting values; tune on the 30-customer test set before the M2 gate |
 
 ## Stack
