@@ -1,0 +1,70 @@
+# Phase 1: milestones
+
+Each milestone is a shippable, testable slice. Status: TODO / WIP / DONE. Gates come from the PRD validation table.
+
+## M0 Scaffold and toolchain (WIP)
+Repo, uv lockfile, FastAPI app, settings from env, ruff/mypy/pytest, Dockerfile + Compose, CI workflow.
+- [x] `ruff check`, `ruff format --check`, `pyright` (strict) pass
+- [x] `pytest` passes; `/healthz` returns 200 from a running server
+- [ ] CI workflow runs the same checks against a Postgres service (written; unverified until a GitHub remote exists)
+- [ ] Docker image builds (unverified: no Docker on the dev machine yet)
+- [x] No secrets in repo; `.env.example` documents every setting; pip-audit clean
+
+## M1 Auth, tenancy, intake and data quality (F1-F3, FR-1..5, part of F15)
+Alembic baseline (tenants, users, audit_log, import_batches, customers, customer_pii, data_quality_issues), PII vault service, login, roles, upload/mapping/preview, cleaning, dedupe, quality score, needs-fixing export.
+- [ ] Migrations apply from empty DB and downgrade cleanly
+- [ ] Admin creates users; roles admin/lead/rep enforced server-side; login rate-limited; argon2id hashes
+- [ ] Every query on business tables is tenant-scoped (test: tenant B cannot read tenant A rows via any endpoint)
+- [ ] 5,000-row XLSX and CSV upload: mapping, preview, saved templates, rejected rows with reasons
+- [ ] Phone to E.164 by country, email lowercase+validated, country ISO-normalized, company suffix stripping; unit tests cover US/UK/IN cases
+- [ ] Duplicates within file and against existing customers via email/phone blind index, domain, fuzzy name+city; merge only after review
+- [ ] Quality score 0-100 with issue codes and fix suggestions; needs-fixing export
+- [ ] Contact fields encrypted at rest; plaintext never in logs (log-capture test); every PII view audited
+
+## M2 Batch runner and website resolution (F4, F13, FR-6, FR-18)
+Postgres job queue + worker, per-row status, pause/resume/cancel, retry, budget cap; safe crawler; website resolution with confidence and review queue.
+- [ ] Worker resumes a killed run from its last good step
+- [ ] Pause/resume/cancel and batch budget cap stop work within one step
+- [ ] Crawler: robots.txt, blocks private/metadata IPs (incl. DNS rebinding), redirect/size/time caps, per-domain rate limit
+- [ ] Website from URL or non-free-mail domain; name match confirms; < 0.8 confidence to review
+- [ ] Gate: 90% correct websites on the resolvable part of the 30-customer test set
+
+## M3 Social discovery and verification (F5, FR-7..9, SI-6)
+- [ ] Links from JSON-LD sameAs, footer, contact page, embeds; never a phone/email query (test asserts no such outbound call)
+- [ ] Match score from link-back, domain in bio, name/location, public contact fields; auto-accept >= 0.85, review 0.5-0.85, reject < 0.5
+- [ ] Personal accounts skipped and logged; review queue UI for leads
+- [ ] Gate: 95% of auto-accepted profiles correct on the test set
+
+## M4 Source adapters and capture (F6, F14 sources, FR-10, FR-22, SI-1, SI-2)
+- [ ] One adapter interface; website, YouTube Data API, provider (bake-off pick) with per-platform switches; official IG/FB adapters stubbed behind switches
+- [ ] Activity check before paid fetch; 12 posts default; provider fallback on failure; failures become report gaps, never batch failures
+- [ ] Raw payload stored with SHA-256, fetch time, URL, adapter and provider version; items without permalink/timestamp dropped and logged
+- [ ] 30-day cache with manual refresh; disappeared posts lose their excerpt
+- [ ] provider_calls logged with cost
+
+## M5 LLM router, analysis and evidence ledger (F7-F9, F14 LLM, FR-11..14, FR-20, FR-21, SI-3, SI-7)
+- [ ] Router: task-to-model config, fallback, token+cost logging per call; sync and Batch API paths
+- [ ] Monthly budget warn at 80%, stop at 100%; per-customer hard stop Rs 15
+- [ ] Prompts versioned; page/post text passed as untrusted data; outputs schema-validated
+- [ ] Text claims accepted only if quote appears verbatim in stored text; image claims labeled inferred; separate verification call downgrades failures
+- [ ] Sensitive-trait inference blocked in prompts and output checks
+- [ ] PII-leak test: no vault value in any captured LLM/provider payload
+
+## M6 Opportunities, pitch, reports, exports (F10-F12, FR-15..17, FR-23)
+- [ ] Product profile editor (versioned)
+- [ ] <= 5 ranked opportunities with product match, reason, evidence links, inference label
+- [ ] Pitch: opener, 5-8 points, 3 objections; every factual sentence tagged to verified claim IDs; unverified claims excluded (test)
+- [ ] Report with sources, gaps and data-quality suggestions; PDF, DOCX; batch XLSX/CSV one row per customer
+- [ ] Gate: 100-claim audit at 95/95, 0 fabricated opportunities; average cost <= Rs 8 on first 100 runs
+
+## M7 Privacy and admin (F15, FR-19, FR-24)
+- [ ] Suppression list blocks re-research; deletion workflow erases customer, reports, cache within SLA; access export
+- [ ] Retention jobs (reports 12 mo, posts 90 d, raw text 30 d, configurable)
+- [ ] Admin console: users, spend caps, provider/platform switches, product profile, deletion requests
+- [ ] Rep feedback on claims and profile matches
+
+## Phase 3 Hardening
+Admin TOTP, CSRF, CSP/HSTS, rate limits, pip-audit clean, SI-4 second-source audit, SI-5 permalink spot-check, observability (per-step trace, provider error rates, 5-min alert), load test at 300 customers/night, failure-case suite (private, renamed, inactive, look-alike, no posts, non-English, provider outage, deleted posts).
+
+## Phase 4 Ship
+Docker Compose + Caddy on the VPS, migrations on deploy, seed data, encrypted daily off-server backup + tested restore, `setup.ps1` for a clean Windows machine, README, runbook.
