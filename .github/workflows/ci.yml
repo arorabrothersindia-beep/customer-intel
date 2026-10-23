@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: customer_intel
+          POSTGRES_PASSWORD: customer_intel
+          POSTGRES_DB: customer_intel
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U customer_intel"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://customer_intel:customer_intel@localhost:5432/customer_intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.5"
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pyright
+      - run: uv run pytest
+      - run: uv export --frozen --no-dev --no-hashes --format requirements-txt -o requirements.txt
+      - run: uv run pip-audit -r requirements.txt --strict
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t customer-intel:ci .
