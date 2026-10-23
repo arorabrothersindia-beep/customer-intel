@@ -1,0 +1,180 @@
+"""Per-platform adapter chains with fallback and the activity check (PRD collection strategy).
+
+Order per platform comes from settings (sources_<platform>); adapters without credentials are
+left out, so an unconfigured source is simply off. For each profile: fetch metadata only
+(one result), stop if private, personal, empty or inactive, and only then pay for posts.
+A retryable failure (unavailable, rate limited, quota, auth) moves to the next adapter; a
+definite answer (not found, private) does not.
+"""
+
+import datetime as dt
+import logging
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Literal
+
+import httpx
+
+from app.config import Settings
+from app.sources.base import (
+    RETRYABLE,
+    Adapter,
+    CallRecord,
+    Post,
+    ProfileMeta,
+    ProfileTarget,
+    SourceError,
+)
+from app.sources.official import PendingOfficialAdapter
+from app.sources.provider import ProviderAdapter
+from app.sources.youtube import YouTubeAdapter
+
+log = logging.getLogger(__name__)
+
+Activity = Literal["active", "inactive", "empty", "private", "personal", "not_found", "failed"]
+
+
+def build_chains(
+    settings: Settings, *, client: httpx.Client | None = None
+) -> dict[str, list[Adapter]]:
+    available: dict[str, Adapter] = {
+        "instagram_official": PendingOfficialAdapter("instagram_official:0"),
+        "facebook_official": PendingOfficialAdapter("facebook_official:0"),
+    }
+    if settings.youtube_api_key is not None:
+        available["youtube_api"] = YouTubeAdapter(
+            settings.youtube_api_key.get_secret_value(), client=client
+        )
+    for slot in ("provider_primary", "provider_fallback"):
+        config = (
+            settings.provider_primary if slot == "provider_primary" else settings.provider_fallback
+        )
+        if config is not None:
+            available[slot] = ProviderAdapter(
+                slot, config, client=client, timeout=settings.source_timeout_seconds
+            )
+    orders = {
+        "instagram": settings.sources_instagram,
+        "facebook": settings.sources_facebook,
+        "youtube": settings.sources_youtube,
+    }
+    chains: dict[str, list[Adapter]] = {}
+    for platform, order in orders.items():
+        chain = [available[name] for name in order if name in available]
+        chains[platform] = [
+            a for a in chain if not isinstance(a, ProviderAdapter) or a.supports(platform)
+        ]
+    return chains
+
+
+@dataclass
+class CollectResult:
+    activity: Activity
+    meta: ProfileMeta | None = None
+    posts: list[Post] = field(default_factory=list[Post])
+    dropped: int = 0  # SI-2: items without id, permalink or timestamp
+    adapter: str | None = None
+    calls: list[CallRecord] = field(default_factory=list[CallRecord])
+    gap: str | None = None
+
+    @property
+    def cost_inr(self) -> Decimal:
+        return sum((c.cost_inr for c in self.calls), Decimal(0))
+
+
+def collect(
+    chain: list[Adapter],
+    target: ProfileTarget,
+    *,
+    limit: int,
+    budget_inr: Decimal,
+    inactive_after_days: int,
+) -> CollectResult:
+    label = target.platform.capitalize()
+    if not chain:
+        return CollectResult("failed", gap=f"{label}: no data source is switched on")
+    result = CollectResult("failed")
+    profile_from: Adapter | None = None
+    for adapter in chain:
+        if adapter.estimate_cost("profile", 1) > budget_inr - result.cost_inr:
+            result.gap = f"{label}: per-customer cost cap reached"
+            return result
+        try:
+            meta, record = adapter.profile(target)
+        except SourceError as exc:
+            _log_call(result, exc)
+            if exc.kind in RETRYABLE:
+                continue
+            if exc.kind == "private":
+                result.activity, result.gap = "private", f"{label}: profile is private"
+            else:
+                result.activity = "not_found"
+                result.gap = f"{label}: profile not found (renamed or deleted?)"
+            return result
+        except Exception as exc:  # adapter bug or unexpected payload: treat as unavailable
+            log.warning("adapter %s failed: %s", adapter.name, type(exc).__name__)
+            continue
+        result.calls.append(record)
+        result.meta, profile_from = meta, adapter
+        break
+    if result.meta is None or profile_from is None:
+        result.gap = result.gap or f"{label}: all data sources failed; try again later"
+        return result
+
+    meta = result.meta
+    result.adapter = profile_from.name
+    if meta.is_private:
+        result.activity, result.gap = "private", f"{label}: profile is private"
+        return result
+    if meta.account_type == "personal":
+        result.activity, result.gap = "personal", f"{label}: personal account skipped"
+        return result
+    if meta.posts_count == 0:
+        result.activity, result.gap = "empty", f"{label}: profile has no posts"
+        return result
+    cutoff = dt.datetime.now(dt.UTC) - dt.timedelta(days=inactive_after_days)
+    if meta.last_post_at is not None and meta.last_post_at < cutoff:
+        result.activity, result.gap = (
+            "inactive",
+            f"{label}: no posts in the last {inactive_after_days} days",
+        )
+        return result
+
+    # Posts: start with the adapter that answered the profile, then the rest of the chain.
+    ordered = [profile_from, *[a for a in chain if a is not profile_from]]
+    for adapter in ordered:
+        if adapter.estimate_cost("posts", limit) > budget_inr - result.cost_inr:
+            result.gap = f"{label}: per-customer cost cap reached before fetching posts"
+            return result
+        try:
+            posts, record = adapter.posts(target, limit)
+        except SourceError as exc:
+            _log_call(result, exc)
+            if exc.kind in RETRYABLE:
+                continue
+            break
+        except Exception as exc:
+            log.warning("adapter %s failed: %s", adapter.name, type(exc).__name__)
+            continue
+        result.calls.append(record)
+        result.adapter = adapter.name
+        complete = [p for p in posts if p.complete]
+        result.dropped = len(posts) - len(complete)
+        result.posts = complete
+        newest = max((p.posted_at for p in complete if p.posted_at), default=None)
+        if newest is not None and newest < cutoff:
+            result.activity = "inactive"
+            result.gap = f"{label}: no posts in the last {inactive_after_days} days"
+        elif not complete:
+            result.activity = "empty"
+            result.gap = f"{label}: no usable posts returned"
+        else:
+            result.activity = "active"
+        return result
+    result.gap = f"{label}: posts could not be fetched; try again later"
+    return result
+
+
+def _log_call(result: CollectResult, exc: SourceError) -> None:
+    if exc.record is not None:
+        result.calls.append(exc.record)
