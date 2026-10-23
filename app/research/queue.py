@@ -18,7 +18,9 @@ from app import audit
 from app.config import Settings
 from app.crawl.fetcher import PageFetcher
 from app.db.session import system_session, tenant_session
-from app.models import Customer, ImportBatch, ResearchRun, ResearchStatus, SocialAccount
+from app.llm.router import BudgetExhaustedError, Router
+from app.models import Customer, ImportBatch, ResearchRun, ResearchStatus, SocialAccount, Tenant
+from app.research.budget import check_month
 from app.research.pipeline import Step, StepContext
 from app.research.steps import DEFAULT_STEPS
 from app.sources.base import Adapter
@@ -236,6 +238,7 @@ def process_run(
     settings: Settings,
     steps: Sequence[Step] = DEFAULT_STEPS,
     sources: dict[str, list[Adapter]] | None = None,
+    llm: Router | None = None,
 ) -> None:
     with system_session() as db:
         tenant_id = db.scalar(select(ResearchRun.tenant_id).where(ResearchRun.id == run_id))
@@ -254,6 +257,7 @@ def process_run(
                 settings=settings,
                 steps=steps,
                 sources=sources or {},
+                llm=llm,
             )
         except Exception as exc:
             db.rollback()
@@ -270,6 +274,7 @@ def _run_steps(
     settings: Settings,
     steps: Sequence[Step],
     sources: dict[str, list[Adapter]],
+    llm: Router | None,
 ) -> None:
     names = [name for name, _ in steps]
     start = names.index(run.step) + 1 if run.step in names else 0
@@ -296,14 +301,22 @@ def _run_steps(
             db.commit()
             return
         if _budget_exhausted(db, batch):
-            batch.research_status = "paused"
-            batch.research_note = f"Budget cap of Rs {batch.budget_cap_inr} reached"
-            run.status = "queued"
-            _release(run)
-            db.commit()
+            _pause_for_budget(db, run, batch, f"Budget cap of Rs {batch.budget_cap_inr} reached")
             return
+        tenant = db.get(Tenant, run.tenant_id)
+        if tenant is not None and check_month(db, tenant, settings.monthly_budget_warn_ratio):
+            _pause_for_budget(
+                db, run, batch, f"Monthly budget of Rs {tenant.monthly_budget_inr} reached"
+            )
+            return
+        db.commit()  # keep a just-raised 80% warning even if the step rolls back
 
-        result = func_(StepContext(db, run, customer, fetcher, settings, sources))
+        try:
+            result = func_(StepContext(db, run, customer, fetcher, settings, sources, llm))
+        except BudgetExhaustedError:
+            db.rollback()
+            _pause_for_budget(db, run, batch, "Monthly budget reached")
+            return
         run.step = name
         run.cost_inr += result.cost_inr
         if result.gaps:
@@ -319,6 +332,14 @@ def _run_steps(
 
     run.status = "partial" if run.gaps.get("items") else "done"
     run.finished_at = _now()
+    _release(run)
+    db.commit()
+
+
+def _pause_for_budget(db: Session, run: ResearchRun, batch: ImportBatch, note: str) -> None:
+    batch.research_status = "paused"
+    batch.research_note = note
+    run.status = "queued"
     _release(run)
     db.commit()
 

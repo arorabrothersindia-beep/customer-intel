@@ -15,6 +15,8 @@ from types import FrameType
 
 from app.config import Settings, get_settings
 from app.crawl.fetcher import Fetcher, PageFetcher
+from app.llm.anthropic_provider import AnthropicProvider
+from app.llm.router import Router
 from app.research.pipeline import Step
 from app.research.queue import claim_next, process_run
 from app.research.steps import DEFAULT_STEPS
@@ -35,6 +37,13 @@ def make_fetcher(settings: Settings) -> Fetcher:
     )
 
 
+def make_router(settings: Settings) -> Router | None:
+    if settings.anthropic_api_key is None:
+        return None
+    provider = AnthropicProvider(settings.anthropic_api_key.get_secret_value())
+    return Router(provider, settings)
+
+
 def drain(
     *,
     worker_id: str,
@@ -42,6 +51,7 @@ def drain(
     settings: Settings,
     steps: Sequence[Step] = DEFAULT_STEPS,
     sources: dict[str, list[Adapter]] | None = None,
+    llm: Router | None = None,
 ) -> int:
     """Process runs until none are claimable. Returns the number processed (used in tests)."""
     processed = 0
@@ -53,6 +63,7 @@ def drain(
             settings=settings,
             steps=steps,
             sources=sources,
+            llm=llm,
         )
         processed += 1
     return processed
@@ -64,6 +75,7 @@ def _loop(
     fetcher: PageFetcher,
     settings: Settings,
     sources: dict[str, list[Adapter]],
+    llm: Router | None,
 ) -> None:
     while not stop.is_set():
         try:
@@ -72,7 +84,12 @@ def _loop(
                 stop.wait(IDLE_SLEEP_SECONDS)
                 continue
             process_run(
-                run_id, worker_id=worker_id, fetcher=fetcher, settings=settings, sources=sources
+                run_id,
+                worker_id=worker_id,
+                fetcher=fetcher,
+                settings=settings,
+                sources=sources,
+                llm=llm,
             )
         except Exception:
             log.exception("worker loop error")  # database outage etc.; keep the thread alive
@@ -95,10 +112,14 @@ def main() -> None:
         "sources: %s",
         {platform: [a.name for a in chain] for platform, chain in sources.items()},
     )
+    llm = make_router(settings)
+    log.info("language model: %s", "configured" if llm else "not configured (analysis skipped)")
     base = f"{socket.gethostname()}:{os.getpid()}"
     threads = [
         threading.Thread(
-            target=_loop, args=(stop, f"{base}:{i}", fetcher, settings, sources), daemon=True
+            target=_loop,
+            args=(stop, f"{base}:{i}", fetcher, settings, sources, llm),
+            daemon=True,
         )
         for i in range(settings.worker_concurrency)
     ]
