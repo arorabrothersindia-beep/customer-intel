@@ -1,22 +1,33 @@
 import base64
 import os
-from collections.abc import Iterator
+from collections.abc import Generator
+from pathlib import Path
 
 import pytest
-
-from app.config import get_settings
-from app.pii.crypto import PiiCipher
+from sqlalchemy import create_engine, make_url, text
+from sqlalchemy.exc import OperationalError
 
 TEST_ENCRYPTION_KEY = base64.urlsafe_b64encode(b"e" * 32).decode()
 TEST_INDEX_KEY = base64.urlsafe_b64encode(b"i" * 32).decode()
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+psycopg://customer_intel:customer_intel@127.0.0.1:5433/customer_intel_test",
+)
 
-os.environ.setdefault("APP_ENV", "test")
+# Tests never touch the dev database, whatever .env says.
+os.environ["APP_ENV"] = "test"
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("PII_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
 os.environ.setdefault("PII_INDEX_KEY", TEST_INDEX_KEY)
 
+from app.config import get_settings  # noqa: E402
+from app.pii.crypto import PiiCipher  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+
 
 @pytest.fixture(autouse=True)
-def _fresh_settings() -> Iterator[None]:
+def _fresh_settings() -> Generator[None]:
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -25,3 +36,44 @@ def _fresh_settings() -> Iterator[None]:
 @pytest.fixture
 def cipher() -> PiiCipher:
     return PiiCipher(b"e" * 32, b"i" * 32)
+
+
+@pytest.fixture(scope="session")
+def database() -> Generator[str]:
+    """Fresh test database at Alembic head. Skips without Postgres unless REQUIRE_DB=1."""
+    from alembic import command
+    from alembic.config import Config
+
+    url = make_url(TEST_DATABASE_URL)
+    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
+            conn.execute(text(f'CREATE DATABASE "{url.database}"'))
+    except OperationalError as exc:
+        if os.environ.get("REQUIRE_DB") == "1":
+            raise
+        pytest.skip(f"Postgres not reachable: {exc.orig}")
+    finally:
+        admin.dispose()
+
+    config = Config(str(ROOT / "alembic.ini"))
+    config.attributes["database_url"] = TEST_DATABASE_URL
+    config.attributes["configure_logger"] = False
+    command.upgrade(config, "head")
+    yield TEST_DATABASE_URL
+
+    from app.db.session import get_engine
+
+    get_engine().dispose()
+
+
+@pytest.fixture
+def db_clean(database: str) -> Generator[None]:
+    yield
+    from app.db.base import Base
+    from app.db.session import get_engine
+
+    tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    with get_engine().begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} CASCADE"))
