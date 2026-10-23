@@ -122,8 +122,15 @@
     <td>
       {% for a in profiles.get(c.id, []) %}
       <div>{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.platform }}</a>
+        {% if a.activity %}<span class="muted">· {{ a.activity }}{% if a.last_post_at %}, last post {{ a.last_post_at.strftime("%Y-%m-%d") }}{% endif %}</span>{% endif %}
         {% else %}<span class="muted">{{ a.platform }} (review)</span>{% endif %}</div>
       {% endfor %}
+      {% if can_edit and profiles.get(c.id) and latest_runs.get(c.id) and latest_runs[c.id].status not in ("queued", "running") %}
+      <form class="inline" method="post" action="/customers/{{ c.id }}/refresh-social">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <button class="secondary" style="padding:2px 8px;font-size:12px">Refresh social</button>
+      </form>
+      {% endif %}
       {% if can_edit %}
       <form method="post" action="/customers/{{ c.id }}/profiles" style="margin-top:4px">
         <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">

@@ -18,6 +18,7 @@ from app.models import Customer, ResearchRun, RunStatus, SocialAccount, Source
 from app.research.inputs import ResearchInput
 from app.research.website import resolve_website
 from app.social.discovery import contact_pages, score_candidates, sightings_from_page
+from app.sources.base import Adapter
 
 WEBSITE_ADAPTER = "website:1"
 
@@ -29,6 +30,7 @@ class StepContext:
     customer: Customer
     fetcher: PageFetcher
     settings: Settings
+    sources: dict[str, list[Adapter]] = field(default_factory=dict[str, list[Adapter]])
 
 
 @dataclass
@@ -186,4 +188,4 @@ def social_step(ctx: StepContext) -> StepResult:
     return StepResult(gaps=gaps)
 
 
-DEFAULT_STEPS: list[Step] = [("website", website_step), ("social", social_step)]
+# The ordered step list lives in app.research.steps (it also imports later-milestone steps).

@@ -8,7 +8,12 @@ from sqlalchemy import func, select
 
 from app.auth.service import AuthContext
 from app.models import Customer, ImportBatch, SocialAccount
-from app.research.queue import BatchControlError, set_research_status, start_research
+from app.research.queue import (
+    BatchControlError,
+    refresh_social,
+    set_research_status,
+    start_research,
+)
 from app.research.review import ReviewError, resolve_website_review
 from app.social.review import ProfileReviewError, add_profile, decide_profile
 from app.web.deps import Csrf, Db, client_ip, render, require_role
@@ -142,6 +147,17 @@ def profile_review_action(
         return _profiles_page(request, db, ctx, str(exc))
     db.commit()
     return RedirectResponse("/review/profiles", status_code=303)
+
+
+@router.post("/customers/{customer_id}/refresh-social", dependencies=[Csrf])
+def refresh_social_action(request: Request, db: Db, ctx: Lead, customer_id: uuid.UUID) -> Response:
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(status_code=404)
+    if not refresh_social(db, customer=customer, user_id=ctx.user_id, ip=client_ip(request)):
+        raise HTTPException(status_code=409, detail="Research this customer before refreshing")
+    db.commit()
+    return RedirectResponse(f"/batches/{customer.batch_id}#customers", status_code=303)
 
 
 @router.post("/customers/{customer_id}/profiles", dependencies=[Csrf])

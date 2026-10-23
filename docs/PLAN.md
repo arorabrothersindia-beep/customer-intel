@@ -47,11 +47,15 @@ Status: DONE except the test-set gate.
 Status: DONE except metadata signals (M4) and the test-set gate.
 
 ## M4 Source adapters and capture (F6, F14 sources, FR-10, FR-22, SI-1, SI-2)
-- [ ] One adapter interface; website, YouTube Data API, provider (bake-off pick) with per-platform switches; official IG/FB adapters stubbed behind switches
-- [ ] Activity check before paid fetch; 12 posts default; provider fallback on failure; failures become report gaps, never batch failures
-- [ ] Raw payload stored with SHA-256, fetch time, URL, adapter and provider version; items without permalink/timestamp dropped and logged
-- [ ] 30-day cache with manual refresh; disappeared posts lose their excerpt
-- [ ] provider_calls logged with cost
+- [x] One adapter interface; YouTube Data API adapter (quota-aware, key in header); Apify-style provider adapter (token in header, configurable actors); official IG/FB adapters stubbed; per-platform switches via SOURCES_<PLATFORM> (admin console switches: M7)
+- [x] Activity check before paid fetch (private, personal, empty, inactive stop early); 12 posts default, cap 30; fallback on retryable errors only; adapter crashes treated as unavailable; failures become report gaps, never run failures
+- [x] Raw payload stored with SHA-256, fetch time, permalink and adapter version; first capture immutable; items without id/permalink/timestamp dropped and counted (SI-1, SI-2)
+- [x] 30-day cache; manual refresh per customer; posts missing from a refreshed window lose excerpt and raw item (FR-22)
+- [x] provider_calls logged for every call (ok and failed) with results, units, cost, latency; run cost includes collection; per-customer Rs 15 cap checked before each paid call (FR-21 per-customer part)
+- [x] No contact data in any outbound byte (E2E inspects URL, headers and body of every request)
+- [ ] Real provider and YouTube keys; verify provider field mapping against live output in the bake-off (D22)
+
+Status: DONE against fakes; live verification waits for keys.
 
 ## M5 LLM router, analysis and evidence ledger (F7-F9, F14 LLM, FR-11..14, FR-20, FR-21, SI-3, SI-7)
 - [ ] Router: task-to-model config, fallback, token+cost logging per call; sync and Batch API paths

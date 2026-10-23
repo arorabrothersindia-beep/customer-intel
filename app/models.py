@@ -16,6 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TenantScoped, Timestamped, UUIDPk
@@ -237,6 +238,65 @@ class SocialAccount(UUIDPk, Timestamped, TenantScoped, Base):
     discovered_via: Mapped[str] = mapped_column(String(20))  # same_as|placement|...|manual
     decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[dt.datetime | None]
+
+    # Collection (M4): profile metadata from the activity check, and the 30-day cache marker.
+    activity: Mapped[str | None] = mapped_column(String(20))  # active|inactive|empty|private|...
+    profile_meta: Mapped[dict[str, Any] | None]  # normalized fields only; raw lives in posts
+    followers: Mapped[int | None]
+    last_post_at: Mapped[dt.datetime | None]
+    collected_at: Mapped[dt.datetime | None]
+    collected_by: Mapped[str | None] = mapped_column(String(60))  # adapter name
+
+
+class SocialPost(UUIDPk, TenantScoped, Base):
+    """A public post, captured immutably (SI-1). Excerpts and links only; never media."""
+
+    __tablename__ = "social_posts"
+    __table_args__ = (
+        UniqueConstraint("account_id", "platform_post_id"),
+        Index("ix_social_posts_account_posted", "account_id", "posted_at"),
+    )
+
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("social_accounts.id", ondelete="CASCADE")
+    )
+    platform_post_id: Mapped[str] = mapped_column(String(200))
+    permalink: Mapped[str] = mapped_column(String(1000))
+    posted_at: Mapped[dt.datetime]
+    caption_excerpt: Mapped[str | None] = mapped_column(Text)  # cleared if the post disappears
+    hashtags: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    metrics: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    media_type: Mapped[str | None] = mapped_column(String(40))
+    thumbnail_url: Mapped[str | None] = mapped_column(String(2000))  # read in memory in M5
+    raw: Mapped[dict[str, Any] | None]  # provider item as received; cleared with the excerpt
+    content_hash: Mapped[str] = mapped_column(String(64))  # SHA-256 of the raw item
+    provider: Mapped[str] = mapped_column(String(60))
+    fetched_at: Mapped[dt.datetime]
+    last_seen_at: Mapped[dt.datetime]
+    removed_at: Mapped[dt.datetime | None]
+
+
+class ProviderCall(UUIDPk, Timestamped, TenantScoped, Base):
+    """Every source call, billable or not; the source of truth for collection cost."""
+
+    __tablename__ = "provider_calls"
+    __table_args__ = (Index("ix_provider_calls_tenant_created", "tenant_id", "created_at"),)
+
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("research_runs.id", ondelete="SET NULL")
+    )
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    platform: Mapped[str] = mapped_column(String(20))
+    adapter: Mapped[str] = mapped_column(String(60))
+    operation: Mapped[str] = mapped_column(String(20))
+    results: Mapped[int]
+    units: Mapped[int]
+    cost_inr: Mapped[Decimal] = mapped_column(Numeric(10, 4))
+    latency_ms: Mapped[int]
+    status: Mapped[str] = mapped_column(String(10))
+    error_kind: Mapped[str | None] = mapped_column(String(20))
 
 
 class Source(UUIDPk, TenantScoped, Base):

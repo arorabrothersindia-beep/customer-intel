@@ -18,8 +18,10 @@ from app import audit
 from app.config import Settings
 from app.crawl.fetcher import PageFetcher
 from app.db.session import system_session, tenant_session
-from app.models import Customer, ImportBatch, ResearchRun, ResearchStatus
-from app.research.pipeline import DEFAULT_STEPS, Step, StepContext
+from app.models import Customer, ImportBatch, ResearchRun, ResearchStatus, SocialAccount
+from app.research.pipeline import Step, StepContext
+from app.research.steps import DEFAULT_STEPS
+from app.sources.base import Adapter
 
 log = logging.getLogger(__name__)
 
@@ -129,6 +131,43 @@ def _budget_exhausted(db: Session, batch: ImportBatch) -> bool:
     return Decimal(spent or 0) >= batch.budget_cap_inr
 
 
+def refresh_social(db: Session, *, customer: Customer, user_id: uuid.UUID, ip: str | None) -> bool:
+    """FR-22 manual refresh: bypass the 30-day cache and re-collect this customer's profiles.
+
+    Returns False when the customer has no finished run to continue from.
+    """
+    run = db.scalar(
+        select(ResearchRun)
+        .where(ResearchRun.customer_id == customer.id, ResearchRun.status.in_(TERMINAL))
+        .order_by(ResearchRun.created_at.desc())
+        .limit(1)
+    )
+    if run is None or run.status == "cancelled":
+        return False
+    db.execute(
+        update(SocialAccount)
+        .where(SocialAccount.customer_id == customer.id)
+        .values(collected_at=None)
+    )
+    run.status = "queued"
+    run.step = "social"  # resume at collect
+    run.attempts = 0
+    run.next_attempt_at = _now()
+    run.finished_at = None
+    batch = db.get(ImportBatch, run.batch_id)
+    if batch is not None and batch.research_status in ("done", "idle"):
+        batch.research_status = "running"
+    audit.record(
+        db,
+        tenant_id=customer.tenant_id,
+        user_id=user_id,
+        action="research.refresh_social",
+        target=str(customer.id),
+        ip=ip,
+    )
+    return True
+
+
 def requeue_after_review(db: Session, *, customer: Customer) -> None:
     """A lead resolved the review item: continue that customer's run after its last step."""
     run = db.scalar(
@@ -196,6 +235,7 @@ def process_run(
     fetcher: PageFetcher,
     settings: Settings,
     steps: Sequence[Step] = DEFAULT_STEPS,
+    sources: dict[str, list[Adapter]] | None = None,
 ) -> None:
     with system_session() as db:
         tenant_id = db.scalar(select(ResearchRun.tenant_id).where(ResearchRun.id == run_id))
@@ -207,7 +247,13 @@ def process_run(
             return
         try:
             _run_steps(
-                db, run, worker_id=worker_id, fetcher=fetcher, settings=settings, steps=steps
+                db,
+                run,
+                worker_id=worker_id,
+                fetcher=fetcher,
+                settings=settings,
+                steps=steps,
+                sources=sources or {},
             )
         except Exception as exc:
             db.rollback()
@@ -223,6 +269,7 @@ def _run_steps(
     fetcher: PageFetcher,
     settings: Settings,
     steps: Sequence[Step],
+    sources: dict[str, list[Adapter]],
 ) -> None:
     names = [name for name, _ in steps]
     start = names.index(run.step) + 1 if run.step in names else 0
@@ -256,7 +303,7 @@ def _run_steps(
             db.commit()
             return
 
-        result = func_(StepContext(db, run, customer, fetcher, settings))
+        result = func_(StepContext(db, run, customer, fetcher, settings, sources))
         run.step = name
         run.cost_inr += result.cost_inr
         if result.gaps:
