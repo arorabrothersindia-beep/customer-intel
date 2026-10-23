@@ -171,5 +171,26 @@ def test_extract_reads_structured_data_and_skips_scripts() -> None:
     ]
     assert "Handmade diamond rings in San Francisco." in facts.text
     assert "do not index" not in facts.text
-    assert ("https://acme.test/about", "About us") in facts.links
-    assert ("https://facebook.com/acmejewels", "Facebook") in facts.links
+    links = {(link.url, link.text) for link in facts.links}
+    assert ("https://acme.test/about", "About us") in links
+    assert ("https://facebook.com/acmejewels", "Facebook") in links
+
+
+def test_extract_link_regions_embeds_and_context() -> None:
+    html = """<body>
+      <header><a href="https://instagram.com/acme">IG</a></header>
+      <main><p>Read our <a href="https://facebook.com/somepress">press feature</a>.</p>
+        <iframe src="https://www.youtube.com/embed/abc123"></iframe></main>
+      <div class="site-footer"><ul class="social-icons"><li><a href="https://x.com/acme">X</a></li></ul>
+        <p>Website designed by <a href="https://instagram.com/webstudio">WebStudio</a></p></div>
+      <footer><img src="logo.png"><a href="https://linkedin.com/company/acme">in</a></footer>
+    </body>"""
+
+    links = {link.url: link for link in extract(html, "https://acme.test/").links}
+
+    assert links["https://instagram.com/acme"].region == "header"
+    assert links["https://facebook.com/somepress"].region == "body"
+    assert links["https://www.youtube.com/embed/abc123"].embed
+    assert links["https://x.com/acme"].region == "social"
+    assert links["https://instagram.com/webstudio"].context.endswith("Website designed by")
+    assert links["https://linkedin.com/company/acme"].region == "footer"

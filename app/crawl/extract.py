@@ -8,9 +8,56 @@ from typing import Any, cast
 from urllib.parse import urljoin
 
 _SKIP = {"script", "style", "noscript", "template", "svg", "iframe"}
-_BLOCK = {"p", "div", "li", "br", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section",
-          "article", "header", "footer", "nav", "td", "address"}  # fmt: skip
+_BLOCK = {
+    "p",
+    "div",
+    "li",
+    "br",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "tr",
+    "section",
+    "article",
+    "header",
+    "footer",
+    "nav",
+    "td",
+    "address",
+}
+_VOID = {
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "source",
+    "track",
+    "wbr",
+}
+_REGION_TAGS = {"header": "header", "footer": "footer", "nav": "nav"}
+_REGION_HINT = re.compile(r"\b(footer|header|social|socials|follow|nav)\b|social", re.I)
 MAX_TEXT_CHARS = 100_000
+CONTEXT_CHARS = 60
+
+Region = str  # "header" | "footer" | "nav" | "social" | "body"
+
+
+@dataclass(frozen=True, slots=True)
+class Link:
+    url: str
+    text: str
+    region: Region = "body"
+    embed: bool = False
+    context: str = ""  # visible text just before the link, e.g. "Website designed by"
 
 
 @dataclass
@@ -18,7 +65,7 @@ class PageFacts:
     title: str | None = None
     meta: dict[str, str] = field(default_factory=dict[str, str])  # name/property -> content
     json_ld: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
-    links: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])  # (url, text)
+    links: list[Link] = field(default_factory=list[Link])
     text: str = ""
 
     @property
@@ -58,9 +105,16 @@ def _dicts(value: Any) -> list[dict[str, Any]]:
 
 
 _ORG_TYPES = frozenset(
-    {"Organization", "LocalBusiness", "Store", "JewelryStore", "Corporation", "OnlineStore",
-     "WebSite"}
-)  # fmt: skip
+    {
+        "Organization",
+        "LocalBusiness",
+        "Store",
+        "JewelryStore",
+        "Corporation",
+        "OnlineStore",
+        "WebSite",
+    }
+)
 
 
 class _Parser(HTMLParser):
@@ -74,16 +128,43 @@ class _Parser(HTMLParser):
         self._text: list[str] = []
         self._text_len = 0
         self._ld: list[str] | None = None
-        self._link: tuple[str, list[str]] | None = None
+        self._link: tuple[str, list[str], str] | None = None
+        # Open elements as (tag, region-or-None), to know whether a link is in a footer etc.
+        self._stack: list[tuple[str, Region | None]] = []
+
+    def _region(self) -> Region:
+        for _tag, region in reversed(self._stack):
+            if region is not None:
+                return region
+        return "body"
+
+    def _context(self) -> str:
+        tail = "".join(self._text[-8:])[-CONTEXT_CHARS:]
+        return " ".join(tail.split())
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = {k.lower(): (v or "") for k, v in attrs}
         if tag == "script" and a.get("type", "").lower() == "application/ld+json":
             self._ld = []
             return
+        if tag == "iframe" and a.get("src"):  # embedded feeds and videos
+            src = urljoin(self.base_url, a["src"].strip())
+            self.facts.links.append(Link(src, "", self._region(), embed=True))
         if tag in _SKIP:
             self._skip_depth += 1
             return
+        if tag not in _VOID:
+            hint = f"{a.get('class', '')} {a.get('id', '')} {a.get('role', '')}"
+            region = _REGION_TAGS.get(tag)
+            if region is None and _REGION_HINT.search(hint):
+                region = (
+                    "social"
+                    if "social" in hint.lower() or "follow" in hint.lower()
+                    else ("footer" if "footer" in hint.lower() else "header")
+                )
+            if region is None and a.get("role", "").lower() == "contentinfo":
+                region = "footer"
+            self._stack.append((tag, region))
         if tag == "title":
             self._in_title = True
         elif tag == "meta":
@@ -91,9 +172,9 @@ class _Parser(HTMLParser):
             if key and a.get("content"):
                 self.facts.meta.setdefault(key, a["content"].strip())
         elif tag == "a" and a.get("href"):
-            self._link = (urljoin(self.base_url, a["href"].strip()), [])
+            self._link = (urljoin(self.base_url, a["href"].strip()), [], self._context())
         elif tag == "link" and a.get("rel", "").lower() == "me" and a.get("href"):
-            self.facts.links.append((urljoin(self.base_url, a["href"].strip()), ""))
+            self.facts.links.append(Link(urljoin(self.base_url, a["href"].strip()), "", "header"))
         if tag in _BLOCK:
             self._emit("\n")
 
@@ -104,12 +185,19 @@ class _Parser(HTMLParser):
             return
         if tag in _SKIP:
             self._skip_depth = max(0, self._skip_depth - 1)
+            return
         elif tag == "title":
             self._in_title = False
         elif tag == "a" and self._link is not None:
-            url, parts = self._link
-            self.facts.links.append((url, " ".join("".join(parts).split())))
+            url, parts, context = self._link
+            text = " ".join("".join(parts).split())
+            self.facts.links.append(Link(url, text, self._region(), context=context))
             self._link = None
+        # Pop back to the matching open tag; tolerates unclosed children.
+        for index in range(len(self._stack) - 1, -1, -1):
+            if self._stack[index][0] == tag:
+                del self._stack[index:]
+                break
         if tag in _BLOCK:
             self._emit("\n")
 
