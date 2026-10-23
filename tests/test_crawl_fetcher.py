@@ -1,0 +1,175 @@
+import gzip
+import time
+
+import pytest
+
+from app.crawl.extract import extract
+from app.crawl.fetcher import FetchError
+from tests.sitekit import Page, serve
+
+
+def test_fetches_page_and_follows_redirect() -> None:
+    with serve() as (site, fetcher):
+        site.add("acme.test", "/", Page(301, b"", {"Location": "/home"}))
+        site.html("acme.test", "/home", "<title>Acme Jewels</title><p>Fine rings</p>")
+
+        result = fetcher.fetch("http://acme.test/")
+
+    assert result.final_url == "http://acme.test/home"
+    assert result.redirects == ("http://acme.test/",)
+    assert "Fine rings" in result.text()
+
+
+def test_redirect_to_private_address_is_blocked() -> None:
+    with serve({"evil.test": ["10.0.0.5"]}) as (site, fetcher):
+        site.add("acme.test", "/", Page(302, b"", {"Location": "http://evil.test/admin"}))
+
+        with pytest.raises(FetchError) as info:
+            fetcher.fetch("http://acme.test/")
+
+    assert info.value.reason == "blocked address"
+
+
+@pytest.mark.parametrize(
+    "location",
+    ["http://169.254.169.254/latest/meta-data/", "file:///etc/passwd", "http://acme.test:8080/"],
+)
+def test_redirect_to_unsafe_url_is_refused(location: str) -> None:
+    with serve() as (site, fetcher):
+        site.add("acme.test", "/", Page(302, b"", {"Location": location}))
+
+        with pytest.raises(FetchError):
+            fetcher.fetch("http://acme.test/")
+
+
+def test_redirect_loop_stops() -> None:
+    with serve() as (site, fetcher):
+        site.add("acme.test", "/a", Page(302, b"", {"Location": "/b"}))
+        site.add("acme.test", "/b", Page(302, b"", {"Location": "/a"}))
+
+        with pytest.raises(FetchError) as info:
+            fetcher.fetch("http://acme.test/a")
+
+    assert info.value.reason == "too many redirects"
+
+
+def test_body_capped_at_max_bytes() -> None:
+    with serve(max_bytes=1000) as (site, fetcher):
+        site.html("acme.test", "/", "x" * 50_000)
+
+        result = fetcher.fetch("http://acme.test/")
+
+    assert result.truncated
+    assert len(result.body) == 1000
+
+
+def test_gzip_bomb_is_capped() -> None:
+    bomb = gzip.compress(b"\0" * 50_000_000)
+    with serve(max_bytes=10_000) as (site, fetcher):
+        site.add(
+            "acme.test",
+            "/",
+            Page(body=bomb, headers={"Content-Type": "text/html", "Content-Encoding": "gzip"}),
+        )
+
+        result = fetcher.fetch("http://acme.test/")
+
+    assert len(result.body) <= 10_000
+
+
+def test_gzip_page_decoded() -> None:
+    with serve() as (site, fetcher):
+        site.add(
+            "acme.test",
+            "/",
+            Page(
+                body=gzip.compress(b"<p>compressed hello</p>"),
+                headers={"Content-Type": "text/html", "Content-Encoding": "gzip"},
+            ),
+        )
+
+        assert "compressed hello" in fetcher.fetch("http://acme.test/").text()
+
+
+def test_non_text_content_rejected() -> None:
+    with serve() as (site, fetcher):
+        site.add("acme.test", "/", Page(body=b"%PDF", headers={"Content-Type": "application/pdf"}))
+
+        with pytest.raises(FetchError, match="content type"):
+            fetcher.fetch("http://acme.test/")
+
+
+def test_robots_disallow_obeyed() -> None:
+    with serve() as (site, fetcher):
+        robots = Page(
+            body=b"User-agent: *\nDisallow: /private\n", headers={"Content-Type": "text/plain"}
+        )
+        site.add("acme.test", "/robots.txt", robots)
+        site.html("acme.test", "/private/x", "secret")
+        site.html("acme.test", "/public", "ok")
+
+        assert fetcher.fetch("http://acme.test/public").status == 200
+        with pytest.raises(FetchError, match="robots"):
+            fetcher.fetch("http://acme.test/private/x")
+        assert ("acme.test", "/private/x") not in {(h, p) for h, p, _ in site.hits}
+
+
+def test_robots_server_error_means_do_not_crawl() -> None:
+    with serve() as (site, fetcher):
+        site.add("acme.test", "/robots.txt", Page(status=503))
+        site.html("acme.test", "/", "page")
+
+        with pytest.raises(FetchError, match="robots"):
+            fetcher.fetch("http://acme.test/")
+
+
+def test_requests_to_one_host_are_spaced() -> None:
+    with serve(host_interval=0.4) as (site, fetcher):
+        site.html("acme.test", "/a", "a")
+        site.html("acme.test", "/b", "b")
+
+        fetcher.fetch("http://acme.test/a")
+        fetcher.fetch("http://acme.test/b")
+
+    times = [t for _, path, t in site.hits if path in ("/a", "/b")]
+    assert times[1] - times[0] >= 0.39
+
+
+def test_slow_server_times_out() -> None:
+    with serve(timeout=0.5) as (site, fetcher):
+        site.add("acme.test", "/", Page(body=b"late", delay=2.0))
+        started = time.monotonic()
+
+        with pytest.raises(FetchError, match="timed out"):
+            fetcher.fetch("http://acme.test/")
+
+    assert time.monotonic() - started < 2.0
+
+
+def test_unknown_host_is_a_fetch_error() -> None:
+    with serve() as (_site, fetcher), pytest.raises(FetchError):
+        fetcher.fetch("http://does-not-exist.test/")
+
+
+def test_extract_reads_structured_data_and_skips_scripts() -> None:
+    html = """<html><head><title> Acme  Jewels | Home </title>
+      <meta property="og:site_name" content="Acme Jewels">
+      <script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+        {"@type":"JewelryStore","name":"Acme Jewels LLC",
+         "sameAs":["https://www.instagram.com/acmejewels","https://www.youtube.com/@acme"]}]}</script>
+      <script>var secret = "do not index";</script><style>.x{}</style></head>
+      <body><h1>Welcome</h1><p>Handmade <b>diamond</b> rings in San Francisco.</p>
+      <a href="/about">About us</a><a href="https://facebook.com/acmejewels">Facebook</a></body></html>"""
+
+    facts = extract(html, "https://acme.test/")
+
+    assert facts.title == "Acme Jewels | Home"
+    assert facts.site_names[0] == "Acme Jewels LLC"
+    assert facts.same_as == [
+        "https://www.instagram.com/acmejewels",
+        "https://www.youtube.com/@acme",
+    ]
+    assert "Handmade diamond rings in San Francisco." in facts.text
+    assert "do not index" not in facts.text
+    assert ("https://acme.test/about", "About us") in facts.links
+    assert ("https://facebook.com/acmejewels", "Facebook") in facts.links

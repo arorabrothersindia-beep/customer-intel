@@ -1,0 +1,239 @@
+"""Polite, SSRF-safe page fetcher for customer websites.
+
+Rules: http/https on default ports only, no credentials in URLs, every redirect hop
+re-validated, robots.txt obeyed, one request per host per interval, body and time capped.
+"""
+
+import re
+import ssl
+import threading
+import time
+import zlib
+from dataclasses import dataclass, field
+from typing import Protocol
+from urllib.parse import urljoin, urlsplit
+from urllib.robotparser import RobotFileParser
+
+import httpcore
+
+from app.crawl.netguard import BlockedAddressError, GuardedBackend
+
+TEXT_TYPES = ("text/html", "application/xhtml+xml", "text/plain")
+
+
+class FetchError(Exception):
+    """Fetch failed in a way that is a gap in the report, not a bug (blocked, timeout, ...)."""
+
+    def __init__(self, reason: str, url: str) -> None:
+        super().__init__(f"{reason}: {url}")
+        self.reason = reason
+        self.url = url
+
+
+@dataclass(frozen=True, slots=True)
+class FetchResult:
+    url: str
+    final_url: str
+    status: int
+    content_type: str | None
+    body: bytes
+    truncated: bool
+    redirects: tuple[str, ...] = ()
+
+    def text(self) -> str:
+        return decode_body(self.body, self.content_type)
+
+
+class PageFetcher(Protocol):
+    def fetch(self, url: str, *, accept: tuple[str, ...] = TEXT_TYPES) -> FetchResult: ...
+
+
+@dataclass
+class _HostState:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    last_request: float = 0.0
+    robots: RobotFileParser | None = None
+    robots_fetched_at: float = 0.0
+
+
+def validate_url(url: str) -> str:
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https"):
+        raise FetchError("unsupported scheme", url)
+    if parts.username or parts.password:
+        raise FetchError("credentials in URL", url)
+    if not parts.hostname:
+        raise FetchError("no host", url)
+    default_port = 443 if parts.scheme == "https" else 80
+    if parts.port not in (None, default_port):
+        raise FetchError("non-standard port", url)
+    return url
+
+
+class Fetcher:
+    def __init__(
+        self,
+        *,
+        user_agent: str,
+        max_bytes: int,
+        timeout: float,
+        max_redirects: int,
+        host_interval: float,
+        backend: GuardedBackend | None = None,
+        robots_ttl: float = 3600.0,
+    ) -> None:
+        self.user_agent = user_agent
+        self.max_bytes = max_bytes
+        self.timeout = timeout
+        self.max_redirects = max_redirects
+        self.host_interval = host_interval
+        self.robots_ttl = robots_ttl
+        self._pool = httpcore.ConnectionPool(
+            ssl_context=ssl.create_default_context(),
+            network_backend=backend or GuardedBackend(),
+            max_connections=20,
+        )
+        self._hosts: dict[str, _HostState] = {}
+        self._hosts_lock = threading.Lock()
+
+    def close(self) -> None:
+        self._pool.close()
+
+    def fetch(self, url: str, *, accept: tuple[str, ...] = TEXT_TYPES) -> FetchResult:
+        """GET a page, following redirects. Raises FetchError for blocked or failed fetches."""
+        deadline = time.monotonic() + self.timeout
+        current = validate_url(url)
+        redirects: list[str] = []
+        for _ in range(self.max_redirects + 1):
+            if not self.allowed_by_robots(current):
+                raise FetchError("disallowed by robots.txt", current)
+            status, headers, body, truncated = self._get(current, deadline)
+            location = headers.get("location")
+            if status in (301, 302, 303, 307, 308) and location:
+                redirects.append(current)
+                current = validate_url(urljoin(current, location))
+                continue
+            content_type = headers.get("content-type")
+            if status < 400 and not _accepts(content_type, accept):
+                raise FetchError(f"unsupported content type {content_type}", current)
+            return FetchResult(
+                url=url,
+                final_url=current,
+                status=status,
+                content_type=content_type,
+                body=_decode_encoding(headers.get("content-encoding"), body, self.max_bytes),
+                truncated=truncated,
+                redirects=tuple(redirects),
+            )
+        raise FetchError("too many redirects", url)
+
+    def allowed_by_robots(self, url: str) -> bool:
+        parts = urlsplit(url)
+        state = self._host(parts.scheme, parts.netloc)
+        now = time.monotonic()
+        if state.robots is None or now - state.robots_fetched_at > self.robots_ttl:
+            state.robots = self._load_robots(f"{parts.scheme}://{parts.netloc}/robots.txt")
+            state.robots_fetched_at = now
+        return state.robots.can_fetch(self.user_agent, url)
+
+    def _load_robots(self, robots_url: str) -> RobotFileParser:
+        parser = RobotFileParser(robots_url)
+        # Network failures (blocked, unreachable, timeout) propagate: the page fetch would
+        # fail the same way, and the real reason is more useful than "disallowed".
+        status, _, body, _ = self._get(robots_url, time.monotonic() + self.timeout)
+        if status >= 500:
+            parser.parse(["User-agent: *", "Disallow: /"])  # server trouble: do not crawl
+        elif status >= 400:
+            parser.parse([])  # no robots.txt: everything allowed
+        else:
+            parser.parse(body.decode("utf-8", "replace").splitlines())
+        return parser
+
+    def _host(self, scheme: str, netloc: str) -> _HostState:
+        key = f"{scheme}://{netloc.lower()}"
+        with self._hosts_lock:
+            return self._hosts.setdefault(key, _HostState())
+
+    def _get(self, url: str, deadline: float) -> tuple[int, dict[str, str], bytes, bool]:
+        parts = urlsplit(url)
+        state = self._host(parts.scheme, parts.netloc)
+        with state.lock:  # one request per host at a time, spaced by host_interval
+            wait = state.last_request + self.host_interval - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                return self._request(url, deadline)
+            finally:
+                state.last_request = time.monotonic()
+
+    def _request(self, url: str, deadline: float) -> tuple[int, dict[str, str], bytes, bool]:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise FetchError("timed out", url)
+        timeouts = {"connect": min(5.0, remaining), "read": remaining, "pool": remaining}
+        headers = [
+            (b"User-Agent", self.user_agent.encode()),
+            (b"Accept", b"text/html,application/xhtml+xml;q=0.9,text/plain;q=0.8"),
+            (b"Accept-Encoding", b"gzip, deflate"),
+            (b"Accept-Language", b"en;q=0.9, *;q=0.5"),
+        ]
+        try:
+            with self._pool.stream(
+                "GET", url, headers=headers, extensions={"timeout": timeouts}
+            ) as response:
+                head = {
+                    k.decode("latin-1").lower(): v.decode("latin-1") for k, v in response.headers
+                }
+                chunks: list[bytes] = []
+                size = 0
+                truncated = False
+                for chunk in response.iter_stream():
+                    chunks.append(chunk)
+                    size += len(chunk)
+                    if size >= self.max_bytes:
+                        truncated = True
+                        break
+                    if time.monotonic() > deadline:
+                        raise FetchError("timed out", url)
+                return response.status, head, b"".join(chunks)[: self.max_bytes], truncated
+        except BlockedAddressError as exc:
+            raise FetchError("blocked address", url) from exc
+        except httpcore.TimeoutException as exc:
+            raise FetchError("timed out", url) from exc
+        except (httpcore.NetworkError, httpcore.ProtocolError, httpcore.UnsupportedProtocol) as exc:
+            raise FetchError("connection failed", url) from exc
+
+
+def _accepts(content_type: str | None, accept: tuple[str, ...]) -> bool:
+    if content_type is None:
+        return False
+    return content_type.split(";", 1)[0].strip().lower() in accept
+
+
+def _decode_encoding(encoding: str | None, body: bytes, max_bytes: int) -> bytes:
+    """Undo gzip/deflate with an output cap, so a compression bomb cannot exhaust memory."""
+    encoding = (encoding or "").strip().lower()
+    if encoding in ("", "identity"):
+        return body
+    if encoding not in ("gzip", "x-gzip", "deflate"):
+        raise FetchError(f"unsupported content encoding {encoding}", "")
+    wbits = 16 + zlib.MAX_WBITS if "gzip" in encoding else zlib.MAX_WBITS
+    try:
+        return zlib.decompressobj(wbits).decompress(body, max_bytes)
+    except zlib.error:
+        return zlib.decompressobj(-zlib.MAX_WBITS).decompress(body, max_bytes)
+
+
+_META_CHARSET = re.compile(rb"""<meta[^>]+charset=["']?([\w-]+)""", re.I)
+
+
+def decode_body(body: bytes, content_type: str | None) -> str:
+    charset = None
+    if content_type and "charset=" in content_type.lower():
+        charset = content_type.lower().split("charset=", 1)[1].split(";")[0].strip(" \"'")
+    if charset is None and (match := _META_CHARSET.search(body[:4096])):
+        charset = match.group(1).decode("ascii", "ignore")
+    try:
+        return body.decode(charset or "utf-8", "replace")
+    except LookupError:
+        return body.decode("utf-8", "replace")

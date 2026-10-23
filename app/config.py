@@ -29,6 +29,20 @@ class Settings(BaseSettings):
     login_max_failures_per_ip: int = 20
     login_window_minutes: int = 15
 
+    # Crawler (website pages only; social sources come in M4).
+    crawler_user_agent: str = "CustomerIntelBot/0.1 (business research; contact via site owner)"
+    crawler_max_bytes: int = 2 * 1024 * 1024
+    crawler_timeout_seconds: float = 15.0
+    crawler_max_redirects: int = 5
+    crawler_domain_interval_seconds: float = 2.0
+
+    # Worker / queue
+    worker_concurrency: int = 5
+    run_lease_seconds: int = 300
+    run_max_attempts: int = 3
+
+    website_confirm_threshold: float = 0.8
+
     @property
     def secure_cookies(self) -> bool:
         return self.app_env == "prod"
