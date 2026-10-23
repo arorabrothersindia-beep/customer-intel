@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import PostgresDsn
+from pydantic import PostgresDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,7 +16,13 @@ class Settings(BaseSettings):
         "postgresql+psycopg://customer_intel:customer_intel@localhost:5432/customer_intel"
     )
 
+    # 32-byte keys, urlsafe base64. Kept outside the database; see README for generation.
+    pii_encryption_key: SecretStr
+    pii_index_key: SecretStr
+
+    max_upload_rows: int = 5000
+
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # pyright: ignore[reportCallIssue]  # required fields come from env

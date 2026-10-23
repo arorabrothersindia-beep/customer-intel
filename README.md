@@ -13,7 +13,9 @@ Requires Python 3.13 and [uv](https://docs.astral.sh/uv/).
 ```powershell
 Copy-Item .env.example .env
 uv sync
-uv run uvicorn app.main:app --reload
+# Fill PII_ENCRYPTION_KEY and PII_INDEX_KEY in .env with two different keys from:
+uv run python -c "from app.pii.crypto import generate_key; print(generate_key())"
+uv run python -m uvicorn app.main:app --reload
 ```
 
 Health check: http://127.0.0.1:8000/healthz. API docs: http://127.0.0.1:8000/api/v1/docs.
