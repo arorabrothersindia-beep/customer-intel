@@ -37,10 +37,14 @@ Postgres job queue + worker, per-row status, pause/resume/cancel, retry, budget 
 Status: DONE except the test-set gate.
 
 ## M3 Social discovery and verification (F5, FR-7..9, SI-6)
-- [ ] Links from JSON-LD sameAs, footer, contact page, embeds; never a phone/email query (test asserts no such outbound call)
-- [ ] Match score from link-back, domain in bio, name/location, public contact fields; auto-accept >= 0.85, review 0.5-0.85, reject < 0.5
-- [ ] Personal accounts skipped and logged; review queue UI for leads
-- [ ] Gate: 95% of auto-accepted profiles correct on the test set
+- [x] Links from JSON-LD sameAs, header/footer/social blocks, up to 2 contact/about pages, rel=me, embeds; never a platform query and never contact data in a request (E2E records every outbound URL)
+- [x] Profile URL parser for Instagram, Facebook, YouTube, LinkedIn, X, TikTok; share buttons, posts, videos and platform pages ignored
+- [x] Match score from website signals (D19): link-back from the confirmed site, placement, pages, handle vs company/domain; designer credits rejected; competing handles capped at review; auto-accept >= 0.85, review 0.5-0.85, reject < 0.5
+- [ ] Bio/domain-in-bio, profile name/location and public contact fields: need profile metadata, moved to M4 adapters (D19)
+- [x] Personal accounts (LinkedIn /in/) skipped and logged; review queue: accept / reject / add by URL; lead decisions survive reruns
+- [ ] Gate: 95% of auto-accepted profiles correct on the test set (BLOCKED: needs Finn's test set)
+
+Status: DONE except metadata signals (M4) and the test-set gate.
 
 ## M4 Source adapters and capture (F6, F14 sources, FR-10, FR-22, SI-1, SI-2)
 - [ ] One adapter interface; website, YouTube Data API, provider (bake-off pick) with per-platform switches; official IG/FB adapters stubbed behind switches

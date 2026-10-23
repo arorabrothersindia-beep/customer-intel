@@ -31,6 +31,8 @@ Source: [PRD.md](PRD.md) (Oct 23, 2026). Decisions below resolve gaps with defau
 | D15 | Budget cap is checked before each step, not mid-step | A step already running finishes; spend can exceed the cap by at most one step's cost. Keep step costs small (one LLM call or one provider fetch per step) |
 | D16 | Some networks (DNS64/NAT64) return 64:ff9b::/96 addresses for every IPv4 host | The SSRF guard judges the embedded IPv4 address instead of blocking the prefix; local-use NAT64 (64:ff9b:1::/48) stays blocked |
 | D17 | trafilatura/lxml are native and untested under Smart App Control | Website text extraction uses the stdlib HTML parser for now (title, meta, JSON-LD, visible text, links); revisit with trafilatura inside Docker if extraction quality falls short in M5 |
+| D19 | FR-8 lists bio/domain-in-bio, profile name/location and public contact fields as match signals, but reading a profile needs a platform call (M4) | M3 scores from website evidence only (link-back 0.5, sameAs +0.2 or own placement +0.15, multi-page +0.05, handle similarity up to +0.2). M4 adds metadata signals during the activity check. Phone/address matching will compare HMAC blind indexes of the profile's public fields with the vault's, so workers still never decrypt contact data |
+| D20 | A body-text link (press mention) or designer credit would otherwise make the customer's own footer profile look ambiguous | Only profiles placed where a site lists its own accounts compete; credits ("Website designed by ...") are rejected; personal accounts never compete |
 | D18 | Website resolution weights (name 0.45, page text 0.20, domain 0.20, provenance 0.15, city +0.05) | Starting values; tune on the 30-customer test set before the M2 gate |
 
 ## Stack
