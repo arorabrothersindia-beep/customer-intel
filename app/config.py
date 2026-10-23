@@ -1,14 +1,43 @@
+from decimal import Decimal
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import PostgresDsn, SecretStr
+from pydantic import BaseModel, Field, PostgresDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class ActorConfig(BaseModel):
+    """One provider job, e.g. an Apify actor, with an input template.
+
+    Template strings may use {handle}, {url} and {limit}; nothing else about the customer.
+    """
+
+    id: str
+    input: dict[str, Any]
+
+
+class ProviderConfig(BaseModel):
+    """A pay-per-result scraping provider, given as JSON in the environment, e.g.
+    PROVIDER_PRIMARY='{"kind":"apify","token":"...","inr_per_1000_results":4,
+    "actors":{"instagram_profile":{"id":"apify~instagram-profile-scraper",
+    "input":{"usernames":["{handle}"]}}}}'
+    Actor keys: instagram_profile, instagram_posts, facebook_profile, facebook_posts.
+    """
+
+    kind: Literal["apify"] = "apify"
+    token: SecretStr
+    base_url: str = "https://api.apify.com"
+    inr_per_1000_results: Decimal
+    actors: dict[str, ActorConfig]
 
 
 class Settings(BaseSettings):
     """All runtime configuration. Values come from the environment or a local .env file."""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # Empty values ("PROVIDER_PRIMARY=") count as unset, so a blank optional source is off.
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", env_ignore_empty=True
+    )
 
     app_env: Literal["dev", "test", "prod"] = "dev"
     log_level: str = "INFO"
@@ -42,6 +71,21 @@ class Settings(BaseSettings):
     run_max_attempts: int = 3
 
     website_confirm_threshold: float = 0.8
+
+    # Social sources (M4). Keys are optional: a source without a key is simply switched off,
+    # and its platforms become report gaps.
+    youtube_api_key: SecretStr | None = None
+    provider_primary: ProviderConfig | None = None  # cheap pay-per-result actor
+    provider_fallback: ProviderConfig | None = None  # reliable provider, used on failure
+    # Per-platform switches: adapters tried in order; an empty list switches a platform off.
+    sources_instagram: list[str] = ["instagram_official", "provider_primary", "provider_fallback"]
+    sources_facebook: list[str] = ["facebook_official", "provider_primary", "provider_fallback"]
+    sources_youtube: list[str] = ["youtube_api"]
+    posts_per_profile: int = Field(default=12, ge=1, le=30)
+    social_cache_days: int = 30
+    inactive_after_days: int = 365
+    per_customer_cap_inr: Decimal = Decimal(15)
+    source_timeout_seconds: float = 120.0
 
     @property
     def secure_cookies(self) -> bool:
