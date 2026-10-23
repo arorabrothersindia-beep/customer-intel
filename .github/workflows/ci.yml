@@ -21,7 +21,8 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       APP_ENV: test
-      DATABASE_URL: postgresql+psycopg://customer_intel:customer_intel@localhost:5432/customer_intel
+      REQUIRE_DB: "1"
+      TEST_DATABASE_URL: postgresql+psycopg://customer_intel:customer_intel@localhost:5432/customer_intel_test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

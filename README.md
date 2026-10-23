@@ -15,8 +15,15 @@ Copy-Item .env.example .env
 uv sync
 # Fill PII_ENCRYPTION_KEY and PII_INDEX_KEY in .env with two different keys from:
 uv run python -c "from app.pii.crypto import generate_key; print(generate_key())"
+docker compose up -d db
+uv run python -m alembic upgrade head
+uv run python -m app.cli bootstrap --tenant "LGD USA LLC" --email you@example.com
 uv run python -m uvicorn app.main:app --reload
 ```
+
+The Compose database listens on `127.0.0.1:5433` (`POSTGRES_PORT`), so it doesn't clash with a local PostgreSQL on 5432. Use `127.0.0.1`, not `localhost`: on Windows `localhost` tries IPv6 first and stalls.
+
+Sign in at http://127.0.0.1:8000/login. Admins add users under **Users**; leads upload lists under **Uploads**.
 
 Health check: http://127.0.0.1:8000/healthz. API docs: http://127.0.0.1:8000/api/v1/docs.
 
@@ -28,6 +35,8 @@ uv run ruff format --check .
 uv run python -m pyright
 uv run python -m pytest
 ```
+
+Database tests use a separate `customer_intel_test` database (dropped and recreated per run) and skip when Postgres is down; CI sets `REQUIRE_DB=1` so they fail instead.
 
 Run tools through `python -m` on Windows: Smart App Control blocks the unsigned `.exe` launchers that uv generates in `.venv\Scripts`.
 

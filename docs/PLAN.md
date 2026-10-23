@@ -2,24 +2,26 @@
 
 Each milestone is a shippable, testable slice. Status: TODO / WIP / DONE. Gates come from the PRD validation table.
 
-## M0 Scaffold and toolchain (WIP)
-Repo, uv lockfile, FastAPI app, settings from env, ruff/mypy/pytest, Dockerfile + Compose, CI workflow.
+## M0 Scaffold and toolchain (DONE except CI run)
+Repo, uv lockfile, FastAPI app, settings from env, ruff/pyright/pytest, Dockerfile + Compose, CI workflow.
 - [x] `ruff check`, `ruff format --check`, `pyright` (strict) pass
 - [x] `pytest` passes; `/healthz` returns 200 from a running server
 - [ ] CI workflow runs the same checks against a Postgres service (written; unverified until a GitHub remote exists)
-- [ ] Docker image builds (unverified: no Docker on the dev machine yet)
+- [x] Docker image builds; runs as non-root; `alembic current` reaches head inside the container
 - [x] No secrets in repo; `.env.example` documents every setting; pip-audit clean
 
-## M1 Auth, tenancy, intake and data quality (F1-F3, FR-1..5, part of F15)
-Alembic baseline (tenants, users, audit_log, import_batches, customers, customer_pii, data_quality_issues), PII vault service, login, roles, upload/mapping/preview, cleaning, dedupe, quality score, needs-fixing export.
-- [ ] Migrations apply from empty DB and downgrade cleanly
-- [ ] Admin creates users; roles admin/lead/rep enforced server-side; login rate-limited; argon2id hashes
-- [ ] Every query on business tables is tenant-scoped (test: tenant B cannot read tenant A rows via any endpoint)
-- [ ] 5,000-row XLSX and CSV upload: mapping, preview, saved templates, rejected rows with reasons
-- [ ] Phone to E.164 by country, email lowercase+validated, country ISO-normalized, company suffix stripping; unit tests cover US/UK/IN cases
-- [ ] Duplicates within file and against existing customers via email/phone blind index, domain, fuzzy name+city; merge only after review
-- [ ] Quality score 0-100 with issue codes and fix suggestions; needs-fixing export
-- [ ] Contact fields encrypted at rest; plaintext never in logs (log-capture test); every PII view audited
+## M1 Auth, tenancy, intake and data quality (DONE)
+Alembic baseline (11 tables), PII vault service, login, roles, upload/mapping/preview, cleaning, dedupe, quality score, needs-fixing export.
+- [x] Migrations apply from empty DB and downgrade cleanly; `alembic check` reports no drift
+- [x] Admin creates users; roles admin/lead/rep enforced server-side; login rate-limited; argon2id hashes
+- [x] Every query on business tables is tenant-scoped (selects, get, joins, aggregates, bulk updates; no-tenant sessions fail closed; cross-tenant URLs 404)
+- [x] 5,000-row upload: mapping, preview, saved templates, rejected rows with reasons (CSV 5,000 rows end to end in 7.7 s; XLSX covered by parser tests)
+- [x] Phone to E.164 by country, email lowercase+validated, country ISO-normalized, company suffix stripping; unit tests cover US/UK/IN cases
+- [x] Duplicates within file and against existing customers via email/phone blind index, domain, fuzzy name+city; merge only after review
+- [x] Quality score 0-100 with issue codes and fix suggestions; needs-fixing export (formula-injection safe)
+- [x] Contact fields encrypted at rest; plaintext never in logs, non-vault tables or exports (E2E test); every PII view audited
+
+Not in M1, carried forward: admin TOTP and login-attempt pruning (Phase 3); OAuth deferred per DECISIONS D7.
 
 ## M2 Batch runner and website resolution (F4, F13, FR-6, FR-18)
 Postgres job queue + worker, per-row status, pause/resume/cancel, retry, budget cap; safe crawler; website resolution with confidence and review queue.
