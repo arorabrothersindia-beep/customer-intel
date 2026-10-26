@@ -179,6 +179,9 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
     for claim in sorted(ordered, key=lambda c: numbers[str(c.id)]):
         view = _claim_view(claim, numbers[str(claim.id)], evidence.get(claim.id, []))
         by_field.setdefault(FIELD_LABELS.get(claim.field, claim.field), []).append(view)
+    # Topics in a fixed reading order (products first), not in the order facts were numbered.
+    rank = {label: i for i, label in enumerate(FIELD_LABELS.values())}
+    by_field = dict(sorted(by_field.items(), key=lambda kv: rank.get(kv[0], len(rank))))
     unverified = [
         _claim_view(c, 0, evidence.get(c.id, [])) for c in claims if c.status == "unverified"
     ]

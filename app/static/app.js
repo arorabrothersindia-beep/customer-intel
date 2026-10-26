@@ -155,6 +155,20 @@
     });
   });
 
+  // Links into a closed accordion row (e.g. a fact reference [3]) open that row first.
+  const revealTarget = () => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    const target = id && document.getElementById(id);
+    if (!target) return;
+    const row = target.closest("details");
+    if (row && !row.open) {
+      row.open = true;
+      requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+    }
+  };
+  window.addEventListener("hashchange", revealTarget);
+  revealTarget();
+
   // Choosing a saved mapping applies it at once.
   document.querySelectorAll("select[data-autosubmit]").forEach((select) => {
     select.addEventListener("change", () => select.form.submit());

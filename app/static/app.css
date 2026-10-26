@@ -28,6 +28,8 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
 
   --ease: cubic-bezier(0.28, 0.11, 0.32, 1);
+  /* Critically damped spring, close to stiffness 600 / damping 50. */
+  --spring: cubic-bezier(0.22, 1, 0.36, 1);
   --radius-tile: 18px;
   --radius-control: 12px;
   --shadow-overlay: 0 12px 40px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
@@ -360,6 +362,58 @@ details.disclosure > summary::-webkit-details-marker { display: none; }
 details.disclosure > summary .icon { transition: transform 220ms var(--ease); color: var(--ink-3); }
 details.disclosure[open] > summary .icon { transform: rotate(90deg); }
 details.disclosure[open] > .disclosure-body { animation: rise 260ms var(--ease); }
+
+/* ---------- Split accordion ----------
+   A stack of rows that reads as one card; the open row lifts away as its own card and its
+   neighbours round off where it left. One open at a time (details name=…). Pure CSS; the
+   height animates where the browser supports ::details-content, and simply snaps elsewhere. */
+.split-accordion { display: flex; flex-direction: column; interpolate-size: allow-keywords; }
+.split-accordion > details {
+  --r: var(--radius-tile);
+  background: var(--surface); border: 1px solid var(--hairline-soft); border-top-width: 0;
+  transition: margin 420ms var(--spring), border-radius 420ms var(--spring);
+}
+.split-accordion > details:first-child { border-top-width: 1px; border-top-left-radius: var(--r); border-top-right-radius: var(--r); }
+.split-accordion > details:last-child { border-bottom-left-radius: var(--r); border-bottom-right-radius: var(--r); }
+.split-accordion > details[open] { margin-block: 12px; border-top-width: 1px; border-radius: var(--r); }
+.split-accordion > details[open]:first-child { margin-top: 0; }
+.split-accordion > details[open]:last-child { margin-bottom: 0; }
+.split-accordion > details:has(+ details[open]) { border-bottom-left-radius: var(--r); border-bottom-right-radius: var(--r); }
+.split-accordion > details[open] + details { border-top-width: 1px; border-top-left-radius: var(--r); border-top-right-radius: var(--r); }
+.split-accordion > details > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 14px;
+  min-height: 64px; padding: 14px 22px; border-radius: inherit;
+}
+.split-accordion > details > summary::-webkit-details-marker { display: none; }
+.split-accordion > details > summary:hover { background: #fafafc; }
+.split-accordion > details[open] > summary:hover { background: transparent; }
+.split-accordion .sa-icon { width: 36px; height: 36px; border-radius: 10px; background: var(--fill); color: var(--ink);
+                            display: grid; place-items: center; font-size: 18px; flex: none; }
+.split-accordion .sa-title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.016em; }
+.split-accordion .sa-meta { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.split-accordion .sa-chev { color: var(--ink-3); font-size: 20px; transition: transform 420ms var(--spring); }
+.split-accordion > details[open] .sa-chev { transform: rotate(180deg); }
+.split-accordion .sa-body { padding: 0 22px 20px 72px; }
+.split-accordion > details::details-content {
+  block-size: 0; opacity: 0; overflow: clip;
+  transition: block-size 420ms var(--spring), opacity 260ms var(--ease), content-visibility 420ms allow-discrete;
+}
+.split-accordion > details[open]::details-content { block-size: auto; opacity: 1; }
+/* Lists inside an open row sit on the row's own white, separated by hairlines only. */
+.split-accordion .sa-body .list { background: transparent; border-radius: 0; overflow: visible; }
+.split-accordion .sa-body .list > li { padding-left: 0; padding-right: 0; min-height: 52px; }
+.split-accordion .sa-body .list > li + li::before { left: 0; }
+@media (max-width: 760px) {
+  .split-accordion > details > summary { padding: 12px 16px; gap: 12px; }
+  .split-accordion .sa-body { padding: 0 16px 16px; }
+  .split-accordion .sa-meta { font-size: 12px; }
+  .facts .fact .line { flex-wrap: nowrap; align-items: flex-start; }
+  .facts .fact .line .badge { display: none; }
+  .facts .fact .text { flex: 1 1 auto; }
+  .facts .fact .mobile-badge { display: block; margin: 8px 0 0 36px; }
+  .facts .fact .rate .tiny { white-space: nowrap; }
+}
+@media (min-width: 761px) { .facts .fact .mobile-badge { display: none; } }
 
 /* ---------- Empty states ---------- */
 .empty { text-align: center; padding: 56px 24px; background: var(--surface); border-radius: var(--radius-tile); }

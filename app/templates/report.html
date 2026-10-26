@@ -133,10 +133,21 @@
 
 <section id="facts" class="section" aria-labelledby="facts-title">
   <div class="section-head"><h2 id="facts-title" class="headline">What we know</h2></div>
-  <div class="tile">
+  {% set field_icons = {"Products": "box", "Services": "gear", "Target markets": "target", "Recent activity": "pulse",
+                         "Locations": "pin", "Positioning": "shield", "Content themes": "message",
+                         "Certifications": "check-circle", "Sales channels": "list"} %}
+  {% if v.claims_by_field %}
+  <div class="split-accordion">
   {% for label, items in v.claims_by_field.items() %}
-    <div class="field-group">
-      <h3>{{ label }}</h3>
+    {% set verified = items|selectattr("status", "equalto", "verified")|list|length %}
+    <details name="facts" {% if loop.first %}open{% endif %}>
+      <summary>
+        <span class="sa-icon">{{ ui.icon(field_icons.get(label, "info")) }}</span>
+        <span class="sa-title">{{ label }}</span>
+        <span class="sa-meta">{{ items|length }} fact{{ "s" if items|length != 1 }}{% if verified %} · {{ verified }} verified{% endif %}</span>
+        <span class="sa-chev">{{ ui.icon("chevron-down") }}</span>
+      </summary>
+      <div class="sa-body">
       <ul class="facts">
       {% for c in items %}
         <li class="fact" id="c{{ c.number }}">
@@ -146,6 +157,7 @@
             {{ ui.badge(c.status|capitalize ~ (", from image" if c.basis == "image" else ""), "green" if c.status == "verified" else "orange") }}
             {% if c.stale %}{{ ui.badge("Older than 6 months", "red") }}{% endif %}
           </div>
+          <div class="mobile-badge">{{ ui.badge(c.status|capitalize ~ (", from image" if c.basis == "image" else ""), "green" if c.status == "verified" else "orange") }}{% if c.stale %} {{ ui.badge("Older than 6 months", "red") }}{% endif %}</div>
           {% for e in c.evidence if e.quote_found or e.image_description %}
           <p class="quote">{% if e.quote %}“{{ e.quote }}”{% else %}Image: {{ e.image_description }}{% endif %}
             <br>{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}<span class="tiny">{{ e.label }}</span>{% endif %}</p>
@@ -158,11 +170,13 @@
         </li>
       {% endfor %}
       </ul>
-    </div>
-  {% else %}
-    <p class="muted" style="margin:0">No facts could be verified yet.</p>
+      </div>
+    </details>
   {% endfor %}
   </div>
+  {% else %}
+  {{ ui.empty("search", "No facts yet", "Nothing could be verified from the website or social posts. The gaps below say why.") }}
+  {% endif %}
 </section>
 
 {% if v.accounts %}
