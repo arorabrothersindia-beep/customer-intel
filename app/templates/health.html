@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Health · Customer Intelligence{% endblock %}
+{% block content %}
+<h1>Health</h1>
+{% if s.alerts %}
+<div class="card" style="border-color:var(--bad)">
+  <h2 style="margin-top:0" class="error">Open alerts</h2>
+  <ul>{% for a in s.alerts %}<li>{{ a.message }} <span class="muted">since {{ a.first_seen_at.strftime("%Y-%m-%d %H:%M") }} UTC</span></li>{% endfor %}</ul>
+</div>
+{% endif %}
+<div class="stats" style="margin-top:12px">
+  <div class="card"><b>{{ s.workers | length }}</b>{% if s.workers %}worker{{ "s" if s.workers | length != 1 }} running{% else %}<span class="error">no worker running</span>{% endif %}</div>
+  <div class="card"><b>{{ s.queued }}</b>runs queued</div>
+  <div class="card"><b>{{ s.running }}</b>runs in progress</div>
+  <div class="card"><b>{{ s.stale_leases }}</b>stalled (lease expired)</div>
+</div>
+<p class="muted">Last 24 hours. Alerts fire after {{ settings.alert_min_failures }} failures within {{ settings.alert_window_minutes }} minutes{% if not settings.alert_webhook_url %}; no alert webhook is set, so alerts show here and in the worker log only{% endif %}.</p>
+
+<h2>Pipeline steps</h2>
+{% if s.steps %}
+<div class="scroll"><table>
+  <tr><th>Step</th><th>Runs</th><th>Failed</th><th>Avg time</th></tr>
+  {% for st in s.steps %}<tr><td>{{ st.step }}</td><td>{{ st.runs }}</td><td>{% if st.failed %}<span class="error">{{ st.failed }}</span>{% else %}0{% endif %}</td><td>{{ "%.1f" | format(st.avg_ms / 1000) }} s</td></tr>{% endfor %}
+</table></div>
+{% else %}<p class="muted">No steps ran in the last 24 hours.</p>{% endif %}
+
+<h2>Sources and models</h2>
+{% if s.providers or s.models %}
+<div class="scroll"><table>
+  <tr><th>Source or model</th><th>Calls</th><th>Errors</th><th>Error rate</th></tr>
+  {% for r in s.providers + s.models %}<tr><td>{{ r.name }}</td><td>{{ r.calls }}</td><td>{{ r.errors }}</td><td>{% if r.ratio >= settings.alert_error_ratio and r.errors %}<span class="pill blocker">{{ "%.0f" | format(r.ratio * 100) }}%</span>{% else %}{{ "%.0f" | format(r.ratio * 100) }}%{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% else %}<p class="muted">No source or model calls in the last 24 hours.</p>{% endif %}
+
+<h2>Recent failed steps</h2>
+{% if s.failed_steps %}
+<div class="scroll"><table>
+  <tr><th>When (UTC)</th><th>Customer</th><th>Step</th><th>Error</th><th></th></tr>
+  {% for f in s.failed_steps %}<tr><td>{{ f.at.strftime("%m-%d %H:%M") }}</td><td>{{ f.customer }}</td><td>{{ f.step }}</td><td>{{ f.error_kind or "" }}</td><td><a href="/admin/runs/{{ f.run_id }}">Trace</a></td></tr>{% endfor %}
+</table></div>
+{% else %}<p class="muted">None.</p>{% endif %}
+{% endblock %}

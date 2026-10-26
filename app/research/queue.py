@@ -7,6 +7,7 @@ completed step. Batch controls (pause, resume, cancel, budget cap) are checked b
 
 import datetime as dt
 import logging
+import time
 import uuid
 from collections.abc import Sequence
 from decimal import Decimal
@@ -19,7 +20,16 @@ from app.config import Settings
 from app.crawl.fetcher import PageFetcher
 from app.db.session import system_session, tenant_session
 from app.llm.router import BudgetExhaustedError, Router
-from app.models import Customer, ImportBatch, ResearchRun, ResearchStatus, SocialAccount, Tenant
+from app.models import (
+    Customer,
+    ImportBatch,
+    ResearchRun,
+    ResearchStatus,
+    RunStep,
+    SocialAccount,
+    StepOutcome,
+    Tenant,
+)
 from app.research.budget import check_month
 from app.research.pipeline import Step, StepContext
 from app.research.steps import DEFAULT_STEPS
@@ -334,12 +344,29 @@ def _run_steps(
             return
         db.commit()  # keep a just-raised 80% warning even if the step rolls back
 
+        started, clock = _now(), time.monotonic()
         try:
             result = func_(StepContext(db, run, customer, fetcher, settings, sources, llm))
         except BudgetExhaustedError:
             db.rollback()
+            _trace(db, run, name, started, clock, "budget")
             _pause_for_budget(db, run, batch, "Monthly budget reached")
             return
+        except Exception as exc:
+            db.rollback()
+            _trace(db, run, name, started, clock, "failed", error_kind=type(exc).__name__)
+            db.commit()
+            raise
+        _trace(
+            db,
+            run,
+            name,
+            started,
+            clock,
+            "ok" if result.stop_with is None else "stopped",
+            cost_inr=result.cost_inr,
+            gaps=len(result.gaps),
+        )
         run.step = name
         run.cost_inr += result.cost_inr
         if result.gaps:
@@ -357,6 +384,35 @@ def _run_steps(
     run.finished_at = _now()
     _release(run)
     db.commit()
+
+
+def _trace(
+    db: Session,
+    run: ResearchRun,
+    step: str,
+    started: dt.datetime,
+    clock: float,
+    outcome: StepOutcome,
+    *,
+    cost_inr: Decimal = Decimal(0),
+    gaps: int = 0,
+    error_kind: str | None = None,
+) -> None:
+    db.add(
+        RunStep(
+            tenant_id=run.tenant_id,
+            run_id=run.id,
+            customer_id=run.customer_id,
+            step=step,
+            attempt=run.attempts,
+            started_at=started,
+            duration_ms=int((time.monotonic() - clock) * 1000),
+            outcome=outcome,
+            cost_inr=cost_inr,
+            gaps=gaps,
+            error_kind=error_kind,
+        )
+    )
 
 
 def _pause_for_budget(db: Session, run: ResearchRun, batch: ImportBatch, note: str) -> None:

@@ -30,7 +30,7 @@ class NoFetch:
         raise AssertionError("steps in these tests must not fetch")
 
 
-def _batch(seed: Seed, n: int, *, extra_status: str | None = None) -> uuid.UUID:
+def make_batch(seed: Seed, n: int, *, extra_status: str | None = None) -> uuid.UUID:
     with system_session() as db:
         batch = ImportBatch(
             tenant_id=seed.tenant_id,
@@ -69,7 +69,7 @@ def _batch(seed: Seed, n: int, *, extra_status: str | None = None) -> uuid.UUID:
         return batch.id
 
 
-def _start(seed: Seed, batch_id: uuid.UUID, cap: Decimal | None = None) -> int:
+def start_batch(seed: Seed, batch_id: uuid.UUID, cap: Decimal | None = None) -> int:
     with tenant_session(seed.tenant_id) as db:
         batch = db.get(ImportBatch, batch_id)
         assert batch is not None
@@ -100,7 +100,7 @@ def _batch_status(batch_id: uuid.UUID) -> tuple[str, str | None]:
         return batch.research_status, batch.research_note
 
 
-def _counting_steps(counter: Counter[str], cost: Decimal = Decimal(0)) -> list[Step]:
+def counting_steps(counter: Counter[str], cost: Decimal = Decimal(0)) -> list[Step]:
     def make(name: str) -> Step:
         def step(ctx: StepContext) -> StepResult:
             counter[name] += 1
@@ -111,17 +111,17 @@ def _counting_steps(counter: Counter[str], cost: Decimal = Decimal(0)) -> list[S
     return [make("one"), make("two")]
 
 
-def _drain(steps: list[Step]) -> int:
+def drain_steps(steps: list[Step]) -> int:
     return drain(worker_id="w1", fetcher=NoFetch(), settings=get_settings(), steps=steps)
 
 
 def test_start_queues_only_ready_customers_and_runs_to_done() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 3, extra_status="needs_fix")
+    batch_id = make_batch(seed, 3, extra_status="needs_fix")
     counter: Counter[str] = Counter()
 
-    assert _start(seed, batch_id) == 3
-    assert _drain(_counting_steps(counter)) == 3
+    assert start_batch(seed, batch_id) == 3
+    assert drain_steps(counting_steps(counter)) == 3
 
     assert _statuses(batch_id) == Counter({"done": 3})
     assert counter == Counter({"one": 3, "two": 3})
@@ -130,17 +130,17 @@ def test_start_queues_only_ready_customers_and_runs_to_done() -> None:
 
 def test_start_twice_is_rejected_while_running() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 1)
-    _start(seed, batch_id)
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
 
     with pytest.raises(BatchControlError, match="already running"):
-        _start(seed, batch_id)
+        start_batch(seed, batch_id)
 
 
 def test_concurrent_claims_never_share_a_run() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 3)
-    _start(seed, batch_id)
+    batch_id = make_batch(seed, 3)
+    start_batch(seed, batch_id)
     settings = get_settings()
 
     claimed = [claim_next(f"w{i}", settings) for i in range(4)]
@@ -151,8 +151,8 @@ def test_concurrent_claims_never_share_a_run() -> None:
 
 def test_crashed_run_resumes_after_last_completed_step() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 1)
-    _start(seed, batch_id)
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
     settings = get_settings()
     counter: Counter[str] = Counter()
 
@@ -165,7 +165,7 @@ def test_crashed_run_resumes_after_last_completed_step() -> None:
         run.lease_until = dt.datetime.now(dt.UTC) - dt.timedelta(seconds=1)
         db.commit()
 
-    assert _drain(_counting_steps(counter)) == 1
+    assert drain_steps(counting_steps(counter)) == 1
 
     assert counter == Counter({"two": 1})  # step one was not repeated
     assert _statuses(batch_id) == Counter({"done": 1})
@@ -173,8 +173,8 @@ def test_crashed_run_resumes_after_last_completed_step() -> None:
 
 def test_failing_step_retries_with_backoff_then_fails() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 1)
-    _start(seed, batch_id)
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
     settings = get_settings()
 
     def boom(ctx: StepContext) -> StepResult:
@@ -205,8 +205,8 @@ def test_failing_step_retries_with_backoff_then_fails() -> None:
 
 def test_pause_stops_between_steps_and_resume_finishes() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 2)
-    _start(seed, batch_id)
+    batch_id = make_batch(seed, 2)
+    start_batch(seed, batch_id)
     counter: Counter[str] = Counter()
 
     def pausing_one(ctx: StepContext) -> StepResult:
@@ -225,23 +225,23 @@ def test_pause_stops_between_steps_and_resume_finishes() -> None:
                 other.commit()
         return StepResult()
 
-    steps: list[Step] = [("one", pausing_one), _counting_steps(counter)[1]]
-    _drain(steps)
+    steps: list[Step] = [("one", pausing_one), counting_steps(counter)[1]]
+    drain_steps(steps)
 
     assert _batch_status(batch_id)[0] == "paused"
     assert _statuses(batch_id) == Counter({"queued": 2})
     assert counter["two"] == 0
 
     _control(seed, batch_id, "resume")
-    _drain(steps)
+    drain_steps(steps)
     assert _statuses(batch_id) == Counter({"done": 2})
     assert counter["two"] == 2
 
 
 def test_cancel_cancels_queued_runs() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 3)
-    _start(seed, batch_id)
+    batch_id = make_batch(seed, 3)
+    start_batch(seed, batch_id)
 
     _control(seed, batch_id, "cancel")
 
@@ -251,11 +251,11 @@ def test_cancel_cancels_queued_runs() -> None:
 
 def test_budget_cap_pauses_batch_and_blocks_resume() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 5)
-    _start(seed, batch_id, cap=Decimal("10"))
+    batch_id = make_batch(seed, 5)
+    start_batch(seed, batch_id, cap=Decimal("10"))
     counter: Counter[str] = Counter()
 
-    _drain(_counting_steps(counter, cost=Decimal("3")))  # Rs 6 per customer
+    drain_steps(counting_steps(counter, cost=Decimal("3")))  # Rs 6 per customer
 
     status, note = _batch_status(batch_id)
     assert status == "paused"
@@ -272,30 +272,30 @@ def test_budget_cap_pauses_batch_and_blocks_resume() -> None:
 
 def test_suppressed_customer_is_cancelled() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 1)
-    _start(seed, batch_id)
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
     with system_session() as db:
         customer = db.scalars(select(Customer)).one()
         customer.suppressed = True
         db.commit()
 
-    _drain(_counting_steps(Counter()))
+    drain_steps(counting_steps(Counter()))
 
     assert _statuses(batch_id) == Counter({"cancelled": 1})
 
 
 def test_review_stop_then_requeue_continues_after_step() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 1)
-    _start(seed, batch_id)
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
     counter: Counter[str] = Counter()
 
     def needs_review(ctx: StepContext) -> StepResult:
         counter["website"] += 1
         return StepResult(stop_with="review", gaps=["Website needs a human look"])
 
-    steps: list[Step] = [("website", needs_review), _counting_steps(counter)[1]]
-    _drain(steps)
+    steps: list[Step] = [("website", needs_review), counting_steps(counter)[1]]
+    drain_steps(steps)
     assert _statuses(batch_id) == Counter({"review": 1})
     assert _batch_status(batch_id)[0] == "done"
 
@@ -303,7 +303,7 @@ def test_review_stop_then_requeue_continues_after_step() -> None:
         customer = db.scalars(select(Customer)).one()
         requeue_after_review(db, customer=customer)
         db.commit()
-    _drain(steps)
+    drain_steps(steps)
 
     assert counter == Counter({"website": 1, "two": 1})
     with system_session() as db:
@@ -314,8 +314,8 @@ def test_review_stop_then_requeue_continues_after_step() -> None:
 
 def test_workers_never_touch_paused_batches() -> None:
     seed = seed_tenant("A", "a@a.test")
-    batch_id = _batch(seed, 1)
-    _start(seed, batch_id)
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
     _control(seed, batch_id, "pause")
 
     assert claim_next("w1", get_settings()) is None

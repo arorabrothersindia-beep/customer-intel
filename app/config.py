@@ -79,6 +79,17 @@ class Settings(BaseSettings):
     rate_limit_requests_per_minute: int = 600
     rate_limit_writes_per_minute: int = 60
 
+    # Observability: a rule fires when, within the window, a provider adapter, model or
+    # pipeline step fails at least `alert_min_failures` times (and, for calls, at least
+    # `alert_error_ratio` of attempts). Alerts are logged and posted to the webhook if set
+    # (Slack-compatible {"text": ...}).
+    alert_window_minutes: int = 5
+    alert_min_failures: int = 3
+    alert_error_ratio: float = 0.5
+    alert_webhook_url: SecretStr | None = None
+    worker_heartbeat_seconds: int = 15
+    worker_stale_seconds: int = 90
+
     # Crawler (website pages only; social sources come in M4).
     crawler_user_agent: str = "CustomerIntelBot/0.1 (business research; contact via site owner)"
     crawler_max_bytes: int = 2 * 1024 * 1024

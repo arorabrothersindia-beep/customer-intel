@@ -1,13 +1,16 @@
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from app.config import get_settings
+from app.db.session import system_session
+from app.ops.health import live_workers
 from app.web import (
     routes_admin,
     routes_auth,
     routes_batches,
+    routes_ops,
     routes_privacy,
     routes_reports,
     routes_research,
@@ -29,7 +32,7 @@ _SECURITY_HEADERS = {
     "X-Permitted-Cross-Domain-Policies": "none",
 }
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-_UNLIMITED_PATHS = {"/healthz"}
+_UNLIMITED_PATHS = {"/healthz", "/healthz/worker"}
 
 
 def create_app() -> FastAPI:
@@ -94,12 +97,23 @@ def create_app() -> FastAPI:
     def healthz() -> dict[str, str]:
         return {"status": "ok", "env": settings.app_env}
 
+    @app.get("/healthz/worker", include_in_schema=False)
+    def healthz_worker() -> Response:
+        """For an uptime monitor: 503 when no research worker has reported in recently."""
+        with system_session() as db:
+            workers = len(live_workers(db, settings))
+        return JSONResponse(
+            {"status": "ok" if workers else "no_worker", "workers": workers},
+            status_code=200 if workers else 503,
+        )
+
     app.include_router(routes_auth.router, include_in_schema=False)
     app.include_router(routes_admin.router, include_in_schema=False)
     app.include_router(routes_batches.router, include_in_schema=False)
     app.include_router(routes_research.router, include_in_schema=False)
     app.include_router(routes_reports.router, include_in_schema=False)
     app.include_router(routes_privacy.router, include_in_schema=False)
+    app.include_router(routes_ops.router, include_in_schema=False)
     return app
 
 

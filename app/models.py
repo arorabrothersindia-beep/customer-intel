@@ -15,6 +15,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -572,4 +573,59 @@ class DuplicateCandidate(UUIDPk, Timestamped, TenantScoped, Base):
         _enum("open", "merged", "dismissed", name="duplicate_status"), default="open"
     )
     resolved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    resolved_at: Mapped[dt.datetime | None]
+
+
+StepOutcome = Literal["ok", "stopped", "failed", "budget"]
+
+
+class RunStep(UUIDPk, TenantScoped, Base):
+    """One pipeline step execution: the per-customer trace (timing, cost, outcome)."""
+
+    __tablename__ = "run_steps"
+    __table_args__ = (Index("ix_run_steps_started", "started_at"),)
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("research_runs.id", ondelete="CASCADE"), index=True
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    step: Mapped[str] = mapped_column(String(40))
+    attempt: Mapped[int]
+    started_at: Mapped[dt.datetime]
+    duration_ms: Mapped[int]
+    outcome: Mapped[StepOutcome] = mapped_column(
+        _enum("ok", "stopped", "failed", "budget", name="step_outcome")
+    )
+    cost_inr: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=Decimal(0))
+    gaps: Mapped[int] = mapped_column(default=0)
+    error_kind: Mapped[str | None] = mapped_column(String(60))  # exception type only, no text
+
+
+class WorkerHeartbeat(Base):
+    """Operational, not tenant data: each worker process reports in every few seconds."""
+
+    __tablename__ = "worker_heartbeats"
+
+    worker_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    started_at: Mapped[dt.datetime]
+    last_beat_at: Mapped[dt.datetime]
+    threads: Mapped[int]
+
+
+class Alert(UUIDPk, Base):
+    """Operational alert, deduplicated by key. Details hold names and counts, never content."""
+
+    __tablename__ = "alerts"
+    __table_args__ = (
+        Index(
+            "ix_alerts_open_key", "key", unique=True, postgresql_where=text("resolved_at IS NULL")
+        ),
+    )
+
+    key: Mapped[str] = mapped_column(String(120))  # e.g. "provider:instagram:provider_primary"
+    message: Mapped[str] = mapped_column(String(300))
+    details: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    first_seen_at: Mapped[dt.datetime]
+    last_seen_at: Mapped[dt.datetime]
+    notified_at: Mapped[dt.datetime | None]
     resolved_at: Mapped[dt.datetime | None]

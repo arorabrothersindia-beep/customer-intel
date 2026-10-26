@@ -5,20 +5,23 @@ Stop with Ctrl+C or SIGTERM; in-flight steps finish, and unfinished runs are rec
 their lease expires.
 """
 
+import datetime as dt
 import logging
 import os
 import signal
 import socket
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from types import FrameType
 
 from app.admin.retention import run_retention
 from app.config import Settings, get_settings
 from app.crawl.fetcher import Fetcher, PageFetcher
+from app.db.session import system_session
 from app.llm.anthropic_provider import AnthropicProvider
 from app.llm.router import Router
+from app.ops import alerts, health
 from app.research.pipeline import Step
 from app.research.queue import claim_next, process_run
 from app.research.steps import DEFAULT_STEPS
@@ -28,6 +31,7 @@ from app.sources.chain import build_chains
 log = logging.getLogger("app.worker")
 IDLE_SLEEP_SECONDS = 2.0
 RETENTION_INTERVAL_SECONDS = 24 * 3600
+ALERT_INTERVAL_SECONDS = 60
 
 
 def make_fetcher(settings: Settings) -> Fetcher:
@@ -99,6 +103,22 @@ def _loop(
             stop.wait(IDLE_SLEEP_SECONDS * 5)
 
 
+class _Every:
+    """Run `job` at most once per `seconds`; failures are logged, never fatal."""
+
+    def __init__(self, seconds: float, name: str) -> None:
+        self.seconds, self.name, self.due = seconds, name, 0.0
+
+    def __call__(self, job: Callable[[], object]) -> None:
+        if time.monotonic() < self.due:
+            return
+        self.due = time.monotonic() + self.seconds
+        try:
+            job()
+        except Exception:
+            log.exception("%s failed", self.name)
+
+
 def main() -> None:
     settings = get_settings()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(message)s")
@@ -129,14 +149,23 @@ def main() -> None:
     for thread in threads:
         thread.start()
     log.info("worker started with %d threads", len(threads))
-    next_retention = 0.0
+    started_at = dt.datetime.now(dt.UTC)
+
+    def _beat() -> None:
+        with system_session() as db:
+            health.beat(db, worker_id=base, started_at=started_at, threads=len(threads))
+
+    def _alerts() -> None:
+        with system_session() as db:
+            alerts.evaluate(db, settings)
+
+    heartbeat = _Every(settings.worker_heartbeat_seconds, "heartbeat")
+    alerting = _Every(ALERT_INTERVAL_SECONDS, "alert check")
+    retention = _Every(RETENTION_INTERVAL_SECONDS, "retention job")  # FR-24
     while not stop.is_set():
-        if time.monotonic() >= next_retention:  # daily retention job (FR-24)
-            try:
-                log.info("retention: %s", run_retention())
-            except Exception:
-                log.exception("retention job failed")
-            next_retention = time.monotonic() + RETENTION_INTERVAL_SECONDS
+        heartbeat(_beat)
+        alerting(_alerts)
+        retention(lambda: log.info("retention: %s", run_retention()))
         stop.wait(1.0)
     for thread in threads:
         thread.join(timeout=settings.crawler_timeout_seconds + 5)
