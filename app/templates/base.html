@@ -46,7 +46,7 @@
     <span class="brand">Customer Intelligence</span>
     <a href="/batches">Uploads</a>
     {% if auth.role in ("admin", "lead") %}<a href="/review/websites">Review</a>{% endif %}
-    {% if auth.role == "admin" %}<a href="/admin/users">Users</a>{% endif %}
+    {% if auth.role == "admin" %}<a href="/admin/product-profile">Products</a><a href="/admin/users">Users</a>{% endif %}
     <span class="muted">{{ auth.email }} · {{ auth.role }}</span>
     <form class="inline" method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.auth.passwords import WeakPasswordError
 from app.auth.service import AuthContext, UserExistsError, create_user, set_active
 from app.models import Role, User
+from app.reports.profile import ProfileError, format_products, latest_profile, save_profile
 from app.web.deps import Csrf, Db, client_ip, render, require_role
 
 router = APIRouter(prefix="/admin")
@@ -69,3 +70,50 @@ def toggle_user(
     set_active(db, user=user, active=active, changed_by=ctx.user_id, ip=client_ip(request))
     db.commit()
     return RedirectResponse("/admin/users", status_code=303)
+
+
+@router.get("/product-profile")
+def product_profile_page(request: Request, db: Db, ctx: Admin) -> Response:
+    profile = latest_profile(db)
+    form = {
+        "offering": profile.offering if profile else "",
+        "segments": profile.segments if profile else "",
+        "proof_points": profile.proof_points if profile else "",
+        "products": format_products(profile.products) if profile else "",
+    }
+    return render(request, "product_profile.html", ctx, profile=profile, form=form, error=None)
+
+
+@router.post("/product-profile", dependencies=[Csrf])
+def save_product_profile(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    offering: Annotated[str, Form(max_length=5000)],
+    segments: Annotated[str, Form(max_length=3000)],
+    products: Annotated[str, Form(max_length=30000)],
+    proof_points: Annotated[str, Form(max_length=3000)] = "",
+) -> Response:
+    try:
+        save_profile(
+            db,
+            tenant_id=ctx.tenant_id,
+            offering=offering,
+            segments=segments,
+            proof_points=proof_points,
+            products_text=products,
+            user_id=ctx.user_id,
+            ip=client_ip(request),
+        )
+    except ProfileError as exc:
+        db.rollback()
+        form = {"offering": offering, "segments": segments, "proof_points": proof_points,
+                "products": products}  # fmt: skip
+        response = render(
+            request, "product_profile.html", ctx, profile=latest_profile(db), form=form,
+            error=str(exc),
+        )  # fmt: skip
+        response.status_code = 400
+        return response
+    db.commit()
+    return RedirectResponse("/admin/product-profile", status_code=303)

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Product profile</h1>
+<p class="muted">Opportunities are matched only against the products listed here.
+{% if profile %}Current version: {{ profile.version }}, saved {{ profile.created_at.strftime("%Y-%m-%d %H:%M") }} UTC.{% else %}No profile yet: reports will skip opportunities and pitch until you save one.{% endif %}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form class="card" method="post" action="/admin/product-profile">
+  <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+  <label for="offering">What you sell</label>
+  <textarea id="offering" name="offering" rows="4" style="width:100%" required>{{ form.offering }}</textarea>
+  <label for="segments">Who you sell to</label>
+  <textarea id="segments" name="segments" rows="3" style="width:100%" required>{{ form.segments }}</textarea>
+  <label for="proof_points">Proof points (why customers buy from you)</label>
+  <textarea id="proof_points" name="proof_points" rows="3" style="width:100%">{{ form.proof_points }}</textarea>
+  <label for="products">Products, one per line: CODE | Name | Description | Price tier</label>
+  <textarea id="products" name="products" rows="8" style="width:100%;font-family:ui-monospace,monospace" required
+    placeholder="LGD-SOL | Lab-grown solitaires | IGI-certified 0.5-3 ct round and oval stones | mid">{{ form.products }}</textarea>
+  <p><button>Save as new version</button></p>
+</form>
+{% endblock %}
