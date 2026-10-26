@@ -1,0 +1,17 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	# Uploads are capped at 10 MB by the app; leave room for the form fields.
+	request_body {
+		max_size 12MB
+	}
+	reverse_proxy app:8000
+	header -Server
+	log {
+		output stdout
+		format json
+	}
+}
