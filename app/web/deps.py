@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 from collections.abc import Callable, Generator
 from functools import lru_cache
@@ -16,7 +17,22 @@ from app.pii.crypto import PiiCipher, decode_key
 
 SESSION_COOKIE = "ci_session"
 
-templates = Jinja2Templates(directory=Path(__file__).resolve().parent.parent / "templates")
+APP_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = APP_DIR / "static"
+templates = Jinja2Templates(directory=APP_DIR / "templates")
+
+
+@lru_cache(maxsize=64)
+def _digest(name: str, mtime_ns: int) -> str:
+    return hashlib.sha256((STATIC_DIR / name).read_bytes()).hexdigest()[:10]
+
+
+def static_url(name: str) -> str:
+    """Cache-busting URL: the version changes whenever the file does (edits show at once)."""
+    return f"/static/{name}?v={_digest(name, (STATIC_DIR / name).stat().st_mtime_ns)}"
+
+
+templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly
 
 
 class LoginRequiredError(Exception):

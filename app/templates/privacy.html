@@ -1,46 +1,71 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Privacy · Customer Intelligence{% endblock %}
 {% block content %}
-<h1>Privacy</h1>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-{% if note %}<p class="pill ready">{{ note }}</p>{% endif %}
+<header class="page-head intro">
+  <h1 class="display">Privacy</h1>
+  <p class="lede">Honour opt-outs and erasure requests. Everything here is logged.</p>
+</header>
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
+{% if note %}{{ ui.notice(note, "success") }}{% endif %}
 
-<h2>Opt-outs (suppression list)</h2>
-<p class="muted">Matching customers are never researched, now or in future uploads. Values are stored only as keyed hashes, so this list shows no contact details.</p>
-<form class="card" method="post" action="/admin/suppression" style="max-width:640px">
-  <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-  <label for="kind">Opt out by</label>
-  <select id="kind" name="kind"><option value="email">Email</option><option value="phone">Phone</option><option value="domain">Website / email domain</option><option value="company">Company name</option></select>
-  <label for="value">Value</label><input id="value" name="value" required style="width:100%" autocomplete="off">
-  <label for="country">Country (only for phone numbers without +, e.g. IN)</label><input id="country" name="country" maxlength="2" style="width:60px">
-  <label for="reason">Reason</label><input id="reason" name="reason" value="Opt-out request" maxlength="200" style="width:100%">
-  <p><button>Add opt-out</button></p>
-</form>
-{% if entries %}
-<div class="scroll"><table><tr><th>By</th><th>Reason</th><th>Added</th></tr>
-{% for kind, reason, created in entries %}<tr><td>{{ kind }}</td><td>{{ reason }}</td><td class="muted">{{ created.strftime("%Y-%m-%d") }}</td></tr>{% endfor %}
-</table></div>
-{% endif %}
+<section aria-labelledby="optout-title">
+  <div class="section-head"><h2 id="optout-title" class="title">Do not research</h2></div>
+  <div class="grid-2 split" style="align-items:start">
+    <div>
+      <p class="small muted">Matching customers are never researched, now or in future uploads. Values are stored only as keyed hashes, so this list can't show contact details.</p>
+      {% if entries %}
+      <ul class="list">
+        {% for kind, reason, created in entries %}
+        <li><span class="grow"><span class="primary">By {{ kind }}</span><span class="small muted" style="display:block">{{ reason }}</span></span><span class="small muted">{{ ui.when(created, time=false) }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ ui.empty("shield", "No opt-outs", "Add one when a customer asks not to be contacted or researched.") }}
+      {% endif %}
+    </div>
+    <form class="tile" method="post" action="/admin/suppression" data-busy="Adding…">
+      {{ ui.csrf() }}
+      <h3 class="subtitle" style="margin-bottom:18px">Add an opt-out</h3>
+      <label class="field"><span>Match by</span>
+        <select id="kind" name="kind"><option value="email">Email</option><option value="phone">Phone</option><option value="domain">Website or email domain</option><option value="company">Company name</option></select></label>
+      <label class="field"><span>Value</span><input id="value" name="value" required autocomplete="off"></label>
+      <label class="field"><span>Country</span><input id="country" name="country" maxlength="2" placeholder="IN" style="max-width:90px">
+        <span class="hint">Only for phone numbers without a + prefix.</span></label>
+      <label class="field"><span>Reason</span><input id="reason" name="reason" value="Opt-out request" maxlength="200"></label>
+      <button class="btn" style="width:100%">Add opt-out</button>
+    </form>
+  </div>
+</section>
 
-<h2>Deletion requests</h2>
-<p class="muted">Erase within 30 days of the request: customer, contact details, reports, claims, cached posts and pages. Start a request from the customer's report page.</p>
-{% if requests %}
-<div class="scroll"><table><tr><th>Subject</th><th>Requested</th><th>Due</th><th>Status</th><th></th></tr>
-{% for r in requests %}
-<tr>
-  <td>{{ r.subject_label }}<div class="muted">{{ r.reason }}{% if r.suppress %} · plus opt-out{% endif %}</div></td>
-  <td class="muted">{{ r.requested_at.strftime("%Y-%m-%d") }}</td>
-  <td>{{ r.due_at.strftime("%Y-%m-%d") }}{% if r.status == "pending" and r.due_at < now %} <span class="pill blocker">overdue</span>{% endif %}</td>
-  <td>{% if r.status == "completed" %}<span class="pill ready">erased {{ r.completed_at.strftime("%Y-%m-%d") }}</span>
-      <div class="muted">{% for k, n in r.summary.items() if n %}{{ n }} {{ k }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
-      {% else %}<span class="pill warning">pending</span>{% endif %}</td>
-  <td>{% if r.status == "pending" %}
-    <form method="post" action="/admin/deletions/{{ r.id }}/erase">
-      <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-      <label style="font-weight:400"><input type="checkbox" name="confirm" required> Permanent; cannot be undone</label>
-      <button>Erase now</button>
-    </form>{% endif %}</td>
-</tr>
-{% endfor %}
-</table></div>
-{% else %}<p class="muted">No requests.</p>{% endif %}
+<section class="section" aria-labelledby="del-title">
+  <div class="section-head"><h2 id="del-title" class="title">Erasure requests</h2></div>
+  <p class="small muted">Erase within 30 days of the request: the customer, contact details, reports, facts, cached posts and pages. Start a request from the customer's report.</p>
+  {% if requests %}
+  <ul class="list">
+    {% for r in requests %}
+    <li style="flex-wrap:wrap;align-items:flex-start">
+      <span class="grow" style="min-width:240px">
+        <span class="primary">{{ r.subject_label }}</span>
+        <span class="small muted" style="display:block">{{ r.reason }}{% if r.suppress %} · also opted out{% endif %}</span>
+        <span class="tiny muted">Requested {{ ui.when(r.requested_at, time=false) }} · due {{ ui.when(r.due_at, time=false) }}</span>
+      </span>
+      {% if r.status == "completed" %}
+      <span style="text-align:right">{{ ui.badge("Erased " ~ ui.when(r.completed_at, time=false), "green") }}
+        <span class="tiny muted" style="display:block;margin-top:4px">{% for k, n in r.summary.items() if n %}{{ n }} {{ k }}{% if not loop.last %}, {% endif %}{% endfor %}</span></span>
+      {% else %}
+      {% if r.due_at < now %}{{ ui.badge("Overdue", "red") }}{% else %}{{ ui.badge("Pending", "orange") }}{% endif %}
+      <form method="post" action="/admin/deletions/{{ r.id }}/erase" class="row" style="gap:12px">
+        {{ ui.csrf() }}
+        <label class="check small"><input type="checkbox" name="confirm" required> Permanent, can't be undone</label>
+        <button class="btn danger small">Erase now</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ ui.empty("check-circle", "No requests", "Erasure requests made from a report appear here.") }}
+  {% endif %}
+</section>
 {% endblock %}

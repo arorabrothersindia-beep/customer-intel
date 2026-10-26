@@ -405,7 +405,7 @@ def test_retention_strips_old_data_and_flags_overdue_requests(cipher: PiiCipher)
         assert page.raw == b""
         assert db.scalar(select(func.count()).select_from(LoginAttempt)) == 0
     admin = _client("admin@lgd.test")
-    assert "overdue" in admin.get("/admin/privacy").text
+    assert "Overdue" in admin.get("/admin/privacy").text
 
 
 def test_access_export_is_complete_logged_and_admin_only(cipher: PiiCipher) -> None:

@@ -1,43 +1,53 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Users · Customer Intelligence{% endblock %}
 {% block content %}
-<h1>Users</h1>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-<div class="scroll"><table>
-  <tr><th>Email</th><th>Role</th><th>Status</th><th>Two-step</th><th>Last sign-in</th><th></th></tr>
-  {% for u in users %}
-  <tr>
-    <td>{{ u.email }}</td><td>{{ u.role }}</td>
-    <td><span class="pill {{ 'ready' if u.active else 'blocker' }}">{{ "active" if u.active else "deactivated" }}</span></td>
-    <td>{% if u.totp_enabled_at %}<span class="pill ready">on</span>{% else %}<span class="pill">off</span>{% endif %}</td>
-    <td class="muted">{{ u.last_login_at.strftime("%Y-%m-%d %H:%M") ~ " UTC" if u.last_login_at else "never" }}</td>
-    <td>
+<header class="page-head intro">
+  <h1 class="display">Users</h1>
+  <p class="lede">Reps read reports. Leads also upload lists and review matches. Admins manage products, users and settings.</p>
+</header>
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
+<div class="grid-2 split" style="align-items:start">
+  <ul class="list" aria-label="Users">
+    {% for u in users %}
+    <li style="flex-wrap:wrap">
+      <span class="avatar" style="background:{{ 'var(--ink)' if u.active else 'var(--ink-3)' }}" aria-hidden="true">{{ u.email[:1]|upper }}</span>
+      <span class="grow">
+        <span class="primary truncate" style="display:block">{{ u.email }}{% if u.id == auth.user_id %} <span class="muted small">(you)</span>{% endif %}</span>
+        <span class="small muted">{{ ui.role_name(u.role) }} · {% if u.last_login_at %}last signed in {{ ui.when(u.last_login_at, time=false) }}{% else %}never signed in{% endif %}</span>
+      </span>
+      {% if not u.active %}{{ ui.badge("Deactivated", "red") }}{% endif %}
+      {% if u.totp_enabled_at %}{{ ui.badge("Two-step on", "green") }}{% else %}{{ ui.badge("Two-step off") }}{% endif %}
       {% if u.id != auth.user_id %}
-      <form class="inline" method="post" action="/admin/users/{{ u.id }}/active">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <input type="hidden" name="active" value="{{ 'false' if u.active else 'true' }}">
-        <button class="secondary">{{ "Deactivate" if u.active else "Reactivate" }}</button>
-      </form>
-      {% if u.totp_enabled_at %}
-      <form class="inline" method="post" action="/admin/users/{{ u.id }}/reset-2fa">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <label style="display:inline;font-weight:400"><input type="checkbox" name="confirm" value="yes" required> confirm</label>
-        <button class="secondary">Reset two-step</button>
-      </form>
+      <details class="menu">
+        <summary class="btn small quiet" aria-label="Manage {{ u.email }}">{{ ui.icon("more") }}</summary>
+        <div class="menu-panel">
+          <form method="post" action="/admin/users/{{ u.id }}/active" {% if u.active %}data-confirm="Deactivate {{ u.email }}? They are signed out at once."{% endif %}>
+            {{ ui.csrf() }}<input type="hidden" name="active" value="{{ 'false' if u.active else 'true' }}">
+            <button>{{ ui.icon("users") }}{{ "Deactivate" if u.active else "Reactivate" }}</button>
+          </form>
+          {% if u.totp_enabled_at %}
+          <form method="post" action="/admin/users/{{ u.id }}/reset-2fa" data-confirm="Reset two-step sign-in for {{ u.email }}? They set it up again at next sign-in.">
+            {{ ui.csrf() }}<input type="hidden" name="confirm" value="yes">
+            <button>{{ ui.icon("lock") }}Reset two-step</button>
+          </form>
+          {% endif %}
+        </div>
+      </details>
       {% endif %}
-      {% endif %}
-    </td>
-  </tr>
-  {% endfor %}
-</table></div>
-
-<h2>Add a user</h2>
-<form class="card" method="post" action="/admin/users" style="max-width:420px">
-  <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-  <label for="email">Email</label><input id="email" name="email" type="email" required style="width:100%">
-  <label for="role">Role</label>
-  <select id="role" name="role"><option value="rep">Sales rep</option><option value="lead">Sales lead</option><option value="admin">Admin</option></select>
-  <label for="password">Temporary password (12+ characters)</label>
-  <input id="password" name="password" type="password" minlength="12" autocomplete="new-password" required style="width:100%">
-  <p><button>Create user</button></p>
-</form>
+    </li>
+    {% endfor %}
+  </ul>
+  <form class="tile" method="post" action="/admin/users" data-busy="Adding…">
+    {{ ui.csrf() }}
+    <h2 class="subtitle" style="margin-bottom:18px">Add a user</h2>
+    <label class="field"><span>Email</span><input id="email" name="email" type="email" required autocomplete="off"></label>
+    <label class="field"><span>Role</span>
+      <select id="role" name="role"><option value="rep">Sales rep</option><option value="lead">Sales lead</option><option value="admin">Admin</option></select></label>
+    <label class="field"><span>Temporary password</span>
+      <input id="password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+      <span class="hint">At least 12 characters. Share it privately.</span></label>
+    <button class="btn" style="width:100%">Add user</button>
+  </form>
+</div>
 {% endblock %}

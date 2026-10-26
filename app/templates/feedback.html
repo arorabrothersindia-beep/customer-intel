@@ -1,16 +1,26 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Rep feedback · Customer Intelligence{% endblock %}
 {% block content %}
-<h1>Rep feedback</h1>
-<p class="muted">What reps flagged on reports. Use it in the accuracy audits and to correct profile matches.</p>
+<header class="page-head intro">
+  <h1 class="display">Rep feedback</h1>
+  <p class="lede">What reps flagged on reports. Use it to correct wrong profile matches and to check accuracy.</p>
+</header>
 {% if rows %}
-<div class="scroll"><table>
-  <tr><th>When</th><th>Customer</th><th>Verdict</th><th>About</th><th>Note</th></tr>
+<ul class="list">
   {% for f, company in rows %}
-  <tr><td class="muted">{{ f.created_at.strftime("%Y-%m-%d") }}</td>
-    <td><a href="/customers/{{ f.customer_id }}/report">{{ company or "(no name)" }}</a></td>
-    <td><span class="pill {{ 'ready' if f.verdict == 'useful' else 'blocker' }}">{{ f.verdict.replace("_", " ") }}</span></td>
-    <td>{{ f.subject_text }}</td><td>{{ f.note or "" }}</td></tr>
+  <li style="align-items:flex-start;flex-wrap:wrap">
+    {% set tone = {"useful": "green", "wrong": "red", "outdated": "orange", "wrong_profile": "red"}.get(f.verdict, "") %}
+    <span style="min-width:120px">{{ ui.badge(ui.humanize(f.verdict), tone) }}</span>
+    <span class="grow" style="min-width:240px">
+      <span class="primary" style="display:block">{{ f.subject_text }}</span>
+      {% if f.note %}<span class="small" style="display:block">{{ f.note }}</span>{% endif %}
+      <span class="small muted"><a href="/customers/{{ f.customer_id }}/report">{{ company or "(no name)" }}</a> · {{ ui.when(f.created_at, time=false) }}</span>
+    </span>
+  </li>
   {% endfor %}
-</table></div>
-{% else %}<p class="muted">No feedback yet.</p>{% endif %}
+</ul>
+{% else %}
+{{ ui.empty("message", "No feedback yet", "When reps mark a fact useful, wrong or outdated on a report, it shows up here.") }}
+{% endif %}
 {% endblock %}

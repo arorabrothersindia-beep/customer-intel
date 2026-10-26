@@ -2,6 +2,7 @@ from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
 from app.db.session import system_session
@@ -15,7 +16,7 @@ from app.web import (
     routes_reports,
     routes_research,
 )
-from app.web.deps import LoginRequiredError, TwoFactorRequiredError, client_ip
+from app.web.deps import STATIC_DIR, LoginRequiredError, TwoFactorRequiredError, client_ip
 from app.web.ratelimit import SlidingWindowLimiter
 
 _SECURITY_HEADERS = {
@@ -90,6 +91,9 @@ def create_app() -> FastAPI:
             response.headers.setdefault(
                 "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
             )
+        if request.url.path.startswith("/static/"):
+            # Versioned URLs (static_url), so a long cache is safe.
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         response.headers.setdefault("Cache-Control", "no-store")
         return response
 
@@ -114,6 +118,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_reports.router, include_in_schema=False)
     app.include_router(routes_privacy.router, include_in_schema=False)
     app.include_router(routes_ops.router, include_in_schema=False)
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return app
 
 

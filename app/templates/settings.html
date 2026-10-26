@@ -1,38 +1,80 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Settings · Customer Intelligence{% endblock %}
+{% block page_class %}narrow{% endblock %}
 {% block content %}
-<h1>Settings</h1>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-{% if saved %}<p class="pill ready">Saved.</p>{% endif %}
+<header class="page-head intro">
+  <h1 class="display">Settings</h1>
+  <p class="lede">Spending limits, data sources and how long data is kept, for your whole workspace.</p>
+</header>
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
+{% if saved %}{{ ui.notice("Settings saved.", "success") }}{% endif %}
 
-<h2>Spend this month</h2>
-<div class="stats">
-  <div class="card"><b>Rs {{ "%.2f"|format(spent) }}</b>spent{% if tenant.monthly_budget_inr > 0 %} of Rs {{ tenant.monthly_budget_inr }}{% endif %}</div>
-  {% for task, cost, n in by_task %}<div class="card"><b>Rs {{ "%.2f"|format(cost) }}</b>{{ task }} ({{ n }} calls)</div>{% endfor %}
-  {% for platform, cost, n in by_platform %}<div class="card"><b>Rs {{ "%.2f"|format(cost) }}</b>{{ platform }} ({{ n }} calls)</div>{% endfor %}
-</div>
+<section aria-labelledby="spend-title">
+  <div class="section-head"><h2 id="spend-title" class="title">Spend this month</h2></div>
+  <div class="tile">
+    <div class="row" style="align-items:baseline;gap:10px">
+      <span class="headline num">Rs {{ "%.2f"|format(spent) }}</span>
+      {% if tenant.monthly_budget_inr > 0 %}<span class="muted">of Rs {{ tenant.monthly_budget_inr }}</span>{% endif %}
+    </div>
+    {% if tenant.monthly_budget_inr > 0 %}
+    {% set pct = [100, (100 * spent / tenant.monthly_budget_inr)|round|int]|min %}
+    <div class="meter {{ '' if pct >= 80 else 'green' }}" style="margin-top:14px"><i style="width: {{ pct }}%"></i></div>
+    {% endif %}
+    {% if by_task or by_platform %}
+    <ul class="list" style="margin-top:20px;background:var(--fill)">
+      {% for task, cost, n in by_task %}<li style="min-height:48px"><span class="grow">{{ ui.humanize(task) }} <span class="small muted">· {{ n }} model call{{ "s" if n != 1 }}</span></span><span class="num">Rs {{ "%.2f"|format(cost) }}</span></li>{% endfor %}
+      {% for platform, cost, n in by_platform %}<li style="min-height:48px"><span class="grow">{{ platform|capitalize }} <span class="small muted">· {{ n }} source call{{ "s" if n != 1 }}</span></span><span class="num">Rs {{ "%.2f"|format(cost) }}</span></li>{% endfor %}
+    </ul>
+    {% else %}<p class="small muted" style="margin:14px 0 0">Nothing spent yet this month.</p>{% endif %}
+  </div>
+</section>
 
-<form class="card" method="post" action="/admin/settings" style="margin-top:16px">
-  <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-  <h2>Spend limits</h2>
-  <label for="budget">Monthly budget (Rs; 0 = no limit). Warns at 80%, stops research at 100%.</label>
-  <input id="budget" name="monthly_budget_inr" value="{{ tenant.monthly_budget_inr }}" inputmode="decimal">
-  <label for="cap">Per-customer hard stop (Rs; blank = default {{ default_cap if default_cap else "15" }})</label>
-  <input id="cap" name="per_customer_cap_inr" value="{{ s.per_customer_cap_inr or '' }}" inputmode="decimal">
+<form method="post" action="/admin/settings" data-busy="Saving…">
+  {{ ui.csrf() }}
+  <section class="section" aria-labelledby="limits-title">
+    <div class="section-head"><h2 id="limits-title" class="title">Spending limits</h2></div>
+    <div class="tile">
+      <label class="field"><span>Monthly budget (Rs)</span>
+        <input id="budget" name="monthly_budget_inr" value="{{ tenant.monthly_budget_inr }}" inputmode="decimal">
+        <span class="hint">0 means no limit. You're warned at 80%; research pauses at 100%.</span></label>
+      <label class="field" style="margin-bottom:0"><span>Most to spend on one customer (Rs)</span>
+        <input id="cap" name="per_customer_cap_inr" value="{{ s.per_customer_cap_inr or '' }}" inputmode="decimal" placeholder="{{ default_cap if default_cap else '15' }}">
+        <span class="hint">Leave empty for the default of Rs {{ default_cap if default_cap else "15" }}.</span></label>
+    </div>
+  </section>
 
-  <h2>Sources</h2>
-  <p class="muted">Untick a source to stop using it for this workspace. Sources without credentials are off regardless.</p>
-  <div class="scroll"><table>
-    <tr><th>Platform</th><th>Sources, tried in this order</th></tr>
-    {% for p, adapters in platform_adapters.items() %}<tr><td>{{ p }}</td><td>
-      {% for a in adapters %}<label style="display:inline;font-weight:400;margin-right:14px"><input type="checkbox" name="src_{{ p }}_{{ a }}" {% if a not in s.disabled_sources.get(p, []) %}checked{% endif %}> {{ a.replace("_", " ") }}</label>{% endfor %}
-    </td></tr>{% endfor %}
-  </table></div>
-  <label><input type="checkbox" name="llm_enabled" {% if s.llm_enabled %}checked{% endif %}> Language model analysis and pitch</label>
+  <section class="section" aria-labelledby="sources-title">
+    <div class="section-head"><h2 id="sources-title" class="title">Data sources</h2></div>
+    <p class="small muted">Turn a source off to stop using it. Sources are tried in the order shown, and a source without credentials stays off.</p>
+    <ul class="list">
+      {% for p, adapters in platform_adapters.items() %}
+      <li style="align-items:flex-start;flex-wrap:wrap">
+        <span class="primary" style="min-width:110px;padding-top:2px">{{ p|capitalize }}</span>
+        <span class="grow stack" style="min-width:220px">
+          {% for a in adapters %}
+          <label class="check"><input type="checkbox" class="switch" name="src_{{ p }}_{{ a }}" {% if a not in s.disabled_sources.get(p, []) %}checked{% endif %}> {{ a.replace("_", " ")|capitalize }}</label>
+          {% endfor %}
+        </span>
+      </li>
+      {% endfor %}
+      <li>
+        <span class="primary" style="min-width:110px">Analysis</span>
+        <label class="check grow"><input type="checkbox" class="switch" name="llm_enabled" {% if s.llm_enabled %}checked{% endif %}> Language model writes facts, summary and pitch</label>
+      </li>
+    </ul>
+  </section>
 
-  <h2>Retention</h2>
-  <label for="rd">Reports and claims (days)</label><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric">
-  <label for="pd">Cached social posts (days)</label><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric">
-  <label for="td">Raw website text (days)</label><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric">
-  <p><button>Save settings</button></p>
+  <section class="section" aria-labelledby="ret-title">
+    <div class="section-head"><h2 id="ret-title" class="title">Keep data for</h2></div>
+    <div class="tile">
+      <div class="grid-3">
+        <label class="field" style="margin:0"><span>Reports and facts</span><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field" style="margin:0"><span>Social posts</span><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field" style="margin:0"><span>Website text</span><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric"><span class="hint">days</span></label>
+      </div>
+    </div>
+  </section>
+  <div class="form-actions"><button class="btn large">Save settings</button></div>
 </form>
 {% endblock %}

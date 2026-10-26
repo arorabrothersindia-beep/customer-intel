@@ -1,15 +1,20 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
 {% block title %}Two-step sign-in · Customer Intelligence{% endblock %}
-{% block content %}
-<div class="card" style="max-width:380px;margin:60px auto">
-  <h1>Enter your code</h1>
-  <p class="muted">Open your authenticator app and enter the 6-digit code. Lost your phone? Enter one of your recovery codes instead.</p>
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
-  <form method="post" action="/login/2fa">
-    <label for="code">Code</label>
-    <input id="code" name="code" autocomplete="one-time-code" inputmode="text" required autofocus style="width:100%">
-    <p><button>Continue</button></p>
-  </form>
-  <form method="post" action="/logout"><button class="secondary">Cancel</button></form>
+{% block main %}
+<div class="auth">
+  <div class="auth-box">
+    <div class="brand">{{ ui.mark() }}Customer Intelligence</div>
+    <h1>Enter your code</h1>
+    <p class="lede">Open your authenticator app and enter the 6-digit code. Lost your phone? Use a recovery code instead.</p>
+    {% if error %}{{ ui.notice(error, "error") }}{% endif %}
+    <form method="post" action="/login/2fa" data-busy="Checking…">
+      <label class="field"><span class="visually-hidden">Code</span>
+        <input id="code" name="code" class="code-input" autocomplete="one-time-code" inputmode="text"
+               placeholder="000000" required autofocus></label>
+      <button class="btn large">Continue</button>
+    </form>
+    <form method="post" action="/logout" class="alt"><button class="textlink">Use a different account</button></form>
+  </div>
 </div>
 {% endblock %}

@@ -1,42 +1,62 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Check columns · {{ batch.file_name }}{% endblock %}
+{% block localnav %}
+<nav class="localnav" aria-label="List">
+  <div class="bar">
+    <span class="crumb"><a href="/batches">Lists</a> ›</span>
+    <h1>{{ batch.file_name }}</h1>
+    <div class="actions"><button class="btn small" form="mapping-form">Import {{ batch.row_count }} rows</button></div>
+  </div>
+</nav>
+{% endblock %}
 {% block content %}
-<h1>Map columns · {{ batch.file_name }}</h1>
-<p class="muted">{{ batch.row_count }} rows. Check what each column holds; unmapped columns are ignored.
-A row needs at least a company name, a website or a business email to be researched.</p>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<header class="page-head intro">
+  <h2 class="headline">Check the columns</h2>
+  <p class="lede">We guessed what each column holds. Fix any that are wrong; columns set to "Ignore" are skipped. Each customer needs a company name, a website or a business email.</p>
+</header>
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
 
 {% if templates %}
-<form method="get" class="card" style="margin-bottom:16px">
-  <label for="template">Apply a saved mapping</label>
-  <select id="template" name="template">
+<form method="get" class="row" style="margin-bottom:20px">
+  <label class="small" for="template">Use a saved mapping</label>
+  <select id="template" name="template" class="small-input" style="width:auto" data-autosubmit>
     <option value="">Suggested mapping</option>
     {% for t in templates %}<option value="{{ t.id }}" {% if t.id == template_id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
   </select>
-  <button class="secondary">Apply</button>
+  <noscript><button class="btn small quiet">Apply</button></noscript>
 </form>
 {% endif %}
 
-<form method="post">
-  <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-  <div class="scroll"><table>
-    <tr>
-      {% for h in headers %}
-      <th>
-        <div>{{ h }}</div>
-        <select name="col_{{ loop.index0 }}" aria-label="Field for column {{ h }}">
-          <option value="">— ignore —</option>
-          {% for f in fields %}<option value="{{ f }}" {% if mapping.get(h) == f %}selected{% endif %}>{{ labels[f] }}</option>{% endfor %}
-        </select>
-      </th>
+<form method="post" id="mapping-form" data-busy="Importing…">
+  {{ ui.csrf() }}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr>
+        {% for h in headers %}
+        <th style="min-width:170px">
+          <div class="small" style="color:var(--ink);font-weight:600;margin-bottom:8px">{{ h }}</div>
+          <select name="col_{{ loop.index0 }}" class="small-input" aria-label="Field for column {{ h }}">
+            <option value="">Ignore</option>
+            {% for f in fields %}<option value="{{ f }}" {% if mapping.get(h) == f %}selected{% endif %}>{{ labels[f] }}</option>{% endfor %}
+          </select>
+        </th>
+        {% endfor %}
+      </tr></thead>
+      <tbody>
+      {% for number, cells in preview %}
+      <tr>{% for c in cells %}<td class="small">{{ c }}</td>{% endfor %}</tr>
       {% endfor %}
-    </tr>
-    {% for number, cells in preview %}
-    <tr>{% for c in cells %}<td>{{ c }}</td>{% endfor %}</tr>
-    {% endfor %}
-  </table></div>
-  <p class="muted">Showing the first {{ preview|length }} rows.</p>
-  <label for="template_name">Save this mapping as a template (optional)</label>
-  <input id="template_name" name="template_name" maxlength="100" placeholder="e.g. CRM export">
-  <p><button>Import {{ batch.row_count }} rows</button></p>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted" style="margin-top:10px">First {{ preview|length }} of {{ batch.row_count }} rows.</p>
+
+  <div class="tile compact" style="margin-top:32px;max-width:560px">
+    <label class="field" style="margin:0"><span>Save this mapping for next time</span>
+      <input id="template_name" name="template_name" maxlength="100" placeholder="Name it, for example CRM export">
+      <span class="hint">Optional. Next upload from the same system, pick it from "Use a saved mapping".</span></label>
+  </div>
+  <div class="form-actions"><button class="btn large">Import {{ batch.row_count }} rows</button></div>
 </form>
 {% endblock %}

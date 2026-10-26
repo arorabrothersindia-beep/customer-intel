@@ -1,0 +1,157 @@
+{% extends "report_base.html" %}
+{% block title %}{{ v.customer.company_name or "Customer" }} · Report{% endblock %}
+{% block content %}
+{% macro refs(numbers) %}{% for n in numbers %}<sup><a href="#c{{ n }}">[{{ n }}]</a></sup>{% endfor %}{% endmacro %}
+<article class="report">{% if request and request.query_params.get("thanks") %}<p class="pill ready" id="feedback">Thanks, feedback saved.</p>{% endif %}
+<header class="report-head">
+  <h1>{{ v.customer.company_name or "Customer" }}</h1>
+  <p class="muted">
+    {% if v.customer.resolved_website %}<a href="{{ v.customer.resolved_website }}" rel="noopener noreferrer nofollow">{{ v.customer.resolved_website }}</a> · {% endif %}
+    {{ v.customer.city or "" }} {{ v.customer.country or "" }}
+    · report v{{ v.report.version }}, {{ v.report.created_at.strftime("%d %b %Y") }}
+    {% if v.profile_version %} · product profile v{{ v.profile_version }}{% endif %}
+  </p>
+  {% if not printable %}
+  <p>
+    <a class="button" href="/customers/{{ v.customer.id }}/report.pdf">PDF</a>
+    <a class="button" href="/customers/{{ v.customer.id }}/report.docx">Word</a>
+    <a class="button secondary" href="/batches/{{ v.customer.batch_id }}#customers">Back to batch</a>
+  </p>
+  {% endif %}
+  <p class="muted small">Facts come from the customer's own website and social posts (self-reported), each linked to its source.
+  <b>Verified</b> = quoted word for word and checked. <b>Inferred</b> = suggested, or read from an image; never used alone in the pitch.</p>
+</header>
+
+{% if not printable %}
+<section class="card">
+  {% if contact %}
+  <h2>Contact</h2>
+  <p>{{ contact.contact_name or "" }}<br>{{ contact.phone or "" }}<br>{{ contact.email or "" }}<br>{{ contact.address or "" }}</p>
+  <p class="muted small">This view was logged.</p>
+  {% else %}
+  <form method="post" action="/customers/{{ v.customer.id }}/contact" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+    <button class="secondary">Show contact details</button> <span class="muted small">(each view is logged)</span>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section>
+  <h2>Summary</h2>
+  {% if v.summary %}<p>{{ v.summary.text }}{{ refs(v.summary.refs) }}</p>
+  {% else %}<p class="muted">No summary: not enough verified facts.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Opportunities</h2>
+  {% if v.opportunities %}
+  <ol class="opps">
+  {% for o in v.opportunities %}
+    <li><b>{{ o.title }}</b> <span class="pill">{{ o.product_name }} ({{ o.product_ref }})</span>
+      {% if o.inferred %}<span class="pill warning">inferred</span>{% endif %}
+      <p>{{ o.rationale }}{{ refs(o.refs) }}</p></li>
+  {% endfor %}
+  </ol>
+  {% else %}<p class="muted">No opportunities could be backed by facts and matched to a product.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Pitch</h2>
+  {% if v.opener %}<p class="opener">{{ v.opener.text }}{{ refs(v.opener.refs) }}</p>{% endif %}
+  {% if v.talking_points %}
+  <h3>Talking points</h3>
+  <ul>{% for p in v.talking_points %}<li>{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if v.objections %}
+  <h3>Likely objections</h3>
+  <dl>{% for o in v.objections %}<dt>“{{ o.objection }}”</dt><dd>{{ o.response }}{{ refs(o.refs) }}</dd>{% endfor %}</dl>
+  {% endif %}
+  {% if not v.opener and not v.talking_points %}<p class="muted">No pitch: see gaps below.</p>{% endif %}
+</section>
+
+{% if v.stats %}
+<section>
+  <h2>Social activity</h2>
+  <table>
+    <tr><th>Platform</th><th>Posts / month</th><th>Last post</th><th>Formats</th><th>Top hashtags</th><th>Engagement</th></tr>
+    {% for platform, s in v.stats.items() %}
+    <tr><td>{{ platform }}</td><td>{{ s.posts_per_month }}</td><td>{{ (s.last_post or "")[:10] }}</td>
+      <td>{{ s.formats.keys()|join(", ") }}</td><td>{{ s.top_hashtags[:5]|join(", ") }}</td>
+      <td>{{ s.avg_engagement if s.avg_engagement is not none else "–" }}{% if s.engagement_trend %} ({{ s.engagement_trend }}){% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<section>
+  <h2>Business profile and sources</h2>
+  {% for label, items in v.claims_by_field.items() %}
+  <h3>{{ label }}</h3>
+  <ul class="claims">
+  {% for c in items %}
+    <li id="c{{ c.number }}"><span class="num">[{{ c.number }}]</span> {{ c.text }}
+      <span class="pill {{ 'ready' if c.status == 'verified' else 'warning' }}">{{ c.status }}{% if c.basis == "image" %}, from image{% endif %}</span>
+      {% if c.stale %}<span class="pill blocker">older than 6 months</span>{% endif %}
+      {% if not printable %}<form class="inline fb" method="post" action="/feedback">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}"><input type="hidden" name="claim_id" value="{{ c.id }}">
+        {% for verdict, label in (("useful", "Useful"), ("wrong", "Wrong"), ("outdated", "Outdated")) %}<button class="secondary" name="verdict" value="{{ verdict }}">{{ label }}</button>{% endfor %}
+      </form>{% endif %}
+      {% for e in c.evidence if e.quote_found or e.image_description %}
+      <div class="ev">{% if e.quote %}“{{ e.quote }}”{% else %}Image: {{ e.image_description }}{% endif %}
+        — {% if e.url %}<a href="{{ e.url }}" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}{{ e.label }}{% endif %}</div>
+      {% endfor %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="muted">No facts could be verified.</p>{% endfor %}
+</section>
+
+{% if v.accounts %}
+<section>
+  <h2>Social profiles</h2>
+  <ul>{% for a in v.accounts %}<li>{{ a.platform }}: <a href="{{ a.url }}" rel="noopener noreferrer nofollow">{{ a.handle }}</a>
+    {% if a.activity %}<span class="muted">({{ a.activity }})</span>{% endif %}
+    {% if not printable %}<form class="inline fb" method="post" action="/feedback">
+      <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}"><input type="hidden" name="account_id" value="{{ a.id }}">
+      <button class="secondary" name="verdict" value="wrong_profile">Wrong profile</button></form>{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if v.gaps %}
+<section>
+  <h2>Gaps</h2>
+  <p class="muted small">What this report could not cover, so nobody mistakes silence for a fact.</p>
+  <ul>{% for g in v.gaps %}<li>{{ g }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if v.issues %}
+<section>
+  <h2>Data quality fixes</h2>
+  <ul>{% for i in v.issues %}<li>{{ i.suggestion }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if not printable and auth.role == "admin" %}
+<section class="card" id="privacy">
+  <h2>Privacy</h2>
+  <p><a class="button secondary" href="/customers/{{ v.customer.id }}/access-export.json">Access export (JSON)</a>
+    <span class="muted small">Everything held about this customer; the download is logged.</span></p>
+  <form method="post" action="/customers/{{ v.customer.id }}/deletion-request">
+    <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+    <label for="del_reason">Request erasure (completed from the Privacy page within 30 days)</label>
+    <input id="del_reason" name="reason" placeholder="e.g. customer emailed asking to be removed" style="width:60%">
+    <label style="font-weight:400"><input type="checkbox" name="suppress" value="true" checked> Also opt out, so future uploads skip them</label>
+    <button class="secondary">Request erasure</button>
+  </form>
+</section>
+{% endif %}
+
+{% if not printable and v.unverified %}
+<details class="card"><summary>{{ v.unverified|length }} statement(s) not used: could not be verified</summary>
+  <ul>{% for c in v.unverified %}<li>{{ c.text }}{% for e in c.evidence %}<div class="ev muted">“{{ e.quote }}”{% if not e.quote_found %} (quote not found in source){% endif %}</div>{% endfor %}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+</article>
+{% endblock %}

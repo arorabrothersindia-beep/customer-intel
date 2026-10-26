@@ -1,55 +1,59 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Review websites · Customer Intelligence{% endblock %}
 {% block content %}
-<h1>Website review</h1>
 {% set active = "websites" %}{% include "_review_tabs.html" %}
-<p class="muted">Customers whose website could not be confirmed automatically. Confirm the candidate,
-reject it, or enter the right address. Research continues once a website is confirmed.</p>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
 {% if customers %}
-<div class="scroll"><table>
-  <tr><th>Company</th><th>Candidate</th><th>Confidence</th><th>Why</th><th>Decision</th></tr>
+<p class="small muted" style="margin-bottom:16px">Is this the customer's own website? Confirm it, reject it, or enter the right address.</p>
+<div class="stack">
   {% for c in customers %}
   {% set s = c.website_signals or {} %}
-  <tr>
-    <td>{{ c.company_name or "(no company name)" }}<div class="muted">row {{ c.source_row }} · {{ c.city or "" }} {{ c.country or "" }}</div></td>
-    <td>
+  <article class="tile review-card" aria-label="{{ c.company_name or 'Customer' }}">
+    <div>
+      <h2 class="subtitle">{{ c.company_name or "(no company name)" }}</h2>
+      <p class="small muted" style="margin:4px 0 0">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }} · row {{ c.source_row }}</p>
+    </div>
+    <div>
       {% if c.resolved_website %}
-      <a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website }}</a>
-      {% if s.get("site_name") %}<div class="muted">calls itself “{{ s.site_name }}”</div>{% endif %}
-      {% else %}<span class="muted">none found</span>{% endif %}
-    </td>
-    <td>{{ "%.2f"|format(c.website_confidence) if c.website_confidence is not none else "–" }}</td>
-    <td class="muted">
-      {% if c.website_status == "missing" %}No website or business email in the file.
+      <a class="candidate" href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "") }} {{ ui.icon("external") }}</a>
+      {% if s.get("site_name") %}<p class="why">The site calls itself “{{ s.site_name }}”.</p>{% endif %}
+      {% if c.website_confidence is not none %}
+      <span class="score"><span class="meter"><i style="width: {{ (100 * c.website_confidence)|round|int }}%"></i></span>{{ (100 * c.website_confidence)|round|int }}% match</span>
+      {% endif %}
       {% else %}
-        {% if s.get("no_company_name") %}No company name to match.{% endif %}
-        {% if "name" in s %}name {{ s.name }} · text {{ s.text }} · domain {{ s.domain }}{% endif %}
-        {% if s.get("redirected_from") %}<div>redirected from {{ s.redirected_from }}</div>{% endif %}
-        {% for a in s.get("attempts", []) %}<div>{{ a.url }}: {{ a.error }}</div>{% endfor %}
+      <p class="candidate muted">No website found</p>
       {% endif %}
-    </td>
-    <td>
+      <div class="why">
+        {% if c.website_status == "missing" %}The file has no website or business email for this customer.
+        {% else %}
+          {% if s.get("no_company_name") %}No company name to compare with. {% endif %}
+          {% if "name" in s %}Name {{ s.name }}, page text {{ s.text }}, domain {{ s.domain }}.{% endif %}
+          {% if s.get("redirected_from") %}<div>Redirected from {{ s.redirected_from }}.</div>{% endif %}
+          {% for a in s.get("attempts", []) %}<div>{{ a.url }}: {{ a.error }}</div>{% endfor %}
+        {% endif %}
+      </div>
+    </div>
+    <div class="decide">
       {% if c.resolved_website %}
-      <form class="inline" method="post" action="/review/websites/{{ c.id }}">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <input type="hidden" name="action" value="confirm"><button>Confirm</button>
-      </form>
-      <form class="inline" method="post" action="/review/websites/{{ c.id }}">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <input type="hidden" name="action" value="reject"><button class="secondary">Reject</button>
-      </form>
+      <div class="row">
+        <form class="inline" method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="confirm"><button class="btn">{{ ui.icon("check") }}Confirm</button></form>
+        <form class="inline" method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><button class="btn quiet">Reject</button></form>
+      </div>
       {% endif %}
-      <form method="post" action="/review/websites/{{ c.id }}" style="margin-top:6px">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <input type="hidden" name="action" value="set_url">
-        <input name="url" placeholder="https://..." aria-label="Correct website for {{ c.company_name or 'customer' }}" required>
-        <button class="secondary">Use this</button>
+      <form method="post" action="/review/websites/{{ c.id }}">
+        {{ ui.csrf() }}<input type="hidden" name="action" value="set_url">
+        <label class="tiny muted" for="u-{{ c.id }}">{{ "Different website?" if c.resolved_website else "Know the website?" }}</label>
+        <div class="row" style="margin-top:6px">
+          <input id="u-{{ c.id }}" name="url" class="small-input" placeholder="https://" required>
+          <button class="btn small secondary">Use this</button>
+        </div>
       </form>
-    </td>
-  </tr>
+    </div>
+  </article>
   {% endfor %}
-</table></div>
+</div>
 {% else %}
-<p class="muted">Nothing to review.</p>
+{{ ui.empty("check-circle", "All caught up", "No websites need checking. New ones appear here while research runs.") }}
 {% endif %}
 {% endblock %}

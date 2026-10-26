@@ -1,31 +1,84 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Customer lists · Customer Intelligence{% endblock %}
 {% block content %}
-<h1>Customer uploads</h1>
-{% if auth.role in ("admin", "lead") %}
-<div class="card">
-  <form method="post" action="/batches" enctype="multipart/form-data">
-    <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-    <label for="file">Upload a customer list (.xlsx or .csv, up to 5,000 rows)</label>
-    <input id="file" name="file" type="file" accept=".xlsx,.csv" required>
-    <button>Upload</button>
-  </form>
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
-</div>
+{% set can_edit = auth.role in ("admin", "lead") %}
+<header class="page-head intro">
+  <h1 class="display">Customer lists</h1>
+  <p class="lede">Upload a spreadsheet of existing customers. The tool finds each one's website and social profiles, then writes a sales briefing you can trust, with every fact linked to its source.</p>
+</header>
+
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
+
+{% if can_edit and not (has_profile and batches and researched) %}
+<section class="section" style="margin-top:0;margin-bottom:56px" aria-labelledby="start-title">
+  <h2 id="start-title" class="title" style="margin-bottom:18px">Get started</h2>
+  <ol class="steps">
+    {% set step1 = has_profile %}{% set step2 = batches|length > 0 %}
+    <li class="{{ 'done' if step1 else 'current' }}">
+      <span class="mark">{% if step1 %}{{ ui.icon("check") }}{% else %}1{% endif %}</span>
+      <h3>Describe what you sell</h3>
+      <p>Briefings match each customer to your products, so add them once.</p>
+      {% if auth.role == "admin" %}<a class="textlink" href="/admin/product-profile">{{ "Edit products" if step1 else "Add products" }}{{ ui.icon("chevron-right") }}</a>
+      {% else %}<span class="tiny muted">An admin does this.</span>{% endif %}
+    </li>
+    <li class="{{ 'done' if step2 else ('current' if step1 else '') }}">
+      <span class="mark">{% if step2 %}{{ ui.icon("check") }}{% else %}2{% endif %}</span>
+      <h3>Upload a customer list</h3>
+      <p>An Excel or CSV export from your CRM or accounts. Up to 5,000 rows.</p>
+      <a class="textlink" href="#upload">Upload a list{{ ui.icon("chevron-right") }}</a>
+    </li>
+    <li class="{{ 'done' if researched else ('current' if step2 else '') }}">
+      <span class="mark">{% if researched %}{{ ui.icon("check") }}{% else %}3{% endif %}</span>
+      <h3>Start research</h3>
+      <p>Open the list, check the data and press Start. Reports appear as each customer finishes.</p>
+    </li>
+  </ol>
+</section>
 {% endif %}
-<h2>Previous uploads</h2>
-{% if batches %}
-<div class="scroll"><table>
-  <tr><th>File</th><th>Rows</th><th>Status</th><th>Uploaded</th></tr>
-  {% for b in batches %}
-  <tr>
-    <td><a href="/batches/{{ b.id }}{% if b.status == 'uploaded' %}/mapping{% endif %}">{{ b.file_name }}</a></td>
-    <td>{{ b.row_count }}</td>
-    <td><span class="pill">{{ b.status }}</span></td>
-    <td class="muted">{{ b.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</td>
-  </tr>
-  {% endfor %}
-</table></div>
-{% else %}
-<p class="muted">No uploads yet.</p>
+
+{% if can_edit %}
+<form id="upload" method="post" action="/batches" enctype="multipart/form-data" style="margin-bottom:56px">
+  {{ ui.csrf() }}
+  <label class="dropzone" data-dropzone>
+    {{ ui.icon("upload") }}
+    <strong data-dropzone-label>Drop a spreadsheet here, or choose a file</strong>
+    <span class="small muted">Excel (.xlsx) or CSV, up to 5,000 rows and 10 MB</span>
+    <input id="file" name="file" type="file" accept=".xlsx,.csv" required aria-label="Customer list file">
+    <span class="fallback"><button class="btn">Upload</button></span>
+  </label>
+</form>
 {% endif %}
+
+<section aria-labelledby="lists-title">
+  <div class="section-head"><h2 id="lists-title" class="title">Your lists</h2></div>
+  {% if batches %}
+  <ul class="list">
+    {% for b in batches %}
+    {% set fin, total = progress.get(b.id, (0, 0)) %}
+    <li>
+      <a class="rowlink" href="/batches/{{ b.id }}{% if b.status == 'uploaded' %}/mapping{% endif %}">
+        <span class="muted" style="font-size:26px">{{ ui.icon("sheet") }}</span>
+        <span class="grow">
+          <span class="primary truncate" style="display:block">{{ b.file_name }}</span>
+          <span class="small muted">{{ b.row_count }} row{{ "s" if b.row_count != 1 }} · uploaded {{ ui.when(b.created_at, time=false) }}{% if reports.get(b.id) %} · {{ reports[b.id] }} report{{ "s" if reports[b.id] != 1 }}{% endif %}</span>
+        </span>
+        {% if total %}
+        <span class="hide-sm" style="width:140px">
+          <span class="meter green" aria-hidden="true"><i style="width: {{ (100 * fin / total)|round|int }}%"></i></span>
+          <span class="tiny muted num">{{ fin }} of {{ total }} researched</span>
+        </span>
+        {% endif %}
+        {{ ui.list_badge(b) }}
+        <span class="chev">{{ ui.icon("chevron-right") }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif can_edit %}
+  {{ ui.empty("sheet", "No lists yet", "Upload your first customer list above to get started.") }}
+  {% else %}
+  {{ ui.empty("sheet", "No lists yet", "When a lead uploads a customer list, it appears here with a briefing for every customer.") }}
+  {% endif %}
+</section>
 {% endblock %}

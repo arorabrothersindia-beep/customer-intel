@@ -1,52 +1,74 @@
 {% extends "base.html" %}
-{% block title %}Health · Customer Intelligence{% endblock %}
+{% import "_ui.html" as ui with context %}
+{% block title %}System health · Customer Intelligence{% endblock %}
 {% block content %}
-<h1>Health</h1>
-{% if s.alerts %}
-<div class="card" style="border-color:var(--bad)">
-  <h2 style="margin-top:0" class="error">Open alerts</h2>
-  <ul>{% for a in s.alerts %}<li>{{ a.message }} <span class="muted">since {{ a.first_seen_at.strftime("%Y-%m-%d %H:%M") }} UTC</span></li>{% endfor %}</ul>
+<header class="page-head intro">
+  <h1 class="display">System health</h1>
+  <p class="lede">Whether research is running, which sources are failing, and how trustworthy the collected data is. Figures cover the last 24 hours.</p>
+</header>
+
+{% for a in s.alerts %}{{ ui.notice(a.message ~ " (since " ~ ui.when(a.first_seen_at) ~ " UTC)", "error") }}{% endfor %}
+
+<div class="stats">
+  <div class="stat {{ '' if s.workers else 'attention' }}"><b>{{ s.workers | length }}</b><span>{% if s.workers %}Worker{{ "s" if s.workers | length != 1 }} running{% else %}No worker running{% endif %}</span></div>
+  <div class="stat"><b>{{ s.queued }}</b><span>Customers queued</span></div>
+  <div class="stat"><b>{{ s.running }}</b><span>Being researched</span></div>
+  <div class="stat {{ 'attention' if s.stale_leases }}"><b>{{ s.stale_leases }}</b><span>Stalled</span></div>
 </div>
-{% endif %}
-<div class="stats" style="margin-top:12px">
-  <div class="card"><b>{{ s.workers | length }}</b>{% if s.workers %}worker{{ "s" if s.workers | length != 1 }} running{% else %}<span class="error">no worker running</span>{% endif %}</div>
-  <div class="card"><b>{{ s.queued }}</b>runs queued</div>
-  <div class="card"><b>{{ s.running }}</b>runs in progress</div>
-  <div class="card"><b>{{ s.stale_leases }}</b>stalled (lease expired)</div>
-</div>
-<p class="muted">Last 24 hours. Alerts fire after {{ settings.alert_min_failures }} failures within {{ settings.alert_window_minutes }} minutes{% if not settings.alert_webhook_url %}; no alert webhook is set, so alerts show here and in the worker log only{% endif %}.</p>
+<p class="small muted" style="margin-top:12px">Alerts fire after {{ settings.alert_min_failures }} failures within {{ settings.alert_window_minutes }} minutes{% if not settings.alert_webhook_url %}. No alert webhook is set, so alerts show here and in the worker log only{% endif %}.</p>
 
-<h2>Pipeline steps</h2>
-{% if s.steps %}
-<div class="scroll"><table>
-  <tr><th>Step</th><th>Runs</th><th>Failed</th><th>Avg time</th></tr>
-  {% for st in s.steps %}<tr><td>{{ st.step }}</td><td>{{ st.runs }}</td><td>{% if st.failed %}<span class="error">{{ st.failed }}</span>{% else %}0{% endif %}</td><td>{{ "%.1f" | format(st.avg_ms / 1000) }} s</td></tr>{% endfor %}
-</table></div>
-{% else %}<p class="muted">No steps ran in the last 24 hours.</p>{% endif %}
+<section class="section" aria-labelledby="steps-title">
+  <div class="section-head"><h2 id="steps-title" class="title">Research steps</h2></div>
+  {% if s.steps %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Step</th><th class="right">Runs</th><th class="right">Failed</th><th class="right">Average time</th></tr></thead>
+    <tbody>{% for st in s.steps %}<tr><td>{{ st.step|capitalize }}</td><td class="right num">{{ st.runs }}</td><td class="right num">{% if st.failed %}<span style="color:var(--red)">{{ st.failed }}</span>{% else %}0{% endif %}</td><td class="right num">{{ "%.1f" | format(st.avg_ms / 1000) }} s</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}{{ ui.empty("pulse", "Nothing ran today", "Step timings appear here while research runs.") }}{% endif %}
+</section>
 
-<h2>Sources and models</h2>
-{% if s.providers or s.models %}
-<div class="scroll"><table>
-  <tr><th>Source or model</th><th>Calls</th><th>Errors</th><th>Error rate</th></tr>
-  {% for r in s.providers + s.models %}<tr><td>{{ r.name }}</td><td>{{ r.calls }}</td><td>{{ r.errors }}</td><td>{% if r.ratio >= settings.alert_error_ratio and r.errors %}<span class="pill blocker">{{ "%.0f" | format(r.ratio * 100) }}%</span>{% else %}{{ "%.0f" | format(r.ratio * 100) }}%{% endif %}</td></tr>{% endfor %}
-</table></div>
-{% else %}<p class="muted">No source or model calls in the last 24 hours.</p>{% endif %}
+<section class="section" aria-labelledby="src-title">
+  <div class="section-head"><h2 id="src-title" class="title">Sources and models</h2></div>
+  {% if s.providers or s.models %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Source or model</th><th class="right">Calls</th><th class="right">Errors</th><th class="right">Error rate</th></tr></thead>
+    <tbody>{% for r in s.providers + s.models %}<tr><td>{{ r.name }}</td><td class="right num">{{ r.calls }}</td><td class="right num">{{ r.errors }}</td>
+      <td class="right">{% set pct = "%.0f" | format(r.ratio * 100) %}{% if r.ratio >= settings.alert_error_ratio and r.errors %}{{ ui.badge(pct ~ "%", "red") }}{% else %}<span class="num">{{ pct }}%</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}{{ ui.empty("pulse", "No calls today", "Calls to social sources and the language model appear here.") }}{% endif %}
+</section>
 
-<h2>Source integrity (last 7 days)</h2>
-<p class="muted">Second-source audit re-fetches about {{ "%.0f" | format(settings.integrity_audit_ratio * 100) }}% of collected accounts through another source and compares text, dates and counts. Permalink spot-check confirms sampled posts still load.</p>
-<div class="scroll"><table>
-  <tr><th>Check</th><th>Match</th><th>Mismatch</th><th>Gone</th><th>Inconclusive</th><th>Skipped</th><th>Error</th></tr>
-  {% for kind, label in [("second_source", "Second-source audit"), ("permalink", "Permalink spot-check")] %}{% set c = s.integrity.get(kind, {}) %}
-  <tr><td>{{ label }}</td><td>{{ c.get("match", 0) }}</td><td>{% if c.get("mismatch") %}<span class="pill blocker">{{ c.mismatch }}</span>{% else %}0{% endif %}</td><td>{{ c.get("gone", 0) }}</td><td>{{ c.get("inconclusive", 0) }}</td><td>{{ c.get("skipped", 0) }}</td><td>{{ c.get("error", 0) }}</td></tr>
-  {% endfor %}
-</table></div>
-{% if s.integrity.get("second_source", {}).get("skipped") %}<p class="muted">Skipped audits mean the platform has only one source switched on; add a second source to audit it.</p>{% endif %}
+<section class="section" aria-labelledby="int-title">
+  <div class="section-head"><h2 id="int-title" class="title">Data checks</h2><p class="small muted">Last 7 days</p></div>
+  {% set share = "%.0f" | format(settings.integrity_audit_ratio * 100) %}
+  <div class="grid-2">
+    {% for kind, label, text in [("second_source", "Second-source audit", "About " ~ share ~ "% of accounts are fetched again through another source and compared."), ("permalink", "Post link check", "A sample of posts is opened again to confirm they still exist.")] %}
+    {% set c = s.integrity.get(kind, {}) %}
+    <div class="tile">
+      <div class="row"><h3 class="subtitle" style="margin-right:auto">{{ label }}</h3>{% if c.get("mismatch") %}{{ ui.badge(c.mismatch ~ (" mismatches" if c.mismatch != 1 else " mismatch"), "red") }}{% endif %}</div>
+      <p class="small muted" style="margin-top:6px">{{ text }}</p>
+      <div class="row small" style="gap:18px;margin-top:12px">
+        <span><b class="num">{{ c.get("match", 0) }}</b> matched</span>
+        {% if kind == "permalink" %}<span><b class="num">{{ c.get("gone", 0) }}</b> gone</span>{% endif %}
+        <span><b class="num">{{ c.get("inconclusive", 0) }}</b> unclear</span>
+        <span><b class="num">{{ c.get("skipped", 0) + c.get("error", 0) }}</b> skipped</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if s.integrity.get("second_source", {}).get("skipped") %}<p class="small muted" style="margin-top:12px">Skipped audits mean the platform has only one source turned on. Add a second source to audit it.</p>{% endif %}
+</section>
 
-<h2>Recent failed steps</h2>
-{% if s.failed_steps %}
-<div class="scroll"><table>
-  <tr><th>When (UTC)</th><th>Customer</th><th>Step</th><th>Error</th><th></th></tr>
-  {% for f in s.failed_steps %}<tr><td>{{ f.at.strftime("%m-%d %H:%M") }}</td><td>{{ f.customer }}</td><td>{{ f.step }}</td><td>{{ f.error_kind or "" }}</td><td><a href="/admin/runs/{{ f.run_id }}">Trace</a></td></tr>{% endfor %}
-</table></div>
-{% else %}<p class="muted">None.</p>{% endif %}
+<section class="section" aria-labelledby="fail-title">
+  <div class="section-head"><h2 id="fail-title" class="title">Recent failures</h2></div>
+  {% if s.failed_steps %}
+  <ul class="list">
+    {% for f in s.failed_steps %}
+    <li><a class="rowlink" href="/admin/runs/{{ f.run_id }}">
+      <span class="grow"><span class="primary">{{ f.customer }}</span><span class="small muted" style="display:block">{{ f.step|capitalize }} step · {{ f.error_kind or "error" }} · {{ ui.when(f.at) }} UTC</span></span>
+      <span class="small">Trace</span><span class="chev">{{ ui.icon("chevron-right") }}</span></a></li>
+    {% endfor %}
+  </ul>
+  {% else %}{{ ui.empty("check-circle", "No failures", "Nothing failed in the last 24 hours.") }}{% endif %}
+</section>
 {% endblock %}

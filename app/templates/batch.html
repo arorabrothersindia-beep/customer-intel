@@ -1,153 +1,218 @@
 {% extends "base.html" %}
-{% block content %}
-<h1>{{ batch.file_name }}</h1>
-<div class="stats">
-  <div class="card"><b>{{ batch.row_count }}</b>rows in file</div>
-  <div class="card"><b>{{ status_counts.get("ready", 0) }}</b>ready to research</div>
-  <div class="card"><b>{{ status_counts.get("needs_fix", 0) }}</b>need fixing first</div>
-  <div class="card"><b>{{ rejected|length }}</b>rejected rows</div>
-  <div class="card"><b>{{ duplicates|length }}</b>possible duplicates</div>
-  <div class="card"><b>{{ avg_score if avg_score is not none else "–" }}</b>avg. data quality</div>
-</div>
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ batch.file_name }} · Customer Intelligence{% endblock %}
+{% block head %}{% if batch.research_status == "running" %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+{% set finished = namespace(n=0, total=0) %}
+{% for status, n in run_counts.items() %}{% set finished.total = finished.total + n %}{% if status in ("done", "partial", "review", "failed", "cancelled") %}{% set finished.n = finished.n + n %}{% endif %}{% endfor %}
+{% set needs_review = run_counts.get("review", 0) %}
 
-{% if can_edit %}
-<p><a class="button" href="/batches/{{ batch.id }}/needs-fixing.csv">Download needs-fixing list</a>
-  <a class="button secondary" href="/batches/{{ batch.id }}/export.xlsx">Export results (XLSX)</a>
-  <a class="button secondary" href="/batches/{{ batch.id }}/export.csv">CSV</a></p>
-{% endif %}
-
-<h2 id="research">Research</h2>
-<div class="card">
-  <p>Status: <span class="pill {{ 'ready' if batch.research_status in ('running', 'done') else ('warning' if batch.research_status == 'paused' else '') }}">{{ batch.research_status }}</span>
-  {% if batch.research_note %}<span class="error">{{ batch.research_note }}</span>{% endif %}
-  · spent Rs {{ "%.2f"|format(spent) }}{% if batch.budget_cap_inr %} of Rs {{ batch.budget_cap_inr }} cap{% endif %}</p>
-  {% if run_counts %}
-  <p class="muted">{% for status, n in run_counts|dictsort %}{{ n }} {{ status }}{% if not loop.last %} · {% endif %}{% endfor %}
-  {% if run_counts.get("review") %} · <a href="/review/websites">open review queue</a>{% endif %}</p>
-  {% endif %}
-  {% if can_edit and batch.status == "imported" %}
-    {% if batch.research_status in ("idle", "done", "cancelled") and not_yet_researched %}
-    <form method="post" action="/batches/{{ batch.id }}/research">
-      <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-      <input type="hidden" name="action" value="start">
-      <label for="cap">Budget cap for this batch (Rs, optional)</label>
-      <input id="cap" name="budget_cap_inr" inputmode="decimal" placeholder="e.g. 500">
-      <button>Start research on {{ not_yet_researched }} customer{{ "s" if not_yet_researched != 1 }}</button>
-    </form>
-    {% elif batch.research_status in ("running", "paused") %}
-    {% for action, label, cls in (("pause", "Pause", "secondary"), ("resume", "Resume", ""), ("cancel", "Cancel", "secondary")) %}
-      {% if (action == "pause" and batch.research_status == "running") or (action == "resume" and batch.research_status == "paused") or action == "cancel" %}
-      <form class="inline" method="post" action="/batches/{{ batch.id }}/research">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <input type="hidden" name="action" value="{{ action }}"><button class="{{ cls }}">{{ label }}</button>
-      </form>
-      {% endif %}
-    {% endfor %}
-    {% endif %}
-  {% endif %}
-</div>
-{% if batch.research_status == "running" %}<meta http-equiv="refresh" content="10">{% endif %}
-
-{% if issue_counts %}
-<h2>Data quality issues</h2>
-<div class="scroll"><table>
-  <tr><th>Issue</th><th>Severity</th><th>Records</th></tr>
-  {% for code, severity, count in issue_counts %}
-  <tr><td>{{ code }}</td><td><span class="pill {{ severity }}">{{ severity }}</span></td><td>{{ count }}</td></tr>
-  {% endfor %}
-</table></div>
-{% endif %}
-
-<h2 id="duplicates">Possible duplicates</h2>
-{% if duplicates %}
-<div class="scroll"><table>
-  <tr><th>Customer A</th><th>Customer B</th><th>Matched on</th>{% if can_edit %}<th>Decision</th>{% endif %}</tr>
-  {% for d in duplicates %}
-  {% set a = by_id[d.customer_a_id] %}{% set b = by_id[d.customer_b_id] %}
-  <tr>
-    <td>{{ a.company_name or "(no company)" }}<div class="muted">row {{ a.source_row }} · {{ a.city or "" }} {{ a.country or "" }}</div></td>
-    <td>{{ b.company_name or "(no company)" }}<div class="muted">row {{ b.source_row }} · {{ b.city or "" }} {{ b.country or "" }}</div></td>
-    <td>{{ d.reasons.replace(",", ", ") }}</td>
+{% block localnav %}
+<nav class="localnav" aria-label="List">
+  <div class="bar">
+    <span class="crumb hide-sm"><a href="/batches">Lists</a> ›</span>
+    <h1>{{ batch.file_name }}</h1>
+    <div class="tabs">
+      <a href="#research">Research</a>
+      <a href="#customers">Customers</a>
+      {% if duplicates %}<a href="#duplicates">Duplicates</a>{% endif %}
+      {% if issue_counts or rejected %}<a href="#issues">Data issues</a>{% endif %}
+    </div>
     {% if can_edit %}
-    <td>
-      {% for keep, label in ((a.id, "Keep A"), (b.id, "Keep B")) %}
-      <form class="inline" method="post" action="/duplicates/{{ d.id }}">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <input type="hidden" name="action" value="merge"><input type="hidden" name="keep" value="{{ keep }}">
-        <button>{{ label }}</button>
-      </form>
-      {% endfor %}
-      <form class="inline" method="post" action="/duplicates/{{ d.id }}">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <input type="hidden" name="action" value="dismiss">
-        <button class="secondary">Not a duplicate</button>
-      </form>
-    </td>
+    <div class="actions">
+      <details class="menu">
+        <summary class="btn small quiet">{{ ui.icon("download") }}Export</summary>
+        <div class="menu-panel">
+          <a href="/batches/{{ batch.id }}/export.xlsx">{{ ui.icon("sheet") }}Results as Excel</a>
+          <a href="/batches/{{ batch.id }}/export.csv">{{ ui.icon("doc") }}Results as CSV</a>
+          <hr>
+          <a href="/batches/{{ batch.id }}/needs-fixing.csv">{{ ui.icon("alert") }}Rows that need fixing</a>
+        </div>
+      </details>
+    </div>
     {% endif %}
-  </tr>
-  {% endfor %}
-</table></div>
-{% else %}
-<p class="muted">None open.</p>
-{% endif %}
+  </div>
+</nav>
+{% endblock %}
 
-{% if rejected %}
-<h2>Rejected rows</h2>
-<div class="scroll"><table>
-  <tr><th>Row</th><th>Reason</th></tr>
-  {% for r in rejected %}<tr><td>{{ r.row }}</td><td>{{ r.reason }}</td></tr>{% endfor %}
-</table></div>
-{% endif %}
+{% block content %}
+<section id="research" class="tile intro" aria-labelledby="research-title">
+  <div class="row" style="align-items:flex-start;gap:28px">
+    <div style="flex:1 1 380px;min-width:0">
+      <div class="row" style="gap:10px">
+        <h2 id="research-title" class="title">Research</h2>
+        {{ ui.research_badge(batch.research_status) }}
+      </div>
+      {% if finished.total %}
+      <div style="margin-top:20px;max-width:520px">
+        <div class="meter green" role="progressbar" aria-valuemin="0" aria-valuemax="{{ finished.total }}" aria-valuenow="{{ finished.n }}" aria-label="Customers researched"><i style="width: {{ (100 * finished.n / finished.total)|round|int }}%"></i></div>
+        <p class="small muted num" style="margin-top:8px">{{ finished.n }} of {{ finished.total }} customers researched · Rs {{ "%.2f"|format(spent) }} spent{% if batch.budget_cap_inr %} of Rs {{ batch.budget_cap_inr }} cap{% endif %}</p>
+      </div>
+      {% elif batch.status == "imported" %}
+      <p class="muted" style="margin-top:12px">{{ not_yet_researched }} customer{{ "s are" if not_yet_researched != 1 else " is" }} ready. Research finds each website and social profile, reads recent posts, and writes a briefing.</p>
+      {% endif %}
+      {% if batch.research_note %}{{ ui.notice(batch.research_note, "warning") }}{% endif %}
+      {% if needs_review and can_edit %}
+      <p style="margin-top:14px"><a class="textlink" href="/review/websites">{{ needs_review }} customer{{ "s need" if needs_review != 1 else " needs" }} your review{{ ui.icon("chevron-right") }}</a></p>
+      {% endif %}
+    </div>
 
-<h2 id="customers">Customers</h2>
-<p class="muted">Lowest data quality first. Contact details are kept in the encrypted vault and not shown here.</p>
-<div class="scroll"><table>
-  <tr><th>Row</th><th>Company</th><th>Kind</th><th>Location</th><th>Website / domain</th><th>Quality</th><th>Status</th><th>Research</th><th>Social</th></tr>
-  {% for c in customers %}
-  <tr>
-    <td>{{ c.source_row }}</td>
-    <td>{{ c.company_name or "(none)" }}{% if c.external_ref %}<div class="muted">{{ c.external_ref }}</div>{% endif %}</td>
-    <td>{{ c.kind }}</td>
-    <td>{{ c.city or "" }} {{ c.country or "" }}</td>
-    <td>
-      {{ c.resolved_website or c.website_url or c.business_domain or "–" }}
-      {% if c.website_status != "unresolved" %}<div class="muted">website {{ c.website_status }}{% if c.website_confidence is not none and c.website_source != "manual" %} · {{ "%.2f"|format(c.website_confidence) }}{% endif %}</div>{% endif %}
-    </td>
-    <td>{{ c.quality_score }}</td>
-    <td><span class="pill {{ 'ready' if c.status == 'ready' else ('blocker' if c.status == 'needs_fix' else '') }}">{{ c.status }}</span></td>
-    <td>
+    {% if can_edit and batch.status == "imported" %}
+    <div style="flex:0 1 340px">
+      {% if batch.research_status in ("idle", "done", "cancelled") and not_yet_researched %}
+      <form method="post" action="/batches/{{ batch.id }}/research" data-busy="Starting…">
+        {{ ui.csrf() }}<input type="hidden" name="action" value="start">
+        <label class="field"><span>Spending limit for this list</span>
+          <input id="cap" name="budget_cap_inr" inputmode="decimal" placeholder="No limit (Rs)">
+          <span class="hint">Research pauses when it reaches this amount.</span></label>
+        <button class="btn large" style="width:100%">{{ ui.icon("play") }}Start research on {{ not_yet_researched }} customer{{ "s" if not_yet_researched != 1 }}</button>
+      </form>
+      {% elif batch.research_status in ("running", "paused") %}
+      <div class="row" style="justify-content:flex-end">
+        {% if batch.research_status == "running" %}
+        <form class="inline" method="post" action="/batches/{{ batch.id }}/research">{{ ui.csrf() }}<input type="hidden" name="action" value="pause"><button class="btn quiet">{{ ui.icon("pause") }}Pause</button></form>
+        {% else %}
+        <form class="inline" method="post" action="/batches/{{ batch.id }}/research">{{ ui.csrf() }}<input type="hidden" name="action" value="resume"><button class="btn">{{ ui.icon("play") }}Resume</button></form>
+        {% endif %}
+        <form class="inline" method="post" action="/batches/{{ batch.id }}/research" data-confirm="Cancel research for the customers not done yet? Finished reports are kept.">{{ ui.csrf() }}<input type="hidden" name="action" value="cancel"><button class="btn danger-text">Cancel</button></form>
+      </div>
+      {% if batch.research_status == "running" %}<p class="tiny muted" style="text-align:right;margin-top:10px">This page updates every 15 seconds.</p>{% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<div class="stats" style="margin-top:20px">
+  <div class="stat"><b>{{ batch.row_count }}</b><span>Rows in the file</span></div>
+  <div class="stat"><b>{{ status_counts.get("ready", 0) }}</b><span>Ready to research</span></div>
+  <div class="stat {{ 'attention' if status_counts.get('needs_fix') }}"><b>{{ status_counts.get("needs_fix", 0) }}</b><span>Need fixing first</span></div>
+  <div class="stat {{ 'attention' if duplicates }}"><b>{{ duplicates|length }}</b><span>Possible duplicates</span></div>
+  <div class="stat"><b>{{ avg_score if avg_score is not none else "–" }}</b><span>Average data quality</span></div>
+</div>
+
+<section id="customers" class="section" aria-labelledby="customers-title">
+  <div class="section-head">
+    <h2 id="customers-title" class="title">Customers</h2>
+    <span class="small muted" data-filter-status="customer-table" aria-live="polite"></span>
+    <label class="visually-hidden" for="customer-search">Search customers</label>
+    <input id="customer-search" type="search" class="small-input" style="max-width:260px" placeholder="Search" data-filter="customer-table">
+  </div>
+  <div class="table-wrap">
+    <table class="data" id="customer-table">
+      <thead><tr>
+        <th>Company</th><th class="hide-md">Website</th><th class="hide-sm">Social</th><th>Research</th><th class="hide-md">Quality</th><th><span class="visually-hidden">Actions</span></th>
+      </tr></thead>
+      <tbody>
+      {% for c in customers %}
       {% set run = latest_runs.get(c.id) %}
-      {% if run %}<span class="pill {{ 'ready' if run.status == 'done' else ('warning' if run.status in ('review', 'partial') else ('blocker' if run.status == 'failed' else '')) }}">{{ run.status }}</span>
-      {% for gap in run.gaps.get("items", []) %}<div class="muted">{{ gap }}</div>{% endfor %}
-      {% if c.id in reports %}<div><a href="/customers/{{ c.id }}/report">Report v{{ reports[c.id] }}</a></div>
-        {% if can_edit and run.status not in ("queued", "running") %}
-        <form class="inline" method="post" action="/customers/{{ c.id }}/regenerate">
-          <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-          <button class="secondary" style="padding:2px 8px;font-size:12px">Regenerate</button>
-        </form>{% endif %}
-      {% endif %}
-      {% else %}<span class="muted">–</span>{% endif %}
-    </td>
-    <td>
-      {% for a in profiles.get(c.id, []) %}
-      <div>{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.platform }}</a>
-        {% if a.activity %}<span class="muted">· {{ a.activity }}{% if a.last_post_at %}, last post {{ a.last_post_at.strftime("%Y-%m-%d") }}{% endif %}</span>{% endif %}
-        {% else %}<span class="muted">{{ a.platform }} (review)</span>{% endif %}</div>
+      <tr>
+        <td>
+          <span style="font-weight:500">{{ c.company_name or "(no company name)" }}</span>
+          <span class="sub">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.kind == "individual" %} · individual{% endif %} · row {{ c.source_row }}</span>
+          {% if c.status != "ready" %}<span style="display:block;margin-top:6px">{{ ui.customer_badge(c.status) }}</span>{% endif %}
+        </td>
+        <td class="hide-md">
+          {% set site = c.resolved_website or c.website_url or c.business_domain %}
+          {% if site %}<span class="truncate small" style="display:block;max-width:220px">{{ site.replace("https://", "").replace("http://", "") }}</span>{% else %}<span class="faint">–</span>{% endif %}
+          {% if c.website_status != "unresolved" %}<span class="sub">{{ ui.humanize("website_" ~ c.website_status) }}{% if c.website_confidence is not none and c.website_source != "manual" %} · {{ (100 * c.website_confidence)|round|int }}% match{% endif %}</span>{% endif %}
+        </td>
+        <td class="hide-sm">
+          {% for a in profiles.get(c.id, []) %}
+          <div class="small">{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.platform|capitalize }}</a>{% if a.activity %} <span class="muted">{{ a.activity }}</span>{% endif %}
+            {% else %}<span class="muted">{{ a.platform|capitalize }}, in review</span>{% endif %}</div>
+          {% else %}<span class="faint">–</span>{% endfor %}
+        </td>
+        <td>
+          {% if run %}
+          {{ ui.run_badge(run.status) }}
+          {% set gaps = run.gaps.get("items", []) %}
+          {% if gaps %}
+          <details class="disclosure small" style="margin-top:6px">
+            <summary class="muted">{{ ui.icon("chevron-right") }}{{ gaps|length }} gap{{ "s" if gaps|length != 1 }}</summary>
+            <ul class="disclosure-body small muted" style="margin:6px 0 0;padding-left:18px">{% for gap in gaps %}<li>{{ gap }}</li>{% endfor %}</ul>
+          </details>
+          {% endif %}
+          {% else %}<span class="faint small">Not started</span>{% endif %}
+        </td>
+        <td class="hide-md">{{ ui.quality(c.quality_score) }}</td>
+        <td class="right" style="white-space:nowrap">
+          {% if c.id in reports %}<a class="btn small" href="/customers/{{ c.id }}/report">View report</a>{% endif %}
+          {% if can_edit %}
+          <details class="menu" style="display:inline-block;vertical-align:middle">
+            <summary class="btn small quiet" aria-label="More for {{ c.company_name or 'customer' }}">{{ ui.icon("more") }}</summary>
+            <div class="menu-panel" style="min-width:280px">
+              {% if c.id in reports and run and run.status not in ("queued", "running") %}
+              <form method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Rewrite report v{{ reports[c.id] }}</button></form>
+              {% endif %}
+              {% if profiles.get(c.id) and run and run.status not in ("queued", "running") %}
+              <form method="post" action="/customers/{{ c.id }}/refresh-social">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Fetch new social posts</button></form>
+              {% endif %}
+              <form method="post" action="/customers/{{ c.id }}/profiles" style="padding:8px 12px">
+                {{ ui.csrf() }}
+                <label class="tiny muted" for="p-{{ c.id }}">Add a social profile by URL</label>
+                <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+                  <input id="p-{{ c.id }}" name="url" class="small-input" placeholder="instagram.com/…" required>
+                  <button class="btn small" style="width:auto">Add</button>
+                </div>
+              </form>
+            </div>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
       {% endfor %}
-      {% if can_edit and profiles.get(c.id) and latest_runs.get(c.id) and latest_runs[c.id].status not in ("queued", "running") %}
-      <form class="inline" method="post" action="/customers/{{ c.id }}/refresh-social">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <button class="secondary" style="padding:2px 8px;font-size:12px">Refresh social</button>
-      </form>
-      {% endif %}
+      </tbody>
+    </table>
+  </div>
+  <p class="tiny muted" style="margin-top:10px">Lowest data quality first. Contact details stay in the encrypted vault and show only on a report, when asked for.</p>
+</section>
+
+{% if duplicates %}
+<section id="duplicates" class="section" aria-labelledby="dup-title">
+  <div class="section-head"><h2 id="dup-title" class="title">Possible duplicates</h2><p class="small muted">Merging keeps one record and its contact details; the other is skipped.</p></div>
+  <ul class="list">
+    {% for d in duplicates %}
+    {% set a = by_id[d.customer_a_id] %}{% set b = by_id[d.customer_b_id] %}
+    <li style="flex-wrap:wrap">
+      <span class="grow" style="min-width:260px">
+        <span class="primary">{{ a.company_name or "(no company)" }}</span> <span class="muted">and</span> <span class="primary">{{ b.company_name or "(no company)" }}</span>
+        <span class="small muted" style="display:block">Same {{ d.reasons.replace(",", ", ") }} · rows {{ a.source_row }} and {{ b.source_row }}</span>
+      </span>
       {% if can_edit %}
-      <form method="post" action="/customers/{{ c.id }}/profiles" style="margin-top:4px">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <input name="url" placeholder="Add profile URL" aria-label="Add a social profile for {{ c.company_name or 'customer' }}" style="width:150px" required>
-      </form>
+      <span class="row" style="gap:6px">
+        {% for keep, label in ((a.id, "Keep first"), (b.id, "Keep second")) %}
+        <form class="inline" method="post" action="/duplicates/{{ d.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="merge"><input type="hidden" name="keep" value="{{ keep }}"><button class="btn small secondary">{{ label }}</button></form>
+        {% endfor %}
+        <form class="inline" method="post" action="/duplicates/{{ d.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="dismiss"><button class="btn small quiet">Not a duplicate</button></form>
+      </span>
       {% endif %}
-    </td>
-  </tr>
-  {% endfor %}
-</table></div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if issue_counts or rejected %}
+<section id="issues" class="section" aria-labelledby="issues-title">
+  <div class="section-head"><h2 id="issues-title" class="title">Data issues</h2>
+    {% if can_edit %}<a class="textlink small" href="/batches/{{ batch.id }}/needs-fixing.csv">Download rows to fix{{ ui.icon("chevron-right") }}</a>{% endif %}</div>
+  <div class="grid-2" style="align-items:start">
+    {% if issue_counts %}
+    <ul class="list">
+      {% for code, severity, count in issue_counts %}
+      <li><span class="grow">{{ ui.humanize(code) }}</span>
+        {{ ui.badge({"blocker": "Blocks research", "warning": "Warning", "info": "Note"}.get(severity, severity), {"blocker": "red", "warning": "orange"}.get(severity, "")) }}
+        <span class="num muted" style="min-width:40px;text-align:right">{{ count }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if rejected %}
+    <div>
+      <h3 class="subtitle" style="margin-bottom:10px">Rows not imported</h3>
+      <ul class="list">{% for r in rejected %}<li><span class="num muted" style="min-width:56px">Row {{ r.row }}</span><span class="grow small">{{ r.reason }}</span></li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
 {% endblock %}

@@ -1,34 +1,51 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
 {% block title %}Two-step sign-in · Customer Intelligence{% endblock %}
+{% block page_class %}narrow{% endblock %}
 {% block content %}
-<h1>Two-step sign-in</h1>
+<header class="page-head intro">
+  <h1 class="headline">Two-step sign-in</h1>
+  <p class="lede">A code from your phone, on top of your password, keeps customer data safe even if a password leaks.</p>
+</header>
+
 {% if recovery_codes %}
-<div class="card" style="max-width:520px">
-  <p><span class="pill ready">On</span> Two-step sign-in is now on.</p>
-  <h2>Save your recovery codes</h2>
-  <p>Each code works once, if you lose your phone. Store them somewhere safe, such as a password manager. They will not be shown again.</p>
-  <pre style="font-size:16px;line-height:1.8">{% for c in recovery_codes %}{{ c }}
-{% endfor %}</pre>
-  <p><a class="button" href="/batches">I saved them, continue</a></p>
-</div>
+<section class="tile">
+  {{ ui.notice("Two-step sign-in is now on.", "success") }}
+  <h2 class="title">Save your recovery codes</h2>
+  <p class="muted">Each code works once, if you lose your phone. Keep them in your password manager. They won't be shown again.</p>
+  <div class="codes" id="recovery-codes">{% for c in recovery_codes %}<span>{{ c }}</span>
+{% endfor %}</div>
+  <div class="form-actions">
+    <a class="btn" href="/batches">I've saved them</a>
+    <button type="button" class="btn quiet" data-copy="recovery-codes">{{ ui.icon("copy") }}Copy codes</button>
+  </div>
+</section>
 {% elif user.totp_enabled_at %}
-<div class="card" style="max-width:520px">
-  <p><span class="pill ready">On</span> Since {{ user.totp_enabled_at.strftime("%Y-%m-%d") }}. Recovery codes left: <b>{{ user.recovery_hashes | length }}</b>.</p>
-  <p class="muted">New phone, or out of recovery codes? Ask another admin to reset two-step sign-in from the Users page, then set it up again.</p>
-</div>
+<section class="tile">
+  <div class="row">{{ ui.badge("On", "green") }}<span class="muted">Since {{ ui.when(user.totp_enabled_at, time=false) }}</span></div>
+  <p style="margin-top:16px">Recovery codes left: <b>{{ user.recovery_hashes | length }}</b>.</p>
+  <p class="muted small">New phone, or out of recovery codes? Ask another admin to reset your two-step sign-in from Users, then set it up again here.</p>
+</section>
 {% else %}
-{% if required %}<p class="error">Admins must turn on two-step sign-in before using the tool.</p>{% endif %}
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
-<div class="card" style="max-width:520px">
-  <p>1. Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password).</p>
-  <img src="{{ qr }}" alt="QR code for your authenticator app" width="220" height="220">
-  <p class="muted">Can't scan? Enter this key: <code>{{ secret }}</code></p>
-  <form method="post" action="/account/2fa">
-    <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-    <label for="code">2. Enter the 6-digit code it shows</label>
-    <input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" required>
-    <p><button>Turn on</button></p>
-  </form>
-</div>
+{% if required %}{{ ui.notice("Admins turn on two-step sign-in before using the tool. It takes a minute.", "info") }}{% endif %}
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
+<section class="tile">
+  <div class="grid-2" style="align-items:start">
+    <div>
+      <h2 class="subtitle">1. Scan the code</h2>
+      <p class="muted small">Use Google Authenticator, Microsoft Authenticator or 1Password.</p>
+      <img class="qr" src="{{ qr }}" alt="QR code for your authenticator app" width="196" height="196">
+      <p class="tiny muted">Can't scan? Enter this key: <code>{{ secret }}</code></p>
+    </div>
+    <form method="post" action="/account/2fa" data-busy="Checking…">
+      {{ ui.csrf() }}
+      <h2 class="subtitle">2. Enter the 6-digit code</h2>
+      <p class="muted small">The app shows a new code every 30 seconds.</p>
+      <label class="field"><span class="visually-hidden">Code</span>
+        <input id="code" name="code" class="code-input" autocomplete="one-time-code" inputmode="numeric" placeholder="000000" required></label>
+      <button class="btn large" style="width:100%">Turn on two-step sign-in</button>
+    </form>
+  </div>
+</section>
 {% endif %}
 {% endblock %}

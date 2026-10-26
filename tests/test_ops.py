@@ -151,7 +151,7 @@ def test_worker_probe_and_health_pages() -> None:
     client.post("/login", data={"email": seed.admin_email, "password": PASSWORD})
     page = client.get("/admin/health")
     assert page.status_code == 200
-    assert "1</b>worker running" in page.text
+    assert "1</b><span>Worker running" in page.text
     assert "instagram / provider_primary" in page.text
     assert f"/admin/runs/{run_id}" in page.text
     trace = client.get(f"/admin/runs/{run_id}")

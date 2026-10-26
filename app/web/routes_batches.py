@@ -31,6 +31,8 @@ from app.models import (
     ResearchRun,
     SocialAccount,
 )
+from app.reports.profile import latest_profile
+from app.research.queue import TERMINAL
 from app.web.deps import AppSettings, Auth, Cipher, Csrf, Db, client_ip, render, require_role
 
 router = APIRouter()
@@ -62,10 +64,44 @@ def home() -> Response:
     return RedirectResponse("/batches", status_code=303)
 
 
+def _lists_page(request: Request, db: Db, ctx: AuthContext, error: str | None) -> Response:
+    """Customer lists, with research progress and the first-run checklist."""
+    batches = db.scalars(select(ImportBatch).order_by(ImportBatch.created_at.desc())).all()
+    progress: dict[uuid.UUID, tuple[int, int]] = {}
+    for batch_id, finished, total in db.execute(
+        select(
+            ResearchRun.batch_id,
+            func.count().filter(ResearchRun.status.in_(TERMINAL)),
+            func.count(),
+        ).group_by(ResearchRun.batch_id)
+    ).all():
+        progress[batch_id] = (finished, total)
+    reports = dict(
+        db.execute(
+            select(Customer.batch_id, func.count(func.distinct(Report.customer_id)))
+            .join(Customer, Customer.id == Report.customer_id)
+            .group_by(Customer.batch_id)
+        ).all()
+    )
+    response = render(
+        request,
+        "batches.html",
+        ctx,
+        batches=batches,
+        progress=progress,
+        reports=reports,
+        has_profile=latest_profile(db) is not None,
+        researched=any(total for _, total in progress.values()),
+        error=error,
+    )
+    if error:
+        response.status_code = 400
+    return response
+
+
 @router.get("/batches")
 def batches_page(request: Request, db: Db, ctx: Auth) -> Response:
-    batches = db.scalars(select(ImportBatch).order_by(ImportBatch.created_at.desc())).all()
-    return render(request, "batches.html", ctx, batches=batches, error=None)
+    return _lists_page(request, db, ctx, None)
 
 
 @router.post("/batches", dependencies=[Csrf])
@@ -93,10 +129,7 @@ async def upload(
         else:
             db.commit()
             return RedirectResponse(f"/batches/{batch.id}/mapping", status_code=303)
-    batches = db.scalars(select(ImportBatch).order_by(ImportBatch.created_at.desc())).all()
-    response = render(request, "batches.html", ctx, batches=batches, error=error)
-    response.status_code = 400
-    return response
+    return _lists_page(request, db, ctx, error)
 
 
 @router.get("/batches/{batch_id}/mapping")

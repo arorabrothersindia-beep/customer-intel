@@ -1,59 +1,87 @@
+{% import "_ui.html" as ui with context %}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <title>{% block title %}Customer Intelligence{% endblock %}</title>
-  <style>
-    :root { --fg:#1d2330; --muted:#5c6577; --line:#dfe3ea; --bg:#f7f8fa; --card:#fff;
-            --accent:#2f5bd3; --warn:#a15c00; --bad:#b42318; --ok:#1b7a3d; }
-    * { box-sizing: border-box; }
-    body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-           color:var(--fg); background:var(--bg); }
-    header { background:var(--card); border-bottom:1px solid var(--line); }
-    header .bar { max-width:1200px; margin:0 auto; padding:10px 16px; display:flex;
-                  gap:20px; align-items:center; }
-    header .brand { font-weight:600; margin-right:auto; }
-    header a { color:var(--fg); text-decoration:none; }
-    main { max-width:1200px; margin:0 auto; padding:24px 16px; }
-    h1 { font-size:22px; margin:0 0 16px; } h2 { font-size:17px; margin:28px 0 10px; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
-    table { width:100%; border-collapse:collapse; background:var(--card); }
-    th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line);
-             vertical-align:top; }
-    th { font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
-    .scroll { overflow-x:auto; border:1px solid var(--line); border-radius:8px; }
-    .muted { color:var(--muted); } .error { color:var(--bad); }
-    .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px;
-            background:#eef1f6; }
-    .pill.blocker { background:#fde8e6; color:var(--bad); }
-    .pill.warning { background:#fff3dc; color:var(--warn); }
-    .pill.ready { background:#e3f5ea; color:var(--ok); }
-    .stats { display:flex; gap:12px; flex-wrap:wrap; }
-    .stats .card { min-width:140px; } .stats b { display:block; font-size:22px; }
-    button, .button { font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--accent);
-             background:var(--accent); color:#fff; cursor:pointer; text-decoration:none;
-             display:inline-block; }
-    button.secondary { background:var(--card); color:var(--accent); }
-    input, select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
-    form.inline { display:inline; }
-    label { display:block; margin:10px 0 4px; font-weight:500; }
-  </style>
+  <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ static_url('app.css') }}">
+  <script src="{{ static_url('app.js') }}" defer></script>
+  {% block head %}{% endblock %}
 </head>
 <body>
-  {% if auth %}
-  <header><div class="bar">
-    <span class="brand">Customer Intelligence</span>
-    <a href="/batches">Uploads</a>
-    {% if auth.role in ("admin", "lead") %}<a href="/review/websites">Review</a>{% endif %}
-    {% if auth.role == "admin" %}<a href="/admin/product-profile">Products</a><a href="/admin/privacy">Privacy</a><a href="/admin/feedback">Feedback</a><a href="/admin/settings">Settings</a><a href="/admin/health">Health</a><a href="/admin/users">Users</a>{% endif %}
-    <a class="muted" href="/account/2fa">{{ auth.email }} · {{ auth.role }}</a>
-    <form class="inline" method="post" action="/logout">
-      <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-      <button class="secondary">Sign out</button>
-    </form>
-  </div></header>
-  {% endif %}
-  <main>{% block content %}{% endblock %}</main>
+{% include "_icons.html" %}
+<a class="skip-link" href="#main">Skip to content</a>
+{% if auth and not auth.mfa_pending %}
+{% set path = request.url.path %}
+<header class="globalnav">
+  <nav class="bar" aria-label="Main">
+    <a class="brand" href="/batches">{{ ui.mark() }}Customer Intelligence</a>
+    <ul class="navlinks">
+      <li class="primary-link"><a class="navlink" href="/batches" {% if path.startswith('/batches') or path.startswith('/customers') %}aria-current="page"{% endif %}>Lists</a></li>
+      {% if auth.role in ("admin", "lead") %}
+      <li class="primary-link"><a class="navlink" href="/review/websites" {% if path.startswith('/review') %}aria-current="page"{% endif %}>Review</a></li>
+      {% endif %}
+      {% if auth.role == "admin" %}
+      <li class="primary-link"><a class="navlink" href="/admin/product-profile" {% if path.startswith('/admin/product-profile') %}aria-current="page"{% endif %}>Products</a></li>
+      <li class="primary-link">
+        <details class="menu">
+          <summary {% if path.startswith('/admin') and not path.startswith('/admin/product-profile') %}aria-current="page"{% endif %}>Admin {{ ui.icon("chevron-down") }}</summary>
+          <div class="menu-panel">
+            <a href="/admin/users">{{ ui.icon("users") }}Users</a>
+            <a href="/admin/settings">{{ ui.icon("gear") }}Settings and spend</a>
+            <a href="/admin/privacy">{{ ui.icon("shield") }}Privacy</a>
+            <a href="/admin/feedback">{{ ui.icon("message") }}Rep feedback</a>
+            <a href="/admin/health">{{ ui.icon("pulse") }}System health</a>
+          </div>
+        </details>
+      </li>
+      {% endif %}
+      <li class="navtoggle">
+        <details class="menu">
+          <summary aria-label="Menu">{{ ui.icon("menu") }}</summary>
+          <div class="menu-panel">
+            <a href="/batches">{{ ui.icon("list") }}Lists</a>
+            {% if auth.role in ("admin", "lead") %}<a href="/review/websites">{{ ui.icon("inbox") }}Review</a>{% endif %}
+            {% if auth.role == "admin" %}
+            <a href="/admin/product-profile">{{ ui.icon("box") }}Products</a>
+            <hr>
+            <a href="/admin/users">{{ ui.icon("users") }}Users</a>
+            <a href="/admin/settings">{{ ui.icon("gear") }}Settings and spend</a>
+            <a href="/admin/privacy">{{ ui.icon("shield") }}Privacy</a>
+            <a href="/admin/feedback">{{ ui.icon("message") }}Rep feedback</a>
+            <a href="/admin/health">{{ ui.icon("pulse") }}System health</a>
+            {% endif %}
+          </div>
+        </details>
+      </li>
+      <li>
+        <details class="menu">
+          <summary class="avatar-button" aria-label="Account"><span class="avatar">{{ auth.email[:1]|upper }}</span></summary>
+          <div class="menu-panel">
+            <div class="menu-head"><strong class="truncate">{{ auth.email }}</strong><span class="tiny muted">{{ ui.role_name(auth.role) }}</span></div>
+            <hr>
+            <a href="/account/2fa">{{ ui.icon("lock") }}Two-step sign-in</a>
+            <form method="post" action="/logout">
+              <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+              <button>{{ ui.icon("logout") }}Sign out</button>
+            </form>
+          </div>
+        </details>
+      </li>
+    </ul>
+  </nav>
+</header>
+{% endif %}
+{% block localnav %}{% endblock %}
+<main id="main">
+{% block main %}
+<div class="page {% block page_class %}{% endblock %}">
+{% block content %}{% endblock %}
+</div>
+{% endblock %}
+</main>
 </body>
 </html>

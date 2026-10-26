@@ -1,24 +1,47 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
 {% block title %}Run trace · Customer Intelligence{% endblock %}
+{% block localnav %}
+<nav class="localnav" aria-label="Run">
+  <div class="bar"><span class="crumb"><a href="/admin/health">System health</a> ›</span><h1>{{ customer.company_name if customer else "Deleted customer" }}</h1></div>
+</nav>
+{% endblock %}
 {% block content %}
-<h1>Run trace: {{ customer.company_name if customer else "deleted customer" }}</h1>
-<p><span class="pill">{{ run.status }}</span> attempt {{ run.attempts }} · cost Rs {{ "%.2f" | format(run.cost_inr) }}{% if run.error %} · <span class="error">{{ run.error }}</span>{% endif %}</p>
-<h2>Steps</h2>
-<div class="scroll"><table>
-  <tr><th>Started (UTC)</th><th>Step</th><th>Attempt</th><th>Outcome</th><th>Time</th><th>Cost</th><th>Gaps</th><th>Error</th></tr>
-  {% for st in steps %}<tr><td>{{ st.started_at.strftime("%m-%d %H:%M:%S") }}</td><td>{{ st.step }}</td><td>{{ st.attempt }}</td><td><span class="pill {{ 'ready' if st.outcome == 'ok' else ('blocker' if st.outcome == 'failed' else 'warning') }}">{{ st.outcome }}</span></td><td>{{ "%.1f" | format(st.duration_ms / 1000) }} s</td><td>Rs {{ "%.2f" | format(st.cost_inr) }}</td><td>{{ st.gaps }}</td><td>{{ st.error_kind or "" }}</td></tr>
-  {% else %}<tr><td colspan="8" class="muted">No steps recorded.</td></tr>{% endfor %}
-</table></div>
-<h2>Source calls</h2>
-<div class="scroll"><table>
-  <tr><th>Platform</th><th>Source</th><th>Operation</th><th>Results</th><th>Status</th><th>Time</th><th>Cost</th></tr>
-  {% for c in provider_calls %}<tr><td>{{ c.platform }}</td><td>{{ c.adapter }}</td><td>{{ c.operation }}</td><td>{{ c.results }}</td><td>{{ c.status }}{% if c.error_kind %} ({{ c.error_kind }}){% endif %}</td><td>{{ c.latency_ms }} ms</td><td>Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
-  {% else %}<tr><td colspan="7" class="muted">None.</td></tr>{% endfor %}
-</table></div>
-<h2>Model calls</h2>
-<div class="scroll"><table>
-  <tr><th>Task</th><th>Model</th><th>Tokens in/out</th><th>Status</th><th>Time</th><th>Cost</th></tr>
-  {% for c in llm_calls %}<tr><td>{{ c.task }}</td><td>{{ c.model }}</td><td>{{ c.input_tokens }} / {{ c.output_tokens }}</td><td>{{ c.status }}</td><td>{{ c.latency_ms }} ms</td><td>Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
-  {% else %}<tr><td colspan="6" class="muted">None.</td></tr>{% endfor %}
-</table></div>
+<header class="page-head intro">
+  <h2 class="headline">Research run</h2>
+  <div class="row" style="margin-top:14px">{{ ui.run_badge(run.status) }}<span class="muted">Attempt {{ run.attempts }} · Rs {{ "%.2f" | format(run.cost_inr) }}</span></div>
+  {% if run.error %}<div style="margin-top:16px">{{ ui.notice(run.error, "error") }}</div>{% endif %}
+</header>
+<section aria-labelledby="t-steps">
+  <div class="section-head"><h2 id="t-steps" class="title">Steps</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Started (UTC)</th><th>Step</th><th class="right">Attempt</th><th>Outcome</th><th class="right">Time</th><th class="right">Cost</th><th class="right">Gaps</th><th>Error</th></tr></thead>
+    <tbody>
+    {% for st in steps %}<tr><td class="num">{{ st.started_at.strftime("%d %b %H:%M:%S") }}</td><td>{{ st.step|capitalize }}</td><td class="right num">{{ st.attempt }}</td>
+      <td>{{ ui.badge(st.outcome|capitalize, {"ok": "green", "failed": "red"}.get(st.outcome, "orange")) }}</td>
+      <td class="right num">{{ "%.1f" | format(st.duration_ms / 1000) }} s</td><td class="right num">Rs {{ "%.2f" | format(st.cost_inr) }}</td><td class="right num">{{ st.gaps }}</td><td>{{ st.error_kind or "" }}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">No steps recorded.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<section class="section" aria-labelledby="t-src">
+  <div class="section-head"><h2 id="t-src" class="title">Source calls</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Platform</th><th>Source</th><th>Operation</th><th class="right">Results</th><th>Status</th><th class="right">Time</th><th class="right">Cost</th></tr></thead>
+    <tbody>
+    {% for c in provider_calls %}<tr><td>{{ c.platform|capitalize }}</td><td>{{ c.adapter }}</td><td>{{ c.operation }}</td><td class="right num">{{ c.results }}</td><td>{{ c.status }}{% if c.error_kind %} ({{ c.error_kind }}){% endif %}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
+    {% else %}<tr><td colspan="7" class="muted">None.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<section class="section" aria-labelledby="t-llm">
+  <div class="section-head"><h2 id="t-llm" class="title">Model calls</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Task</th><th>Model</th><th class="right">Tokens in / out</th><th>Status</th><th class="right">Time</th><th class="right">Cost</th></tr></thead>
+    <tbody>
+    {% for c in llm_calls %}<tr><td>{{ c.task|capitalize }}</td><td>{{ c.model }}</td><td class="right num">{{ c.input_tokens }} / {{ c.output_tokens }}</td><td>{{ c.status }}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">None.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
 {% endblock %}

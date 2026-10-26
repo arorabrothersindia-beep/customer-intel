@@ -146,7 +146,7 @@ def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
     assert source.title == "Acme Jewels | San Francisco"
 
     page = lead.get(f"/batches/{batch_id}")
-    assert "website confirmed" in page.text
+    assert "Website confirmed" in page.text
     assert "Domain is parked or for sale" in page.text
 
     review = lead.get("/review/websites")

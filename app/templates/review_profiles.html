@@ -1,41 +1,38 @@
 {% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Review social profiles · Customer Intelligence{% endblock %}
 {% block content %}
-<h1>Social profile review</h1>
 {% set active = "profiles" %}{% include "_review_tabs.html" %}
-<p class="muted">Profiles found on customers' websites that could not be matched with confidence.
-Accept only if the profile clearly belongs to the customer's business. Personal accounts are never analyzed.</p>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
 {% if rows %}
-<div class="scroll"><table>
-  <tr><th>Customer</th><th>Profile</th><th>Score</th><th>Why</th><th>Decision</th></tr>
+<p class="small muted" style="margin-bottom:16px">Accept only if the profile clearly belongs to the customer's business. Personal accounts are never analysed.</p>
+<div class="stack">
   {% for account, customer in rows %}
   {% set s = account.match_signals or {} %}
-  <tr>
-    <td>{{ customer.company_name or "(no company name)" }}
-      <div class="muted">{{ customer.resolved_website or "" }}</div></td>
-    <td>{{ account.platform }}<div><a href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ account.handle }}</a></div></td>
-    <td>{{ "%.2f"|format(account.match_score) }}</td>
-    <td class="muted">
-      {% set where = {"same_as": "site's structured data", "placement": "site header/footer",
-                      "embed": "embedded feed", "contact_page": "contact/about page",
-                      "body": "page text", "manual": "added by hand"} %}
-      linked from {% for v in (s.get("via") or [account.discovered_via]) %}{{ where.get(v, v) }}{% if not loop.last %}, {% endif %}{% endfor %}
-      · on {{ s.get("pages", 1) }} page{{ "s" if s.get("pages", 1) != 1 }}
-      · name match {{ s.get("handle_similarity", 0) }}
-      {% if s.get("multiple_candidates") %}<div>several {{ account.platform }} profiles on the site: {{ s.multiple_candidates|join(", ") }}</div>{% endif %}
-    </td>
-    <td>
-      {% for action, label, cls in (("accept", "Accept", ""), ("reject", "Reject", "secondary")) %}
-      <form class="inline" method="post" action="/review/profiles/{{ account.id }}">
-        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-        <input type="hidden" name="action" value="{{ action }}"><button class="{{ cls }}">{{ label }}</button>
-      </form>
-      {% endfor %}
-    </td>
-  </tr>
+  {% set where = {"same_as": "the site's structured data", "placement": "the site's header or footer",
+                  "embed": "an embedded feed", "contact_page": "a contact or about page",
+                  "body": "page text", "manual": "added by hand"} %}
+  <article class="tile review-card" aria-label="{{ customer.company_name or 'Customer' }}, {{ account.platform }}">
+    <div>
+      <h2 class="subtitle">{{ customer.company_name or "(no company name)" }}</h2>
+      <p class="small muted" style="margin:4px 0 0">{{ (customer.resolved_website or "").replace("https://", "").replace("http://", "") }}</p>
+    </div>
+    <div>
+      <a class="candidate" href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ account.platform|capitalize }} · {{ account.handle }} {{ ui.icon("external") }}</a>
+      <span class="score"><span class="meter"><i style="width: {{ (100 * account.match_score)|round|int }}%"></i></span>{{ (100 * account.match_score)|round|int }}% match</span>
+      <p class="why">Linked from {% for v in (s.get("via") or [account.discovered_via]) %}{{ where.get(v, v) }}{% if not loop.last %}, {% endif %}{% endfor %}, on {{ s.get("pages", 1) }} page{{ "s" if s.get("pages", 1) != 1 }}. Name similarity {{ s.get("handle_similarity", 0) }}.
+        {% if s.get("multiple_candidates") %}<br>The site links several {{ account.platform }} profiles: {{ s.multiple_candidates|join(", ") }}.{% endif %}</p>
+    </div>
+    <div class="decide">
+      <div class="row">
+        <form class="inline" method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="accept"><button class="btn">{{ ui.icon("check") }}Accept</button></form>
+        <form class="inline" method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><button class="btn quiet">Reject</button></form>
+      </div>
+    </div>
+  </article>
   {% endfor %}
-</table></div>
+</div>
 {% else %}
-<p class="muted">Nothing to review.</p>
+{{ ui.empty("check-circle", "All caught up", "No social profiles need checking. New ones appear here while research runs.") }}
 {% endif %}
 {% endblock %}

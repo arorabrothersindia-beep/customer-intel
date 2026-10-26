@@ -61,8 +61,8 @@ def _slug(customer: Customer) -> str:
 def _report_page(
     request: Request, db: Db, ctx: AuthContext, customer: Customer, contact: Contact | None
 ) -> Response:
-    return render(request, "report.html", ctx, v=_view(db, customer), printable=False,
-                  contact=contact)  # fmt: skip
+    return render(request, "report.html", ctx, v=_view(db, customer), contact=contact,
+                  batch=db.get(ImportBatch, customer.batch_id))  # fmt: skip
 
 
 @router.get("/customers/{customer_id}/report")
@@ -87,7 +87,7 @@ def reveal_contact(
 def report_pdf(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
     customer = _customer(db, customer_id)
     view = _view(db, customer)
-    html = templates.get_template("report.html").render(v=view, printable=True)
+    html = templates.get_template("report_print.html").render(v=view, printable=True)
     try:
         pdf = render_pdf(html)
     except PdfUnavailableError as exc:

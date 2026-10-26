@@ -215,7 +215,7 @@ def test_report_page_contact_reveal_and_exports(cipher: PiiCipher) -> None:
     assert "Solitaire supply for bridal line" in page.text
     assert 'href="#c1"' in page.text  # claim footnotes link to evidence
     assert "Owner Secretname" not in page.text
-    assert "1 statement(s) not used" in page.text
+    assert "1 statement not used" in page.text
 
     revealed = rep.post(
         f"/customers/{customer_id}/contact",

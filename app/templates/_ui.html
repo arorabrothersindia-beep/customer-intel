@@ -1,0 +1,77 @@
+{# Shared building blocks. Import with: {% import "_ui.html" as ui with context %} #}
+
+{% macro icon(name, label=none) -%}
+<svg class="icon" {% if label %}role="img" aria-label="{{ label }}"{% else %}aria-hidden="true"{% endif %}><use href="#i-{{ name }}"/></svg>
+{%- endmacro %}
+
+{% macro mark() -%}
+<svg aria-hidden="true"><use href="#i-mark"/></svg>
+{%- endmacro %}
+
+{% macro csrf() -%}
+<input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+{%- endmacro %}
+
+{% macro role_name(role) -%}
+{{ {"admin": "Admin", "lead": "Sales lead", "rep": "Sales rep"}.get(role, role) }}
+{%- endmacro %}
+
+{% macro badge(text, tone="", extra="") -%}
+<span class="badge {{ tone }} {{ extra }}">{{ text }}</span>
+{%- endmacro %}
+
+{# Research run status, in words a sales team uses. #}
+{% macro run_badge(status) -%}
+{% set m = {
+  "queued": ("Queued", ""), "running": ("Researching", "blue live"),
+  "done": ("Report ready", "green"), "partial": ("Ready, with gaps", "green"),
+  "review": ("Needs review", "orange"), "failed": ("Failed", "red"),
+  "cancelled": ("Cancelled", "")} %}
+{% set t = m.get(status, (status, "")) %}{{ badge(t[0], t[1]) }}
+{%- endmacro %}
+
+{% macro research_badge(status) -%}
+{% set m = {
+  "idle": ("Not started", ""), "running": ("Researching", "blue live"),
+  "paused": ("Paused", "orange"), "cancelled": ("Cancelled", ""), "done": ("Done", "green")} %}
+{% set t = m.get(status, (status, "")) %}{{ badge(t[0], t[1]) }}
+{%- endmacro %}
+
+{% macro customer_badge(status) -%}
+{% set m = {
+  "ready": ("Ready", "green"), "needs_fix": ("Needs fixing", "orange"),
+  "imported": ("Imported", ""), "merged": ("Merged", "")} %}
+{% set t = m.get(status, (status, "")) %}{{ badge(t[0], t[1]) }}
+{%- endmacro %}
+
+{% macro list_badge(b) -%}
+{% if b.status == "uploaded" %}{{ badge("Check columns", "orange") }}
+{% elif b.status == "failed" %}{{ badge("Import failed", "red") }}
+{% else %}{{ research_badge(b.research_status) }}{% endif %}
+{%- endmacro %}
+
+{% macro humanize(code) -%}
+{{ (code or "").replace("_", " ")|capitalize }}
+{%- endmacro %}
+
+{% macro when(value, time=true) -%}
+{% if value %}{{ value.day }} {{ value.strftime("%b %Y" ~ (", %H:%M" if time else "")) }}{% endif %}
+{%- endmacro %}
+
+{% macro quality(score) -%}
+<span class="quality" title="Data quality {{ score }} of 100"><span class="meter {{ 'green' if score >= 70 else '' }}"><i style="width: {{ score }}%"></i></span><span class="small">{{ score }}</span></span>
+{%- endmacro %}
+
+{% macro notice(text, tone="info") -%}
+{% set icons = {"error": "x-circle", "success": "check-circle", "warning": "alert", "info": "info"} %}
+<div class="notice {{ tone }}" role="{{ 'alert' if tone == 'error' else 'status' }}">{{ icon(icons.get(tone, "info")) }}<p>{{ text }}</p></div>
+{%- endmacro %}
+
+{% macro empty(icon_name, heading, text, action_href=none, action_label=none) -%}
+<div class="empty">
+  {{ icon(icon_name) }}
+  <h2>{{ heading }}</h2>
+  <p>{{ text }}</p>
+  {% if action_href %}<a class="btn" href="{{ action_href }}">{{ action_label }}</a>{% endif %}
+</div>
+{%- endmacro %}
