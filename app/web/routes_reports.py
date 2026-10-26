@@ -1,0 +1,150 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse, Response
+
+from app import audit
+from app.auth.service import AuthContext
+from app.models import Customer, ImportBatch
+from app.pii.vault import Contact, read_contact
+from app.reports.exports import (
+    AUDIT_COLUMNS,
+    BATCH_COLUMNS,
+    PdfUnavailableError,
+    audit_sample,
+    batch_rows,
+    render_docx,
+    render_pdf,
+    to_csv,
+    to_xlsx,
+)
+from app.reports.view import build_view, latest_report
+from app.research.queue import regenerate_report
+from app.web.deps import Auth, Cipher, Csrf, Db, client_ip, render, require_role, templates
+
+router = APIRouter()
+Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
+Admin = Annotated[AuthContext, Depends(require_role("admin"))]
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _customer(db: Db, customer_id: uuid.UUID) -> Customer:
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(status_code=404)
+    return customer
+
+
+def _view(db: Db, customer: Customer):
+    report = latest_report(db, customer.id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="No report yet for this customer")
+    return build_view(db, customer, report)
+
+
+def _file(content: bytes, media_type: str, name: str) -> Response:
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+def _slug(customer: Customer) -> str:
+    base = "".join(ch if ch.isalnum() else "-" for ch in (customer.company_name or "customer"))
+    return "-".join(filter(None, base.lower().split("-")))[:60] or "customer"
+
+
+def _report_page(
+    request: Request, db: Db, ctx: AuthContext, customer: Customer, contact: Contact | None
+) -> Response:
+    return render(request, "report.html", ctx, v=_view(db, customer), printable=False,
+                  contact=contact)  # fmt: skip
+
+
+@router.get("/customers/{customer_id}/report")
+def report_page(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
+    return _report_page(request, db, ctx, _customer(db, customer_id), None)
+
+
+@router.post("/customers/{customer_id}/contact", dependencies=[Csrf])
+def reveal_contact(
+    request: Request, db: Db, ctx: Auth, cipher: Cipher, customer_id: uuid.UUID
+) -> Response:
+    customer = _customer(db, customer_id)
+    contact = read_contact(
+        db, cipher, customer_id=customer.id, viewer_id=ctx.user_id, ip=client_ip(request),
+        purpose="report",
+    )  # fmt: skip
+    db.commit()  # the PII view is audited even if rendering fails later
+    return _report_page(request, db, ctx, customer, contact)
+
+
+@router.get("/customers/{customer_id}/report.pdf")
+def report_pdf(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
+    customer = _customer(db, customer_id)
+    view = _view(db, customer)
+    html = templates.get_template("report.html").render(v=view, printable=True)
+    try:
+        pdf = render_pdf(html)
+    except PdfUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    _audit_export(db, ctx, request, "export.report_pdf", customer.id)
+    return _file(pdf, "application/pdf", f"{_slug(customer)}-report-v{view.report.version}.pdf")
+
+
+@router.get("/customers/{customer_id}/report.docx")
+def report_docx(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
+    customer = _customer(db, customer_id)
+    view = _view(db, customer)
+    _audit_export(db, ctx, request, "export.report_docx", customer.id)
+    return _file(render_docx(view), DOCX, f"{_slug(customer)}-report-v{view.report.version}.docx")
+
+
+@router.post("/customers/{customer_id}/regenerate", dependencies=[Csrf])
+def regenerate(request: Request, db: Db, ctx: Lead, customer_id: uuid.UUID) -> Response:
+    customer = _customer(db, customer_id)
+    if not regenerate_report(db, customer=customer, user_id=ctx.user_id, ip=client_ip(request)):
+        raise HTTPException(status_code=409, detail="Research this customer first")
+    db.commit()
+    return RedirectResponse(f"/batches/{customer.batch_id}#customers", status_code=303)
+
+
+@router.get("/batches/{batch_id}/export.{fmt}")
+def batch_export(request: Request, db: Db, ctx: Lead, batch_id: uuid.UUID, fmt: str) -> Response:
+    if fmt not in ("xlsx", "csv"):
+        raise HTTPException(status_code=404)
+    batch = db.get(ImportBatch, batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404)
+    rows = batch_rows(db, batch.id, str(request.base_url).rstrip("/"))
+    _audit_export(db, ctx, request, f"export.batch_{fmt}", batch.id)
+    name = f"customers-{batch.id}.{fmt}"
+    if fmt == "csv":
+        return _file(to_csv(BATCH_COLUMNS, rows), "text/csv; charset=utf-8", name)
+    return _file(to_xlsx(BATCH_COLUMNS, rows, "Customers"), XLSX, name)
+
+
+@router.get("/admin/audit-sample.csv")
+def audit_sample_csv(request: Request, db: Db, ctx: Admin, n: int = 100) -> Response:
+    rows = audit_sample(db, max(1, min(n, 500)))
+    _audit_export(db, ctx, request, "export.audit_sample", None, {"claims": len(rows)})
+    return _file(to_csv(AUDIT_COLUMNS, rows), "text/csv; charset=utf-8", "claim-audit-sample.csv")
+
+
+def _audit_export(
+    db: Db,
+    ctx: AuthContext,
+    request: Request,
+    action: str,
+    target: uuid.UUID | None,
+    details: dict[str, int] | None = None,
+) -> None:
+    audit.record(
+        db, tenant_id=ctx.tenant_id, user_id=ctx.user_id, action=action,
+        target=str(target) if target else None, ip=client_ip(request), details=dict(details or {}),
+    )  # fmt: skip
+    db.commit()

@@ -1,0 +1,261 @@
+"""Everything a report shows, assembled once for the web page, PDF and DOCX (FR-17).
+
+Claims become numbered footnotes, in order of first citation; every number links to the
+claim's evidence (quote or image description, source link, date).
+"""
+
+import datetime as dt
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Claim,
+    Customer,
+    DataQualityIssue,
+    Evidence,
+    Opportunity,
+    OpportunityClaim,
+    ProductProfile,
+    Report,
+    ResearchRun,
+    SocialAccount,
+    SocialPost,
+    Source,
+)
+
+FIELD_LABELS = {
+    "product": "Products",
+    "service": "Services",
+    "target_market": "Target markets",
+    "activity": "Recent activity",
+    "location": "Locations",
+    "positioning": "Positioning",
+    "content_theme": "Content themes",
+    "certification": "Certifications",
+    "channel": "Sales channels",
+    "other": "Other",
+}
+
+
+@dataclass
+class EvidenceView:
+    kind: str  # page | post
+    url: str | None
+    label: str
+    quote: str | None
+    image_description: str | None
+    date: dt.datetime | None
+    quote_found: bool
+
+
+@dataclass
+class ClaimView:
+    number: int
+    field: str
+    text: str
+    status: str
+    basis: str
+    stale: bool
+    observed_at: dt.datetime | None
+    evidence: list[EvidenceView]
+
+
+@dataclass
+class CitedView:
+    text: str
+    refs: list[int]
+
+
+@dataclass
+class OpportunityView:
+    rank: int
+    product_ref: str
+    product_name: str
+    title: str
+    rationale: str
+    inferred: bool
+    refs: list[int]
+
+
+@dataclass
+class ReportView:
+    customer: Customer
+    report: Report
+    run: ResearchRun
+    profile_version: int | None
+    summary: CitedView | None
+    opportunities: list[OpportunityView]
+    opener: CitedView | None
+    talking_points: list[CitedView]
+    objections: list[dict[str, Any]]
+    claims_by_field: dict[str, list[ClaimView]]
+    unverified: list[ClaimView]
+    accounts: list[SocialAccount]
+    stats: dict[str, Any]
+    gaps: list[str]
+    issues: list[DataQualityIssue]
+    dropped: dict[str, Any] = field(default_factory=dict[str, Any])
+
+    @property
+    def claim_count(self) -> int:
+        return sum(len(v) for v in self.claims_by_field.values())
+
+
+def latest_report(db: Session, customer_id: uuid.UUID) -> Report | None:
+    return db.scalar(
+        select(Report)
+        .where(Report.customer_id == customer_id)
+        .order_by(Report.version.desc())
+        .limit(1)
+    )
+
+
+def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
+    run = db.get(ResearchRun, report.run_id)
+    if run is None:  # cannot happen: the report is cascade-deleted with its run
+        raise LookupError("Report has no research run")
+    claims = db.scalars(select(Claim).where(Claim.run_id == run.id)).all()
+    by_uuid = {str(c.id): c for c in claims}
+    evidence = _evidence(db, [c.id for c in claims])
+
+    numbers: dict[str, int] = {}
+
+    def ref(claim_uuid: str) -> int | None:
+        if claim_uuid not in by_uuid:
+            return None
+        if claim_uuid not in numbers:
+            numbers[claim_uuid] = len(numbers) + 1
+        return numbers[claim_uuid]
+
+    pitch: dict[str, Any] = report.pitch or {}
+    c_map: dict[str, str] = pitch.get("claim_ids", {})
+
+    def cited(item: dict[str, Any] | None) -> CitedView | None:
+        if not item:
+            return None
+        refs = [r for cid in item.get("claims", []) if (r := ref(c_map.get(cid, ""))) is not None]
+        return CitedView(str(item["text"]), refs)
+
+    summary = None
+    if report.summary:
+        summary = cited({"text": report.summary, "claims": report.summary_claims})
+    profile = (
+        db.get(ProductProfile, report.product_profile_id) if report.product_profile_id else None
+    )
+    names = {str(p["ref"]).upper(): str(p["name"]) for p in (profile.products if profile else [])}
+    opportunities: list[OpportunityView] = []
+    for opp in db.scalars(
+        select(Opportunity).where(Opportunity.report_id == report.id).order_by(Opportunity.rank)
+    ):
+        claim_ids = db.scalars(
+            select(OpportunityClaim.claim_id).where(OpportunityClaim.opportunity_id == opp.id)
+        ).all()
+        refs = [r for c in claim_ids if (r := ref(str(c))) is not None]
+        opportunities.append(
+            OpportunityView(opp.rank, opp.product_ref, names.get(opp.product_ref, opp.product_ref),
+                            opp.title, opp.rationale, opp.inferred, sorted(refs))
+        )  # fmt: skip
+    opener = cited(pitch.get("opener"))
+    points = [p for p in (cited(i) for i in pitch.get("talking_points", [])) if p]
+    objections: list[dict[str, Any]] = []
+    for o in pitch.get("objections", []):
+        cids: list[str] = o.get("claims", [])
+        refs = [r for cid in cids if (r := ref(c_map.get(cid, ""))) is not None]
+        objections.append({**o, "refs": refs})
+
+    # Remaining usable claims get numbers after the cited ones, verified first.
+    ordered = sorted(
+        (c for c in claims if c.status != "unverified"),
+        key=lambda c: (c.status != "verified", c.field, c.text),
+    )
+    for claim in ordered:
+        ref(str(claim.id))
+    by_field: dict[str, list[ClaimView]] = {}
+    for claim in sorted(ordered, key=lambda c: numbers[str(c.id)]):
+        view = _claim_view(claim, numbers[str(claim.id)], evidence.get(claim.id, []))
+        by_field.setdefault(FIELD_LABELS.get(claim.field, claim.field), []).append(view)
+    unverified = [
+        _claim_view(c, 0, evidence.get(c.id, [])) for c in claims if c.status == "unverified"
+    ]
+    accounts = db.scalars(
+        select(SocialAccount)
+        .where(SocialAccount.customer_id == customer.id, SocialAccount.status == "accepted")
+        .order_by(SocialAccount.platform)
+    ).all()
+    issues = db.scalars(
+        select(DataQualityIssue).where(
+            DataQualityIssue.customer_id == customer.id,
+            DataQualityIssue.resolved.is_(False),
+            DataQualityIssue.severity != "info",
+        )
+    ).all()
+    return ReportView(
+        customer=customer,
+        report=report,
+        run=run,
+        profile_version=profile.version if profile else None,
+        summary=summary,
+        opportunities=opportunities,
+        opener=opener,
+        talking_points=points,
+        objections=objections,
+        claims_by_field=by_field,
+        unverified=unverified,
+        accounts=list(accounts),
+        stats=(run.analysis or {}).get("platforms", {}),
+        gaps=list(run.gaps.get("items", [])),
+        issues=list(issues),
+        dropped=report.dropped,
+    )
+
+
+def _claim_view(claim: Claim, number: int, evidence: list[EvidenceView]) -> ClaimView:
+    return ClaimView(number, claim.field, claim.text, claim.status, claim.basis, claim.stale,
+                     claim.observed_at, evidence)  # fmt: skip
+
+
+def _evidence(db: Session, claim_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[EvidenceView]]:
+    if not claim_ids:
+        return {}
+    rows = db.scalars(select(Evidence).where(Evidence.claim_id.in_(claim_ids))).all()
+    pages = {
+        s.id: s
+        for s in db.scalars(
+            select(Source).where(Source.id.in_([r.page_id for r in rows if r.page_id]))
+        )
+    }
+    posts = {
+        p.id: (p, platform)
+        for p, platform in db.execute(
+            select(SocialPost, SocialAccount.platform)
+            .join(SocialAccount, SocialAccount.id == SocialPost.account_id)
+            .where(SocialPost.id.in_([r.post_id for r in rows if r.post_id]))
+        ).all()
+    }
+    result: dict[uuid.UUID, list[EvidenceView]] = {}
+    for row in rows:
+        if row.page_id and row.page_id in pages:
+            page = pages[row.page_id]
+            view = EvidenceView("page", page.final_url, page.title or page.final_url, row.quote,
+                                None, page.fetched_at, row.quote_found)  # fmt: skip
+        elif row.post_id and row.post_id in posts:
+            post, platform = posts[row.post_id]
+            removed = post.removed_at is not None
+            view = EvidenceView(
+                "post",
+                None if removed else post.permalink,
+                f"{platform.capitalize()} post, {post.posted_at:%d %b %Y}"
+                + (" (since removed)" if removed else ""),
+                row.quote,
+                row.image_description,
+                post.posted_at,
+                row.quote_found,
+            )
+        else:
+            continue
+        result.setdefault(row.claim_id, []).append(view)
+    return result

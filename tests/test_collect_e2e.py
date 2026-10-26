@@ -126,12 +126,12 @@ class World:
 
     def run(self, settings: Settings) -> None:
         sources = build_chains(settings, client=client(self.handler, self.recorder))
-        drain(  # website, social and collect only; analysis is covered in test_analyze_e2e
+        drain(  # up to collect; analysis and reports have their own tests
             worker_id="w1",
             fetcher=None,  # pyright: ignore[reportArgumentType]
             settings=settings,
             sources=sources,
-            steps=[s for s in DEFAULT_STEPS if s[0] != "analyze"],
+            steps=[s for s in DEFAULT_STEPS if s[0] not in ("analyze", "report")],
         )
 
 

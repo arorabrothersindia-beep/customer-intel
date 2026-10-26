@@ -71,11 +71,15 @@ Status: DONE against fakes; live verification waits for keys.
 Status: DONE against a scripted model; live verification waits for the key.
 
 ## M6 Opportunities, pitch, reports, exports (F10-F12, FR-15..17, FR-23)
-- [ ] Product profile editor (versioned)
-- [ ] <= 5 ranked opportunities with product match, reason, evidence links, inference label
-- [ ] Pitch: opener, 5-8 points, 3 objections; every factual sentence tagged to verified claim IDs; unverified claims excluded (test)
-- [ ] Report with sources, gaps and data-quality suggestions; PDF, DOCX; batch XLSX/CSV one row per customer
-- [ ] Gate: 100-claim audit at 95/95, 0 fabricated opportunities; average cost <= Rs 8 on first 100 runs
+- [x] Product profile editor (admin; every save is a new version; reports record the version used)
+- [x] <= 5 ranked opportunities with product match (codes must exist in the profile), reason, evidence links, inference label; uncited or unknown-product opportunities dropped and recorded
+- [x] Pitch: opener, up to 8 points, 3 objections; every factual sentence must cite a verified claim; inferred claims only alongside verified ones; unverified claims never reach the model (tests)
+- [x] Report page with numbered source footnotes, gaps, data-quality fixes, unused statements, audited contact reveal; regenerate (report step only)
+- [x] PDF (WeasyPrint, Docker image; verified rendering incl. Rs sign and typography), DOCX (python-docx), batch XLSX/CSV one row per customer (formula-injection safe), all exports audited
+- [x] Audit-sample CSV (admin) for the PRD's 100-claim human audit
+- [ ] Gate: 100-claim audit at 95/95, 0 fabricated opportunities; average cost <= Rs 8 on first 100 runs (BLOCKED: needs live keys, the product profile and real customers)
+
+Status: DONE against a scripted model; the gate needs live runs.
 
 ## M7 Privacy and admin (F15, FR-19, FR-24)
 - [ ] Suppression list blocks re-research; deletion workflow erases customer, reports, cache within SLA; access export

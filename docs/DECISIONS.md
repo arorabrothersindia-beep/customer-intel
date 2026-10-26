@@ -43,6 +43,10 @@ Source: [PRD.md](PRD.md) (Oct 23, 2026). Decisions below resolve gaps with defau
 | D28 | Sensitive-trait filter | Regex over claim text after removing the customer's own name; over-blocks by design (a dropped claim is a gap; a kept one is a privacy breach). Known gap: a claim repeating a word from the company name about a person ("Jain Jewellers' owner is Jain") passes; the prompt forbids such claims and the audit gate checks |
 | D29 | Batch API (50% off) for overnight runs | Not wired yet: the sync path is needed for interactive runs and testing. Add Batch for overnight batches once live latency and volume are measured |
 | D30 | Images are read by URL (Anthropic fetches the thumbnail); nothing is downloaded or stored | CDN URLs can expire or block fetches; failures become an "Images could not be analyzed" gap |
+| D31 | Opportunities and pitch as separate calls would cost about Rs 6 per customer on the stronger tier | One Sonnet 5.5 call writes summary, opportunities and pitch (~Rs 3); code validation applies the same rules to each part |
+| D32 | "Every factual sentence tagged to claim IDs" cannot be judged reliably in code | The model marks each sentence factual or not; factual sentences without a verified claim are dropped. Questions/offers may cite none. The audit gate checks the model's honesty about this flag |
+| D33 | PDF/DOCX storage | Rendered on download from the report record, not stored: one source of truth, nothing extra to retain or delete |
+| D34 | WeasyPrint on Windows dev | PDF download returns 503 "runs in the Docker deployment" on the Windows dev machine; the Docker image carries Pango/HarfBuzz/DejaVu and renders it |
 | D18 | Website resolution weights (name 0.45, page text 0.20, domain 0.20, provenance 0.15, city +0.05) | Starting values; tune on the 30-customer test set before the M2 gate |
 
 ## Stack

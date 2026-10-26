@@ -11,7 +11,9 @@
 </div>
 
 {% if can_edit %}
-<p><a class="button" href="/batches/{{ batch.id }}/needs-fixing.csv">Download needs-fixing list</a></p>
+<p><a class="button" href="/batches/{{ batch.id }}/needs-fixing.csv">Download needs-fixing list</a>
+  <a class="button secondary" href="/batches/{{ batch.id }}/export.xlsx">Export results (XLSX)</a>
+  <a class="button secondary" href="/batches/{{ batch.id }}/export.csv">CSV</a></p>
 {% endif %}
 
 <h2 id="research">Research</h2>
@@ -117,6 +119,13 @@
       {% set run = latest_runs.get(c.id) %}
       {% if run %}<span class="pill {{ 'ready' if run.status == 'done' else ('warning' if run.status in ('review', 'partial') else ('blocker' if run.status == 'failed' else '')) }}">{{ run.status }}</span>
       {% for gap in run.gaps.get("items", []) %}<div class="muted">{{ gap }}</div>{% endfor %}
+      {% if c.id in reports %}<div><a href="/customers/{{ c.id }}/report">Report v{{ reports[c.id] }}</a></div>
+        {% if can_edit and run.status not in ("queued", "running") %}
+        <form class="inline" method="post" action="/customers/{{ c.id }}/regenerate">
+          <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+          <button class="secondary" style="padding:2px 8px;font-size:12px">Regenerate</button>
+        </form>{% endif %}
+      {% endif %}
       {% else %}<span class="muted">–</span>{% endif %}
     </td>
     <td>

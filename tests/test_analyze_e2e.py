@@ -31,6 +31,7 @@ from app.models import (
 )
 from app.pii.crypto import PiiCipher
 from app.pii.vault import build_pii_row
+from app.research.steps import DEFAULT_STEPS
 from app.worker import drain
 from tests.factories import Seed, seed_tenant
 
@@ -160,7 +161,13 @@ def _claims() -> dict[str, Claim]:
 
 def _run(model: FakeModel) -> None:
     settings = get_settings()
-    drain(worker_id="w1", fetcher=None, settings=settings, llm=Router(model, settings))  # pyright: ignore[reportArgumentType]
+    drain(  # up to analyze; reports have their own tests
+        worker_id="w1",
+        fetcher=None,  # pyright: ignore[reportArgumentType]
+        settings=settings,
+        llm=Router(model, settings),
+        steps=[s for s in DEFAULT_STEPS if s[0] != "report"],
+    )
 
 
 def test_claims_need_verbatim_evidence_and_verification(cipher: PiiCipher) -> None:

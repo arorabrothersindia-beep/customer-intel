@@ -27,6 +27,7 @@ from app.models import (
     DuplicateCandidate,
     ImportBatch,
     MappingTemplate,
+    Report,
     ResearchRun,
     SocialAccount,
 )
@@ -257,6 +258,14 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
         .order_by(SocialAccount.platform)
     ):
         profiles.setdefault(account.customer_id, []).append(account)
+    reports = dict(
+        db.execute(
+            select(Report.customer_id, func.max(Report.version))
+            .join(Customer, Customer.id == Report.customer_id)
+            .where(Customer.batch_id == batch.id)
+            .group_by(Report.customer_id)
+        ).all()
+    )
     not_yet_researched = db.scalar(
         select(func.count())
         .select_from(Customer)
@@ -294,6 +303,7 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
         spent=spent,
         not_yet_researched=not_yet_researched or 0,
         profiles=profiles,
+        reports=reports,
     )
 
 
