@@ -21,7 +21,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 _VERSION = 1
 _NONCE_LEN = 12
 
-IndexKind = Literal["email", "phone"]
+IndexKind = Literal["email", "phone", "domain", "company"]
 
 
 class PiiDecryptError(Exception):

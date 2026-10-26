@@ -46,6 +46,60 @@ class Tenant(UUIDPk, Timestamped, Base):
     monthly_budget_inr: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal(0))
     # First day of the month the 80% warning was raised, so it is raised once per month.
     budget_warned_for: Mapped[dt.date | None]
+    # Admin console settings (see app.admin.settings.TenantSettings): retention periods,
+    # per-customer cap override, source switches. Empty means defaults.
+    settings: Mapped[dict[str, Any]] = mapped_column(default=dict, server_default="{}")
+
+
+class SuppressionEntry(UUIDPk, Timestamped, TenantScoped, Base):
+    """Opt-outs (FR-24): matching customers are never researched. Values are stored only as
+    keyed HMAC blind indexes, so the list itself holds no contact data."""
+
+    __tablename__ = "suppression_list"
+    __table_args__ = (UniqueConstraint("tenant_id", "kind", "value_hash"),)
+
+    kind: Mapped[str] = mapped_column(String(10))  # email|phone|domain|company
+    value_hash: Mapped[str] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(String(200))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
+class DeletionRequest(UUIDPk, TenantScoped, Base):
+    """Right-to-erasure requests (FR-24): erase within 30 days, including reports and cache.
+    After erasure only the request record remains, with counts and no personal data."""
+
+    __tablename__ = "deletion_requests"
+
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL")
+    )
+    subject_label: Mapped[str] = mapped_column(String(120))  # "row 12 of list.csv", no PII
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    requested_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+    due_at: Mapped[dt.datetime]
+    reason: Mapped[str] = mapped_column(String(300))
+    suppress: Mapped[bool]  # also add the customer's identifiers to the suppression list
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending|completed
+    completed_at: Mapped[dt.datetime | None]
+    completed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    summary: Mapped[dict[str, Any]] = mapped_column(default=dict)  # rows erased per table
+
+
+class Feedback(UUIDPk, Timestamped, TenantScoped, Base):
+    """Rep feedback on a claim or a profile match (FR-19); feeds the accuracy audits."""
+
+    __tablename__ = "feedback"
+    __table_args__ = (Index("ix_feedback_tenant_created", "tenant_id", "created_at"),)
+
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    claim_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("claims.id", ondelete="SET NULL"))
+    account_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("social_accounts.id", ondelete="SET NULL")
+    )
+    subject_text: Mapped[str] = mapped_column(String(500))  # claim text or profile URL at the time
+    verdict: Mapped[str] = mapped_column(String(20))  # useful|wrong|outdated|wrong_profile
+    note: Mapped[str | None] = mapped_column(String(500))
 
 
 class User(UUIDPk, Timestamped, TenantScoped, Base):

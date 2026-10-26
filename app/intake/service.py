@@ -16,13 +16,14 @@ from app.intake.mapping import apply_mapping
 from app.intake.normalize import city_key
 from app.intake.parse import Table, read_table
 from app.intake.quality import clean_row, quality_score
-from app.intake.records import CanonicalField
+from app.intake.records import CanonicalField, CleanRecord
 from app.models import (
     Customer,
     CustomerPii,
     DataQualityIssue,
     DuplicateCandidate,
     ImportBatch,
+    SuppressionEntry,
 )
 from app.pii.crypto import PiiCipher, field_context
 from app.pii.vault import build_pii_row
@@ -36,6 +37,7 @@ class ImportSummary:
     rejected: int
     needs_fix: int
     duplicates: int
+    suppressed: int = 0
 
 
 def _file_context(batch: ImportBatch) -> bytes:
@@ -104,6 +106,19 @@ def _existing_keys(db: Session, batch_id: uuid.UUID) -> list[MatchKeys]:
     ]
 
 
+def _suppression_hashes(cipher: PiiCipher, record: CleanRecord) -> set[str]:
+    hashes: set[str] = set()
+    if record.email:
+        hashes.add(cipher.blind_index("email", record.email))
+    if record.phone_e164:
+        hashes.add(cipher.blind_index("phone", record.phone_e164))
+    if record.business_domain:
+        hashes.add(cipher.blind_index("domain", record.business_domain))
+    if record.company_key:
+        hashes.add(cipher.blind_index("company", record.company_key))
+    return hashes
+
+
 def import_batch(
     db: Session,
     cipher: PiiCipher,
@@ -119,6 +134,8 @@ def import_batch(
 
     new_keys: list[MatchKeys] = []
     needs_fix = 0
+    suppressed = 0
+    opted_out = set(db.scalars(select(SuppressionEntry.value_hash)))
     for row in accepted:
         record = clean_row(row)
         customer = Customer(
@@ -160,6 +177,9 @@ def import_batch(
             )
             for issue in record.issues
         )
+        if opted_out and _suppression_hashes(cipher, record) & opted_out:
+            customer.suppressed = True  # FR-24: opted out earlier; never researched
+            suppressed += 1
         new_keys.append(keys_for_record(record, cipher, ref=str(customer.id)))
 
     db.flush()
@@ -184,6 +204,7 @@ def import_batch(
         rejected=len(rejected),
         needs_fix=needs_fix,
         duplicates=len(candidates),
+        suppressed=suppressed,
     )
     audit.record(
         db,
@@ -197,6 +218,7 @@ def import_batch(
             "rejected": summary.rejected,
             "needs_fix": summary.needs_fix,
             "duplicates": summary.duplicates,
+            "suppressed": summary.suppressed,
         },
     )
     return summary
