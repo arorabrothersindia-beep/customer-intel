@@ -27,11 +27,13 @@ from app.research.queue import claim_next, process_run
 from app.research.steps import DEFAULT_STEPS
 from app.sources.base import Adapter
 from app.sources.chain import build_chains
+from app.sources.integrity import audit_second_source, spot_check_permalinks
 
 log = logging.getLogger("app.worker")
 IDLE_SLEEP_SECONDS = 2.0
 RETENTION_INTERVAL_SECONDS = 24 * 3600
 ALERT_INTERVAL_SECONDS = 60
+INTEGRITY_INTERVAL_SECONDS = 3600
 
 
 def make_fetcher(settings: Settings) -> Fetcher:
@@ -159,12 +161,19 @@ def main() -> None:
         with system_session() as db:
             alerts.evaluate(db, settings)
 
+    def _integrity() -> None:
+        with system_session() as db:
+            log.info("SI-4 second-source audit: %s", audit_second_source(db, settings, sources))
+            log.info("SI-5 permalink spot-check: %s", spot_check_permalinks(db, settings, fetcher))
+
     heartbeat = _Every(settings.worker_heartbeat_seconds, "heartbeat")
+    integrity = _Every(INTEGRITY_INTERVAL_SECONDS, "integrity checks")
     alerting = _Every(ALERT_INTERVAL_SECONDS, "alert check")
     retention = _Every(RETENTION_INTERVAL_SECONDS, "retention job")  # FR-24
     while not stop.is_set():
         heartbeat(_beat)
         alerting(_alerts)
+        integrity(_integrity)
         retention(lambda: log.info("retention: %s", run_retention()))
         stop.wait(1.0)
     for thread in threads:

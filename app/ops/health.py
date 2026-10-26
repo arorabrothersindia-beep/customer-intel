@@ -16,6 +16,7 @@ from app.config import Settings
 from app.models import (
     Alert,
     Customer,
+    IntegrityCheck,
     LLMCall,
     ProviderCall,
     ResearchRun,
@@ -95,6 +96,7 @@ class Snapshot:
     steps: list[StepStats] = field(default_factory=list[StepStats])
     failed_steps: list[FailedStep] = field(default_factory=list[FailedStep])
     alerts: list[Alert] = field(default_factory=list[Alert])
+    integrity: dict[str, dict[str, int]] = field(default_factory=dict[str, dict[str, int]])
 
 
 def provider_rates(db: Session, since: dt.datetime) -> list[Rate]:
@@ -156,6 +158,13 @@ def snapshot(db: Session, settings: Settings, *, hours: int = 24) -> Snapshot:
         .order_by(RunStep.started_at.desc())
         .limit(20)
     ).all()
+    integrity: dict[str, dict[str, int]] = {}
+    for kind, outcome, n in db.execute(
+        select(IntegrityCheck.kind, IntegrityCheck.outcome, func.count())
+        .where(IntegrityCheck.checked_at >= now - dt.timedelta(days=7))
+        .group_by(IntegrityCheck.kind, IntegrityCheck.outcome)
+    ).all():
+        integrity.setdefault(kind, {})[outcome] = n
     return Snapshot(
         workers=live_workers(db, settings),
         queued=counts.get("queued", 0),
@@ -165,6 +174,7 @@ def snapshot(db: Session, settings: Settings, *, hours: int = 24) -> Snapshot:
         models=model_rates(db, since),
         steps=[StepStats(s, n, f, int(avg or 0)) for s, n, f, avg in step_rows],
         failed_steps=[FailedStep(r, c or "(no name)", s, e, at) for r, c, s, e, at in failed_rows],
+        integrity=integrity,
         alerts=list(
             db.scalars(
                 select(Alert).where(Alert.resolved_at.is_(None)).order_by(Alert.first_seen_at)

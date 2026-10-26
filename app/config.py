@@ -90,6 +90,12 @@ class Settings(BaseSettings):
     worker_heartbeat_seconds: int = 15
     worker_stale_seconds: int = 90
 
+    # Source integrity (PRD SI-4, SI-5), run hourly by the worker.
+    integrity_audit_ratio: float = 0.05  # share of collected accounts re-fetched elsewhere
+    integrity_accounts_per_pass: int = 20
+    integrity_permalinks_per_pass: int = 20
+    integrity_window_days: int = 30  # audit accounts collected, and recheck links, this often
+
     # Crawler (website pages only; social sources come in M4).
     crawler_user_agent: str = "CustomerIntelBot/0.1 (business research; contact via site owner)"
     crawler_max_bytes: int = 2 * 1024 * 1024

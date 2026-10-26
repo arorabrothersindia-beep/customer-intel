@@ -629,3 +629,34 @@ class Alert(UUIDPk, Base):
     last_seen_at: Mapped[dt.datetime]
     notified_at: Mapped[dt.datetime | None]
     resolved_at: Mapped[dt.datetime | None]
+
+
+IntegrityKind = Literal["second_source", "permalink"]
+IntegrityOutcome = Literal["match", "mismatch", "gone", "inconclusive", "skipped", "error"]
+
+
+class IntegrityCheck(UUIDPk, TenantScoped, Base):
+    """SI-4 second-source audits and SI-5 permalink spot-checks. Details: counts, no text."""
+
+    __tablename__ = "integrity_checks"
+    __table_args__ = (Index("ix_integrity_checks_kind_checked", "kind", "checked_at"),)
+
+    kind: Mapped[IntegrityKind] = mapped_column(
+        _enum("second_source", "permalink", name="integrity_kind")
+    )
+    account_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("social_accounts.id", ondelete="CASCADE"), index=True
+    )
+    post_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("social_posts.id", ondelete="CASCADE"), index=True
+    )
+    primary_adapter: Mapped[str | None] = mapped_column(String(60))
+    second_adapter: Mapped[str | None] = mapped_column(String(60))
+    checked_at: Mapped[dt.datetime]
+    outcome: Mapped[IntegrityOutcome] = mapped_column(
+        _enum(
+            "match", "mismatch", "gone", "inconclusive", "skipped", "error",
+            name="integrity_outcome",
+        )
+    )  # fmt: skip
+    details: Mapped[dict[str, Any]] = mapped_column(default=dict)

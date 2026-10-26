@@ -59,6 +59,23 @@ def reset_two_factor(email: str) -> int:
     return 0
 
 
+def run_integrity() -> int:
+    from app.config import get_settings
+    from app.sources.chain import build_chains
+    from app.sources.integrity import audit_second_source, spot_check_permalinks
+    from app.worker import make_fetcher
+
+    settings = get_settings()
+    fetcher = make_fetcher(settings)
+    try:
+        with system_session() as db:
+            print("second-source audit:", audit_second_source(db, settings, build_chains(settings)))
+            print("permalink spot-check:", spot_check_permalinks(db, settings, fetcher))
+    finally:
+        fetcher.close()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -68,12 +85,15 @@ def main(argv: list[str] | None = None) -> int:
     boot.add_argument("--monthly-budget-inr", type=Decimal, default=Decimal(5000))
     reset = commands.add_parser("reset-2fa", help="Remove a user's two-step sign-in")
     reset.add_argument("--email", required=True)
+    commands.add_parser("integrity", help="Run the source integrity checks now (SI-4, SI-5)")
     commands.add_parser("retention", help="Apply retention periods now (the worker runs it daily)")
     args = parser.parse_args(argv)
     if args.command == "bootstrap":
         return bootstrap(args.tenant, args.email, args.monthly_budget_inr)
     if args.command == "reset-2fa":
         return reset_two_factor(args.email)
+    if args.command == "integrity":
+        return run_integrity()
     if args.command == "retention":
         from app.admin.retention import run_retention
 

@@ -32,6 +32,16 @@
 </table></div>
 {% else %}<p class="muted">No source or model calls in the last 24 hours.</p>{% endif %}
 
+<h2>Source integrity (last 7 days)</h2>
+<p class="muted">Second-source audit re-fetches about {{ "%.0f" | format(settings.integrity_audit_ratio * 100) }}% of collected accounts through another source and compares text, dates and counts. Permalink spot-check confirms sampled posts still load.</p>
+<div class="scroll"><table>
+  <tr><th>Check</th><th>Match</th><th>Mismatch</th><th>Gone</th><th>Inconclusive</th><th>Skipped</th><th>Error</th></tr>
+  {% for kind, label in [("second_source", "Second-source audit"), ("permalink", "Permalink spot-check")] %}{% set c = s.integrity.get(kind, {}) %}
+  <tr><td>{{ label }}</td><td>{{ c.get("match", 0) }}</td><td>{% if c.get("mismatch") %}<span class="pill blocker">{{ c.mismatch }}</span>{% else %}0{% endif %}</td><td>{{ c.get("gone", 0) }}</td><td>{{ c.get("inconclusive", 0) }}</td><td>{{ c.get("skipped", 0) }}</td><td>{{ c.get("error", 0) }}</td></tr>
+  {% endfor %}
+</table></div>
+{% if s.integrity.get("second_source", {}).get("skipped") %}<p class="muted">Skipped audits mean the platform has only one source switched on; add a second source to audit it.</p>{% endif %}
+
 <h2>Recent failed steps</h2>
 {% if s.failed_steps %}
 <div class="scroll"><table>

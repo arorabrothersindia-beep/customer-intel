@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import Alert, LLMCall, ProviderCall, RunStep
+from app.models import Alert, IntegrityCheck, LLMCall, ProviderCall, RunStep
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +86,25 @@ def check_rules(db: Session, settings: Settings, now: dt.datetime) -> list[Firin
                     {"failed": failed},
                 )
             )
+    # SI-4: any second-source mismatch in the last day is worth a look.
+    for adapter, mismatches in db.execute(
+        select(IntegrityCheck.primary_adapter, func.count())
+        .where(
+            IntegrityCheck.kind == "second_source",
+            IntegrityCheck.outcome == "mismatch",
+            IntegrityCheck.checked_at >= now - dt.timedelta(days=1),
+        )
+        .group_by(IntegrityCheck.primary_adapter)
+        .execution_options(all_tenants=True)
+    ).all():
+        firing.append(
+            Firing(
+                f"integrity:{adapter}",
+                f"Second-source audit disagrees with {adapter} on {mismatches} "
+                "account(s) in 24 h; check the Health page",
+                {"mismatches": mismatches},
+            )
+        )
     return firing
 
 
