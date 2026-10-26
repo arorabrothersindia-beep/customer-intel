@@ -92,7 +92,16 @@ Status: DONE against a scripted model; the gate needs live runs.
 Status: DONE. Not yet: admin 2FA (Phase 3).
 
 ## Phase 3 Hardening
-Admin TOTP, CSRF, CSP/HSTS, rate limits, pip-audit clean, SI-4 second-source audit, SI-5 permalink spot-check, observability (per-step trace, provider error rates, 5-min alert), load test at 300 customers/night, failure-case suite (private, renamed, inactive, look-alike, no posts, non-English, provider outage, deleted posts).
+- [x] Admin 2FA: TOTP (RFC 6238 vectors tested) + 10 single-use recovery codes; admins forced to enroll; password-only sessions grant nothing; replay rejected; wrong codes rate-limited; admin reset + `app.cli reset-2fa` (D39)
+- [x] CSRF on every form (since M1); CSP tightened (`object-src 'none'`), Permissions-Policy, COOP/CORP, HSTS in prod, no API schema in prod, no server header
+- [x] Request rate limits per client IP (600/min, 60 writes/min), 429 + Retry-After (D40)
+- [x] pip-audit: no known vulnerabilities (2026-10-27)
+- [x] Observability: per-customer step trace (`run_steps`), provider/model/step error rates, worker heartbeats, alerts within about 2 min (log + optional webhook), `/healthz/worker` for uptime monitors, admin Health page and run trace (D41)
+- [x] SI-4 second-source audit (5% of accounts, alert on mismatch) and SI-5 permalink spot-check (D42)
+- [x] Failure-case suite through the real pipeline: private, renamed/deleted, inactive, look-alike, no posts, non-English, provider outage, deleted posts, personal-only individual
+- [x] Load test: 300 customers, 0 failures, projected 2.0 h/night at 5 threads, avg Rs 2.56 (docs/LOADTEST.md)
+
+Status: DONE. Gates needing live keys stay open: real cost per customer, alert webhook delivery, SI-4 with two real providers.
 
 ## Phase 4 Ship
 Docker Compose + Caddy on the VPS, migrations on deploy, seed data, encrypted daily off-server backup + tested restore, `setup.ps1` for a clean Windows machine, README, runbook.
