@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Rep feedback</h1>
+<p class="muted">What reps flagged on reports. Use it in the accuracy audits and to correct profile matches.</p>
+{% if rows %}
+<div class="scroll"><table>
+  <tr><th>When</th><th>Customer</th><th>Verdict</th><th>About</th><th>Note</th></tr>
+  {% for f, company in rows %}
+  <tr><td class="muted">{{ f.created_at.strftime("%Y-%m-%d") }}</td>
+    <td><a href="/customers/{{ f.customer_id }}/report">{{ company or "(no name)" }}</a></td>
+    <td><span class="pill {{ 'ready' if f.verdict == 'useful' else 'blocker' }}">{{ f.verdict.replace("_", " ") }}</span></td>
+    <td>{{ f.subject_text }}</td><td>{{ f.note or "" }}</td></tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">No feedback yet.</p>{% endif %}
+{% endblock %}

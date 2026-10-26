@@ -1,0 +1,329 @@
+"""Admin privacy and settings console (FR-24, FR-21, F14 switches) and rep feedback (FR-19)."""
+
+import datetime as dt
+import uuid
+from decimal import Decimal, InvalidOperation
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse, Response
+from pydantic import ValidationError
+from sqlalchemy import func, select
+
+from app import audit
+from app.admin import access, deletion, suppression
+from app.admin import settings as tenant_settings
+from app.auth.service import AuthContext
+from app.config import get_settings
+from app.llm.router import month_start
+from app.models import (
+    Claim,
+    Customer,
+    DeletionRequest,
+    Feedback,
+    LLMCall,
+    ProviderCall,
+    SocialAccount,
+    SuppressionEntry,
+    Tenant,
+)
+from app.research.budget import month_spent
+from app.web.deps import AppSettings, Auth, Cipher, Csrf, Db, client_ip, render, require_role
+
+router = APIRouter()
+Admin = Annotated[AuthContext, Depends(require_role("admin"))]
+
+
+def _customer(db: Db, customer_id: uuid.UUID) -> Customer:
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(status_code=404)
+    return customer
+
+
+# --- privacy: suppression list and deletion requests -------------------------------------
+
+
+def _privacy_page(
+    request: Request, db: Db, ctx: AuthContext, error: str | None, note: str | None
+) -> Response:
+    entries = db.execute(
+        select(SuppressionEntry.kind, SuppressionEntry.reason, SuppressionEntry.created_at)
+        .order_by(SuppressionEntry.created_at.desc())
+        .limit(200)
+    ).all()
+    requests = db.scalars(
+        select(DeletionRequest).order_by(DeletionRequest.requested_at.desc()).limit(200)
+    ).all()
+    response = render(
+        request,
+        "privacy.html",
+        ctx,
+        entries=entries,
+        requests=requests,
+        error=error,
+        note=note,
+        now=dt.datetime.now(dt.UTC),
+    )
+    if error:
+        response.status_code = 400
+    return response
+
+
+@router.get("/admin/privacy")
+def privacy_page(request: Request, db: Db, ctx: Admin) -> Response:
+    return _privacy_page(request, db, ctx, None, None)
+
+
+@router.post("/admin/suppression", dependencies=[Csrf])
+def add_suppression(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    cipher: Cipher,
+    kind: Annotated[Literal["email", "phone", "domain", "company"], Form()],
+    value: Annotated[str, Form(max_length=320)],
+    reason: Annotated[str, Form(max_length=200)] = "Opt-out",
+    country: Annotated[str, Form(max_length=2)] = "",
+) -> Response:
+    try:
+        hit = suppression.add_value(
+            db,
+            cipher,
+            tenant_id=ctx.tenant_id,
+            kind=kind,
+            value=value,
+            reason=reason or "Opt-out",
+            user_id=ctx.user_id,
+            ip=client_ip(request),
+            country=country.upper() or None,
+        )
+    except suppression.SuppressionError as exc:
+        db.rollback()
+        return _privacy_page(request, db, ctx, str(exc), None)
+    db.commit()
+    return _privacy_page(request, db, ctx, None, f"Added. {hit} existing customer(s) suppressed.")
+
+
+@router.post("/customers/{customer_id}/deletion-request", dependencies=[Csrf])
+def request_deletion(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    customer_id: uuid.UUID,
+    reason: Annotated[str, Form(max_length=300)] = "",
+    suppress: Annotated[bool, Form()] = False,
+) -> Response:
+    customer = _customer(db, customer_id)
+    try:
+        deletion.request_deletion(
+            db,
+            customer=customer,
+            reason=reason,
+            suppress=suppress,
+            user_id=ctx.user_id,
+            ip=client_ip(request),
+        )
+    except deletion.DeletionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    db.commit()
+    return RedirectResponse("/admin/privacy", status_code=303)
+
+
+@router.post("/admin/deletions/{request_id}/erase", dependencies=[Csrf])
+def erase(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    cipher: Cipher,
+    request_id: uuid.UUID,
+    confirm: Annotated[bool, Form()] = False,
+) -> Response:
+    deletion_request = db.get(DeletionRequest, request_id)
+    if deletion_request is None:
+        raise HTTPException(status_code=404)
+    if not confirm:
+        return _privacy_page(request, db, ctx, "Tick the box to confirm the erasure.", None)
+    try:
+        counts = deletion.erase(
+            db, cipher, request=deletion_request, user_id=ctx.user_id, ip=client_ip(request)
+        )
+    except deletion.DeletionError as exc:
+        db.rollback()
+        return _privacy_page(request, db, ctx, str(exc), None)
+    db.commit()
+    return _privacy_page(request, db, ctx, None, f"Erased: {sum(counts.values())} records removed.")
+
+
+@router.get("/customers/{customer_id}/access-export.json")
+def access_export(
+    request: Request, db: Db, ctx: Admin, cipher: Cipher, customer_id: uuid.UUID
+) -> Response:
+    customer = _customer(db, customer_id)
+    body = access.export(
+        db, cipher, customer=customer, viewer_id=ctx.user_id, ip=client_ip(request)
+    )
+    audit.record(
+        db,
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user_id,
+        action="export.access",
+        target=str(customer.id),
+        ip=client_ip(request),
+    )
+    db.commit()
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="access-export-{customer.id}.json"'},
+    )
+
+
+# --- settings console -----------------------------------------------------------------------
+
+
+def _settings_page(
+    request: Request, db: Db, ctx: AuthContext, error: str | None, saved: bool
+) -> Response:
+    tenant = db.get(Tenant, ctx.tenant_id)
+    if tenant is None:
+        raise HTTPException(status_code=404)
+    since = month_start()
+    by_task = db.execute(
+        select(LLMCall.task, func.sum(LLMCall.cost_inr), func.count())
+        .where(LLMCall.created_at >= since)
+        .group_by(LLMCall.task)
+    ).all()
+    by_platform = db.execute(
+        select(ProviderCall.platform, func.sum(ProviderCall.cost_inr), func.count())
+        .where(ProviderCall.created_at >= since)
+        .group_by(ProviderCall.platform)
+    ).all()
+    response = render(
+        request,
+        "settings.html",
+        ctx,
+        tenant=tenant,
+        s=tenant_settings.load(tenant),
+        spent=month_spent(db, tenant.id),
+        by_task=by_task,
+        by_platform=by_platform,
+        platform_adapters=tenant_settings.PLATFORM_ADAPTERS,
+        error=error,
+        saved=saved,
+        default_cap=get_settings().per_customer_cap_inr,
+    )
+    if error:
+        response.status_code = 400
+    return response
+
+
+@router.get("/admin/settings")
+def settings_page(request: Request, db: Db, ctx: Admin, saved: bool = False) -> Response:
+    return _settings_page(request, db, ctx, None, saved)
+
+
+@router.post("/admin/settings", dependencies=[Csrf])
+async def save_settings(
+    request: Request, db: Db, ctx: Admin, app_settings: AppSettings
+) -> Response:
+    form = await request.form()
+    tenant = db.get(Tenant, ctx.tenant_id)
+    if tenant is None:
+        raise HTTPException(status_code=404)
+
+    def text(name: str) -> str:
+        value = form.get(name)
+        return value.strip() if isinstance(value, str) else ""
+
+    try:
+        budget = Decimal(text("monthly_budget_inr") or "0")
+        cap_text = text("per_customer_cap_inr")
+        new = tenant_settings.TenantSettings(
+            retention=tenant_settings.Retention(
+                report_days=int(text("report_days") or 365),
+                post_days=int(text("post_days") or 90),
+                page_text_days=int(text("page_text_days") or 30),
+            ),
+            per_customer_cap_inr=Decimal(cap_text) if cap_text else None,
+            llm_enabled=form.get("llm_enabled") == "on",
+            disabled_sources={
+                p: [a for a in adapters if form.get(f"src_{p}_{a}") != "on"]
+                for p, adapters in tenant_settings.PLATFORM_ADAPTERS.items()
+            },
+        )
+        if budget < 0 or budget > Decimal("10000000"):
+            raise ValueError("budget")
+    except (InvalidOperation, ValueError, ValidationError):
+        return _settings_page(
+            request, db, ctx, "Check the numbers: budgets in rupees, retention in days.", False
+        )
+    old = tenant_settings.load(tenant)
+    tenant.monthly_budget_inr = budget
+    tenant_settings.store(tenant, new)
+    audit.record(
+        db,
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user_id,
+        action="settings.changed",
+        ip=client_ip(request),
+        details={
+            "monthly_budget_inr": str(budget),
+            "before": old.model_dump(mode="json"),
+            "after": new.model_dump(mode="json"),
+        },
+    )
+    db.commit()
+    return RedirectResponse("/admin/settings?saved=true", status_code=303)
+
+
+# --- rep feedback ---------------------------------------------------------------------------
+
+
+@router.post("/feedback", dependencies=[Csrf])
+def add_feedback(
+    request: Request,
+    db: Db,
+    ctx: Auth,
+    verdict: Annotated[Literal["useful", "wrong", "outdated", "wrong_profile"], Form()],
+    claim_id: Annotated[uuid.UUID | None, Form()] = None,
+    account_id: Annotated[uuid.UUID | None, Form()] = None,
+    note: Annotated[str, Form(max_length=500)] = "",
+) -> Response:
+    if (claim_id is None) == (account_id is None):
+        raise HTTPException(status_code=400, detail="Give feedback on one claim or one profile")
+    if claim_id is not None:
+        claim = db.get(Claim, claim_id)
+        if claim is None or verdict == "wrong_profile":
+            raise HTTPException(status_code=404)
+        customer_id, subject = claim.customer_id, claim.text
+    else:
+        account = db.get(SocialAccount, account_id)
+        if account is None:
+            raise HTTPException(status_code=404)
+        customer_id, subject = account.customer_id, account.url
+    db.add(
+        Feedback(
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
+            customer_id=customer_id,
+            claim_id=claim_id,
+            account_id=account_id,
+            subject_text=subject[:500],
+            verdict=verdict,
+            note=note.strip()[:500] or None,
+        )
+    )
+    db.commit()
+    return RedirectResponse(f"/customers/{customer_id}/report?thanks=1#feedback", status_code=303)
+
+
+@router.get("/admin/feedback")
+def feedback_page(request: Request, db: Db, ctx: Admin) -> Response:
+    rows = db.execute(
+        select(Feedback, Customer.company_name)
+        .join(Customer, Customer.id == Feedback.customer_id)
+        .order_by(Feedback.created_at.desc())
+        .limit(300)
+    ).all()
+    return render(request, "feedback.html", ctx, rows=rows)

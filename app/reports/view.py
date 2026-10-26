@@ -55,6 +55,7 @@ class EvidenceView:
 @dataclass
 class ClaimView:
     number: int
+    id: uuid.UUID
     field: str
     text: str
     status: str
@@ -214,8 +215,17 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
 
 
 def _claim_view(claim: Claim, number: int, evidence: list[EvidenceView]) -> ClaimView:
-    return ClaimView(number, claim.field, claim.text, claim.status, claim.basis, claim.stale,
-                     claim.observed_at, evidence)  # fmt: skip
+    return ClaimView(
+        number=number,
+        id=claim.id,
+        field=claim.field,
+        text=claim.text,
+        status=claim.status,
+        basis=claim.basis,
+        stale=claim.stale,
+        observed_at=claim.observed_at,
+        evidence=evidence,
+    )
 
 
 def _evidence(db: Session, claim_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[EvidenceView]]:

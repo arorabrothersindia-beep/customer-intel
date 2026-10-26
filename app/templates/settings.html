@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Settings</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if saved %}<p class="pill ready">Saved.</p>{% endif %}
+
+<h2>Spend this month</h2>
+<div class="stats">
+  <div class="card"><b>Rs {{ "%.2f"|format(spent) }}</b>spent{% if tenant.monthly_budget_inr > 0 %} of Rs {{ tenant.monthly_budget_inr }}{% endif %}</div>
+  {% for task, cost, n in by_task %}<div class="card"><b>Rs {{ "%.2f"|format(cost) }}</b>{{ task }} ({{ n }} calls)</div>{% endfor %}
+  {% for platform, cost, n in by_platform %}<div class="card"><b>Rs {{ "%.2f"|format(cost) }}</b>{{ platform }} ({{ n }} calls)</div>{% endfor %}
+</div>
+
+<form class="card" method="post" action="/admin/settings" style="margin-top:16px">
+  <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+  <h2>Spend limits</h2>
+  <label for="budget">Monthly budget (Rs; 0 = no limit). Warns at 80%, stops research at 100%.</label>
+  <input id="budget" name="monthly_budget_inr" value="{{ tenant.monthly_budget_inr }}" inputmode="decimal">
+  <label for="cap">Per-customer hard stop (Rs; blank = default {{ default_cap if default_cap else "15" }})</label>
+  <input id="cap" name="per_customer_cap_inr" value="{{ s.per_customer_cap_inr or '' }}" inputmode="decimal">
+
+  <h2>Sources</h2>
+  <p class="muted">Untick a source to stop using it for this workspace. Sources without credentials are off regardless.</p>
+  <div class="scroll"><table>
+    <tr><th>Platform</th><th>Sources, tried in this order</th></tr>
+    {% for p, adapters in platform_adapters.items() %}<tr><td>{{ p }}</td><td>
+      {% for a in adapters %}<label style="display:inline;font-weight:400;margin-right:14px"><input type="checkbox" name="src_{{ p }}_{{ a }}" {% if a not in s.disabled_sources.get(p, []) %}checked{% endif %}> {{ a.replace("_", " ") }}</label>{% endfor %}
+    </td></tr>{% endfor %}
+  </table></div>
+  <label><input type="checkbox" name="llm_enabled" {% if s.llm_enabled %}checked{% endif %}> Language model analysis and pitch</label>
+
+  <h2>Retention</h2>
+  <label for="rd">Reports and claims (days)</label><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric">
+  <label for="pd">Cached social posts (days)</label><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric">
+  <label for="td">Raw website text (days)</label><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric">
+  <p><button>Save settings</button></p>
+</form>
+{% endblock %}

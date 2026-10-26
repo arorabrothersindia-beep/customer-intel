@@ -93,7 +93,7 @@ class PitchModel:
         return Completion(json.dumps(data), "end_turn", 4000, 1500)
 
 
-def _seed(seed: Seed, cipher: PiiCipher) -> uuid.UUID:
+def seed_customer_with_claims(seed: Seed, cipher: PiiCipher) -> uuid.UUID:
     with system_session() as db:
         batch = ImportBatch(tenant_id=seed.tenant_id, uploaded_by=seed.admin_id, file_name="f.csv",
                             row_count=1, status="imported", research_status="running")  # fmt: skip
@@ -167,7 +167,7 @@ def _run(model: PitchModel) -> None:
 
 def test_report_keeps_only_backed_content(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
-    _seed(seed, cipher)
+    seed_customer_with_claims(seed, cipher)
     admin = _client("admin@lgd.test")
     assert _save_profile(admin) == 303
     model = PitchModel()
@@ -203,7 +203,7 @@ def test_report_keeps_only_backed_content(cipher: PiiCipher) -> None:
 
 def test_report_page_contact_reveal_and_exports(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
-    customer_id = _seed(seed, cipher)
+    customer_id = seed_customer_with_claims(seed, cipher)
     add_user(seed, "rep@lgd.test", "rep")
     admin = _client("admin@lgd.test")
     _save_profile(admin)
@@ -261,7 +261,7 @@ def test_report_page_contact_reveal_and_exports(cipher: PiiCipher) -> None:
 
 def test_no_profile_means_no_pitch_and_regenerate_after_saving(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
-    customer_id = _seed(seed, cipher)
+    customer_id = seed_customer_with_claims(seed, cipher)
     model = PitchModel()
 
     _run(model)
@@ -304,7 +304,7 @@ def test_product_profile_validation_and_versions() -> None:
 
 def test_reports_are_tenant_scoped(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
-    customer_id = _seed(seed, cipher)
+    customer_id = seed_customer_with_claims(seed, cipher)
     _save_profile(_client("admin@lgd.test"))
     _run(PitchModel())
     seed_tenant("Other", "admin@other.test")

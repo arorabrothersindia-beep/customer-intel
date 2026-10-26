@@ -82,10 +82,14 @@ Status: DONE against a scripted model; live verification waits for the key.
 Status: DONE against a scripted model; the gate needs live runs.
 
 ## M7 Privacy and admin (F15, FR-19, FR-24)
-- [ ] Suppression list blocks re-research; deletion workflow erases customer, reports, cache within SLA; access export
-- [ ] Retention jobs (reports 12 mo, posts 90 d, raw text 30 d, configurable)
-- [ ] Admin console: users, spend caps, provider/platform switches, product profile, deletion requests
-- [ ] Rep feedback on claims and profile matches
+- [x] Suppression list by email, phone, domain or company (stored as HMAC only): suppresses matching existing customers, cancels their queued runs, blocks matches at import and research
+- [x] Deletion workflow: request with 30-day due date, explicit confirm, erases customer, contact vault, claims/evidence, reports, runs, accounts, posts, pages, issues, duplicates, feedback; ledgers kept unlinked; optional opt-out; overdue requests flagged (test checks every FK to customers is empty afterwards)
+- [x] Access export (JSON, admin, audited PII view)
+- [x] Retention job (reports+claims 12 mo, posts 90 d, raw page text 30 d, per tenant), run daily by the worker and via `python -m app.cli retention`; also prunes login attempts (>1 day) and expired sessions (carried from M1)
+- [x] Admin console: monthly budget, per-customer cap override, per-platform source switches, LLM on/off, retention periods, spend this month by task/platform; changes audited with before/after
+- [x] Rep feedback (useful / wrong / outdated / wrong profile) on report claims and profiles; admin feedback list
+
+Status: DONE. Not yet: admin 2FA (Phase 3).
 
 ## Phase 3 Hardening
 Admin TOTP, CSRF, CSP/HSTS, rate limits, pip-audit clean, SI-4 second-source audit, SI-5 permalink spot-check, observability (per-step trace, provider error rates, 5-min alert), load test at 300 customers/night, failure-case suite (private, renamed, inactive, look-alike, no posts, non-English, provider outage, deleted posts).

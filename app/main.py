@@ -4,7 +4,14 @@ from fastapi import FastAPI, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.config import get_settings
-from app.web import routes_admin, routes_auth, routes_batches, routes_reports, routes_research
+from app.web import (
+    routes_admin,
+    routes_auth,
+    routes_batches,
+    routes_privacy,
+    routes_reports,
+    routes_research,
+)
 from app.web.deps import LoginRequiredError
 
 _SECURITY_HEADERS = {
@@ -57,6 +64,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_batches.router, include_in_schema=False)
     app.include_router(routes_research.router, include_in_schema=False)
     app.include_router(routes_reports.router, include_in_schema=False)
+    app.include_router(routes_privacy.router, include_in_schema=False)
     return app
 
 

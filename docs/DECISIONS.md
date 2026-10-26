@@ -47,6 +47,10 @@ Source: [PRD.md](PRD.md) (Oct 23, 2026). Decisions below resolve gaps with defau
 | D32 | "Every factual sentence tagged to claim IDs" cannot be judged reliably in code | The model marks each sentence factual or not; factual sentences without a verified claim are dropped. Questions/offers may cite none. The audit gate checks the model's honesty about this flag |
 | D33 | PDF/DOCX storage | Rendered on download from the report record, not stored: one source of truth, nothing extra to retain or delete |
 | D34 | WeasyPrint on Windows dev | PDF download returns 503 "runs in the Docker deployment" on the Windows dev machine; the Docker image carries Pango/HarfBuzz/DejaVu and renders it |
+| D35 | Retention vs evidence: deleting an old post or page would orphan claims citing it | Past their period, posts and pages lose text and raw payload but keep link, date and hash; claims (with their copied quotes) follow the 12-month report period |
+| D36 | Erasure keeps cost ledgers (llm_calls, provider_calls) and audit entries | They hold no personal data; the customer link is set to NULL. Spend history stays correct |
+| D37 | Opt-out matching | Same normalization as import, then HMAC: email, phone, business domain, company key. Suppression on erasure is on by default, so a re-upload of the same list cannot bring the customer back |
+| D38 | Email validation rejects special-use domains (.test, .local, .invalid) | Kept: such addresses are not real customers. Tests use real-format domains where an email must validate |
 | D18 | Website resolution weights (name 0.45, page text 0.20, domain 0.20, provenance 0.15, city +0.05) | Starting values; tune on the 30-customer test set before the M2 gate |
 
 ## Stack

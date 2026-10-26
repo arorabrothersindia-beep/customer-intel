@@ -25,6 +25,7 @@ from typing import Any, Literal
 
 from sqlalchemy import delete, select
 
+from app.admin import settings as tenant_settings
 from app.db.session import system_session
 from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableError, Router
 from app.models import Claim, Evidence, LLMCall, SocialAccount, SocialPost, Source, Tenant
@@ -144,12 +145,17 @@ def _render(docs: list[Doc], max_chars: int) -> str:
 def analyze_step(ctx: StepContext) -> StepResult:
     if ctx.llm is None:
         return StepResult(gaps=["Analysis skipped: no language model is configured"])
+    if not tenant_settings.for_tenant(ctx.db, ctx.customer.tenant_id).llm_enabled:
+        return StepResult(gaps=["Analysis skipped: the language model is switched off"])
     docs = load_docs(ctx)
     if not docs:
         return StepResult(gaps=["Nothing to analyze: no website text or posts were collected"])
 
     budget = Budget(
-        customer_left_inr=ctx.settings.per_customer_cap_inr - ctx.run.cost_inr,
+        customer_left_inr=tenant_settings.customer_cap(
+            ctx.db, ctx.customer.tenant_id, ctx.settings.per_customer_cap_inr
+        )
+        - ctx.run.cost_inr,
         month_left_inr=tenant_month_left(ctx),
     )
     sink = ledger_sink(ctx)

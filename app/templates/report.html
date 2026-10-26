@@ -2,7 +2,7 @@
 {% block title %}{{ v.customer.company_name or "Customer" }} · Report{% endblock %}
 {% block content %}
 {% macro refs(numbers) %}{% for n in numbers %}<sup><a href="#c{{ n }}">[{{ n }}]</a></sup>{% endfor %}{% endmacro %}
-<article class="report">
+<article class="report">{% if request and request.query_params.get("thanks") %}<p class="pill ready" id="feedback">Thanks, feedback saved.</p>{% endif %}
 <header class="report-head">
   <h1>{{ v.customer.company_name or "Customer" }}</h1>
   <p class="muted">
@@ -93,6 +93,10 @@
     <li id="c{{ c.number }}"><span class="num">[{{ c.number }}]</span> {{ c.text }}
       <span class="pill {{ 'ready' if c.status == 'verified' else 'warning' }}">{{ c.status }}{% if c.basis == "image" %}, from image{% endif %}</span>
       {% if c.stale %}<span class="pill blocker">older than 6 months</span>{% endif %}
+      {% if not printable %}<form class="inline fb" method="post" action="/feedback">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}"><input type="hidden" name="claim_id" value="{{ c.id }}">
+        {% for verdict, label in (("useful", "Useful"), ("wrong", "Wrong"), ("outdated", "Outdated")) %}<button class="secondary" name="verdict" value="{{ verdict }}">{{ label }}</button>{% endfor %}
+      </form>{% endif %}
       {% for e in c.evidence if e.quote_found or e.image_description %}
       <div class="ev">{% if e.quote %}“{{ e.quote }}”{% else %}Image: {{ e.image_description }}{% endif %}
         — {% if e.url %}<a href="{{ e.url }}" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}{{ e.label }}{% endif %}</div>
@@ -107,7 +111,10 @@
 <section>
   <h2>Social profiles</h2>
   <ul>{% for a in v.accounts %}<li>{{ a.platform }}: <a href="{{ a.url }}" rel="noopener noreferrer nofollow">{{ a.handle }}</a>
-    {% if a.activity %}<span class="muted">({{ a.activity }})</span>{% endif %}</li>{% endfor %}</ul>
+    {% if a.activity %}<span class="muted">({{ a.activity }})</span>{% endif %}
+    {% if not printable %}<form class="inline fb" method="post" action="/feedback">
+      <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}"><input type="hidden" name="account_id" value="{{ a.id }}">
+      <button class="secondary" name="verdict" value="wrong_profile">Wrong profile</button></form>{% endif %}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 
@@ -123,6 +130,21 @@
 <section>
   <h2>Data quality fixes</h2>
   <ul>{% for i in v.issues %}<li>{{ i.suggestion }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+{% if not printable and auth.role == "admin" %}
+<section class="card" id="privacy">
+  <h2>Privacy</h2>
+  <p><a class="button secondary" href="/customers/{{ v.customer.id }}/access-export.json">Access export (JSON)</a>
+    <span class="muted small">Everything held about this customer; the download is logged.</span></p>
+  <form method="post" action="/customers/{{ v.customer.id }}/deletion-request">
+    <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+    <label for="del_reason">Request erasure (completed from the Privacy page within 30 days)</label>
+    <input id="del_reason" name="reason" placeholder="e.g. customer emailed asking to be removed" style="width:60%">
+    <label style="font-weight:400"><input type="checkbox" name="suppress" value="true" checked> Also opt out, so future uploads skip them</label>
+    <button class="secondary">Request erasure</button>
+  </form>
 </section>
 {% endif %}
 

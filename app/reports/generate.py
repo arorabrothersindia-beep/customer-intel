@@ -19,6 +19,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
+from app.admin import settings as tenant_settings
 from app.llm.router import Budget, CustomerCapError, LLMUnavailableError
 from app.models import Claim, Opportunity, OpportunityClaim, ProductProfile, Report
 from app.reports.profile import latest_profile
@@ -158,11 +159,14 @@ def report_step(ctx: StepContext) -> StepResult:
         gaps.append("No verified facts: opportunities and pitch were skipped")
     elif ctx.llm is None:
         gaps.append("Pitch skipped: no language model is configured")
+    elif not tenant_settings.for_tenant(db, customer.tenant_id).llm_enabled:
+        gaps.append("Pitch skipped: the language model is switched off")
     if gaps or ctx.llm is None or profile is None:
         return StepResult(gaps=gaps)
 
     tenant_left = tenant_month_left(ctx)
-    budget = Budget(ctx.settings.per_customer_cap_inr - run.cost_inr, tenant_left)
+    cap = tenant_settings.customer_cap(db, customer.tenant_id, ctx.settings.per_customer_cap_inr)
+    budget = Budget(cap - run.cost_inr, tenant_left)
     try:
         out = ctx.llm.run(
             "pitch",

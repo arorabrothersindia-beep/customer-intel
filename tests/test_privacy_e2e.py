@@ -1,0 +1,545 @@
+"""M7 end to end: suppression, erasure, retention, access export, settings, feedback."""
+
+import datetime as dt
+import hashlib
+import json
+import re
+import uuid
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select, text
+
+from app.admin.retention import run_retention
+from app.config import get_settings
+from app.db.base import Base
+from app.db.session import get_engine, system_session
+from app.llm.router import Completion, Router
+from app.main import create_app
+from app.models import (
+    AuditLog,
+    Claim,
+    Customer,
+    CustomerPii,
+    DataQualityIssue,
+    DeletionRequest,
+    Feedback,
+    LLMCall,
+    LoginAttempt,
+    ProviderCall,
+    Report,
+    ResearchRun,
+    SocialAccount,
+    SocialPost,
+    Source,
+    SuppressionEntry,
+    Tenant,
+)
+from app.pii.crypto import PiiCipher
+from app.research.analyze import analyze_step
+from app.research.collect import collect_step
+from app.research.pipeline import StepContext
+from tests.factories import PASSWORD, Seed, add_user, seed_tenant
+from tests.test_reports_e2e import seed_customer_with_claims as seed_report_customer
+from tests.test_research_queue import NoFetch
+from tests.test_sources_chain import Scripted
+
+pytestmark = pytest.mark.usefixtures("db_clean")
+NOW = dt.datetime.now(dt.UTC)
+EMAIL = "owner.secret@acme-jewels.test"
+REAL_EMAIL = "owner.secret@acmejewels.in"
+
+
+class NoModel:
+    """A model that must never be called (the tenant switched the LLM off)."""
+
+    name = "none"
+
+    def complete(self, **kwargs: object) -> Completion:
+        raise AssertionError("the language model is switched off")
+
+
+def _client(email: str) -> TestClient:
+    client = TestClient(create_app(), follow_redirects=False)
+    assert client.post("/login", data={"email": email, "password": PASSWORD}).status_code == 303
+    return client
+
+
+def _csrf(client: TestClient, path: str) -> str:
+    match = re.search(r'name="csrf_token" value="([^"]+)"', client.get(path).text)
+    assert match
+    return match.group(1)
+
+
+def _upload(client: TestClient, csv_text: str) -> str:
+    token = _csrf(client, "/batches")
+    response = client.post(
+        "/batches",
+        data={"csrf_token": token},
+        files={"file": ("list.csv", csv_text.encode(), "text/csv")},
+    )
+    mapping_url = response.headers["location"]
+    page = client.get(mapping_url).text
+    chosen = dict(re.findall(r'<select name="(col_\d+)".*?value="(\w+)" selected', page, re.S))
+    assert client.post(mapping_url, data={"csrf_token": token, **chosen}).status_code == 303
+    return mapping_url.split("/")[2]
+
+
+def _enrich(seed: Seed, customer_id: uuid.UUID) -> None:
+    """Add everything a researched customer accumulates, so erasure has to reach it all."""
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        run = db.scalars(select(ResearchRun).where(ResearchRun.customer_id == customer_id)).one()
+        account = SocialAccount(
+            tenant_id=seed.tenant_id,
+            customer_id=customer_id,
+            platform="instagram",
+            handle="acmejewels",
+            url="https://www.instagram.com/acmejewels/",
+            match_score=0.9,
+            status="accepted",
+            discovered_via="same_as",
+        )
+        db.add(account)
+        db.flush()
+        post = SocialPost(
+            tenant_id=seed.tenant_id,
+            account_id=account.id,
+            platform_post_id="p1",
+            permalink="https://www.instagram.com/p/1/",
+            posted_at=NOW,
+            caption_excerpt="Bridal week",
+            hashtags=[],
+            metrics={},
+            raw={"a": 1},
+            content_hash=hashlib.sha256(b"x").hexdigest(),
+            provider="fake",
+            fetched_at=NOW,
+            last_seen_at=NOW,
+        )
+        db.add(post)
+        db.flush()
+        claim = db.scalars(select(Claim).where(Claim.customer_id == customer_id)).first()
+        assert claim is not None
+        from app.models import Evidence
+
+        db.add(
+            Evidence(
+                tenant_id=seed.tenant_id,
+                claim_id=claim.id,
+                source_type="post",
+                post_id=post.id,
+                quote="Bridal week",
+                quote_found=True,
+                accessed_at=NOW,
+            )
+        )
+        db.add(
+            DataQualityIssue(
+                tenant_id=seed.tenant_id,
+                customer_id=customer_id,
+                code="MISSING_PHONE",
+                field="phone",
+                severity="info",
+                suggestion="Add a phone",
+            )
+        )
+        twin = Customer(
+            tenant_id=seed.tenant_id,
+            batch_id=customer.batch_id,
+            source_row=3,
+            kind="company",
+            company_name="Acme twin",
+            quality_score=50,
+            status="merged",
+            merged_into_id=customer_id,
+        )
+        db.add(twin)
+        db.add(
+            LLMCall(
+                tenant_id=seed.tenant_id,
+                run_id=run.id,
+                customer_id=customer_id,
+                task="extract",
+                provider="fake",
+                model="m",
+                prompt_version="v",
+                input_tokens=1,
+                output_tokens=1,
+                cache_read_tokens=0,
+                cache_write_tokens=0,
+                cost_inr=Decimal("0.5"),
+                latency_ms=1,
+                status="ok",
+            )
+        )
+        db.add(
+            ProviderCall(
+                tenant_id=seed.tenant_id,
+                run_id=run.id,
+                customer_id=customer_id,
+                platform="instagram",
+                adapter="x",
+                operation="posts",
+                results=1,
+                units=1,
+                cost_inr=Decimal("0.1"),
+                latency_ms=1,
+                status="ok",
+            )
+        )
+        db.add(
+            Feedback(
+                tenant_id=seed.tenant_id,
+                user_id=seed.admin_id,
+                customer_id=customer_id,
+                claim_id=claim.id,
+                subject_text=claim.text,
+                verdict="useful",
+            )
+        )
+        db.add(
+            Report(
+                tenant_id=seed.tenant_id,
+                run_id=run.id,
+                customer_id=customer_id,
+                version=1,
+                summary="s",
+                summary_claims=[],
+                dropped={},
+            )
+        )
+        db.commit()
+
+
+def test_opt_out_suppresses_existing_and_future_customers(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_report_customer(seed, cipher)
+    with system_session() as db:  # special-use domains like .test fail email validation
+        pii = db.get(CustomerPii, customer_id)
+        assert pii is not None
+        pii.email_bidx = cipher.blind_index("email", REAL_EMAIL)
+        db.commit()
+    admin = _client("admin@lgd.test")
+
+    response = admin.post(
+        "/admin/suppression",
+        data={
+            "csrf_token": _csrf(admin, "/admin/privacy"),
+            "kind": "email",
+            "value": f"  {REAL_EMAIL.upper()} ",
+            "reason": "Asked by phone",
+        },
+    )
+    assert "1 existing customer(s) suppressed" in response.text
+    assert REAL_EMAIL not in admin.get("/admin/privacy").text  # the list shows no values
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        assert customer.suppressed
+        entry = db.scalars(select(SuppressionEntry)).one()
+    assert REAL_EMAIL not in entry.value_hash
+
+    batch_id = _upload(
+        admin, f"Company,E-mail,Country\nAcme Again,{REAL_EMAIL},US\nOther Co,a@other.in,US\n"
+    )
+    for kind, value in (("domain", "other.in"), ("company", "Third Gems Pvt Ltd")):
+        admin.post(
+            "/admin/suppression",
+            data={"csrf_token": _csrf(admin, "/admin/privacy"), "kind": kind, "value": value},
+        )
+    _upload(admin, "Company,Country\nThird Gems,IN\n")
+    with system_session() as db:
+        flags = dict(db.execute(select(Customer.company_name, Customer.suppressed)).all())
+    assert flags["Acme Again"] is True  # blocked at import
+    assert flags["Other Co"] is True  # domain opt-out reached an existing customer
+    assert flags["Third Gems"] is True  # company-name opt-out, suffix-insensitive
+
+    response = admin.post(
+        f"/batches/{batch_id}/research",
+        data={"csrf_token": _csrf(admin, f"/batches/{batch_id}"), "action": "start"},
+    )
+    with system_session() as db:
+        queued = db.scalar(
+            select(func.count())
+            .select_from(ResearchRun)
+            .where(ResearchRun.batch_id == uuid.UUID(batch_id))
+        )
+    assert queued == 0
+
+
+def test_erasure_removes_everything_and_keeps_only_anonymous_records(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_report_customer(seed, cipher)
+    _enrich(seed, customer_id)
+    admin = _client("admin@lgd.test")
+    report_page = f"/customers/{customer_id}/report"
+    assert (
+        admin.post(
+            f"/customers/{customer_id}/deletion-request",
+            data={
+                "csrf_token": _csrf(admin, report_page),
+                "reason": "Emailed us",
+                "suppress": "true",
+            },
+        ).status_code
+        == 303
+    )
+    with system_session() as db:
+        request = db.scalars(select(DeletionRequest)).one()
+    assert (request.due_at - request.requested_at).days == 30
+
+    token = _csrf(admin, "/admin/privacy")
+    refused = admin.post(f"/admin/deletions/{request.id}/erase", data={"csrf_token": token})
+    assert refused.status_code == 400  # confirmation box not ticked
+    done = admin.post(
+        f"/admin/deletions/{request.id}/erase", data={"csrf_token": token, "confirm": "on"}
+    )
+    assert "Erased:" in done.text
+
+    # Nothing in any table still points at the customer, except the anonymous ledgers.
+    with get_engine().connect() as conn:
+        for table in Base.metadata.sorted_tables:
+            for column in table.columns:
+                if any(fk.column.table.name == "customers" for fk in column.foreign_keys):
+                    hits = conn.execute(
+                        text(f'SELECT count(*) FROM "{table.name}" WHERE "{column.name}" = :c'),
+                        {"c": customer_id},
+                    ).scalar_one()
+                    assert hits == 0, f"{table.name}.{column.name}"
+        assert conn.execute(text("SELECT count(*) FROM customer_pii")).scalar_one() == 0
+        assert conn.execute(text("SELECT count(*) FROM social_posts")).scalar_one() == 0
+        assert conn.execute(text("SELECT count(*) FROM sources")).scalar_one() == 0
+        audit_dump = " ".join(str(r) for r in conn.execute(text("SELECT * FROM audit_log")))
+        dr_dump = " ".join(str(r) for r in conn.execute(text("SELECT * FROM deletion_requests")))
+    with system_session() as db:
+        assert db.scalar(select(func.count()).select_from(LLMCall)) == 1  # cost kept, unlinked
+        assert db.scalar(select(func.count()).select_from(ProviderCall)) == 1
+        twin = db.scalars(select(Customer)).one()
+        assert twin.merged_into_id is None
+        request = db.scalars(select(DeletionRequest)).one()
+    assert request.status == "completed"
+    assert request.summary["customers"] == 1
+    assert request.summary["claims"] >= 3
+    for secret in (EMAIL, "Owner Secretname", "+14155552671", "Acme Jewels"):
+        assert secret not in audit_dump
+        assert secret not in dr_dump
+
+    _upload(admin, f"Company,E-mail\nAcme Jewels,{EMAIL}\n")  # re-uploaded by mistake
+    with system_session() as db:
+        returned = db.scalars(select(Customer).where(Customer.company_name == "Acme Jewels")).one()
+    assert returned.suppressed  # the opt-out taken at erasure blocks it
+
+
+def test_retention_strips_old_data_and_flags_overdue_requests(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_report_customer(seed, cipher)
+    _enrich(seed, customer_id)
+    old = NOW - dt.timedelta(days=400)
+    with system_session() as db:
+        tenant = db.get(Tenant, seed.tenant_id)
+        assert tenant is not None
+        tenant.settings = {"retention": {"post_days": 60}}
+        db.add(
+            SocialPost(
+                tenant_id=seed.tenant_id,
+                account_id=db.scalars(select(SocialAccount.id)).one(),
+                platform_post_id="old",
+                permalink="https://www.instagram.com/p/old/",
+                posted_at=old,
+                caption_excerpt="Old post",
+                hashtags=[],
+                metrics={},
+                raw={"x": 1},
+                content_hash="h",
+                provider="fake",
+                fetched_at=NOW - dt.timedelta(days=61),
+                last_seen_at=old,
+            )
+        )
+        page = db.scalars(select(Source)).one()
+        page.fetched_at = NOW - dt.timedelta(days=31)
+        run = db.scalars(select(ResearchRun).where(ResearchRun.customer_id == customer_id)).one()
+        run.created_at = old
+        db.execute(text("UPDATE reports SET created_at = :t"), {"t": old})
+        db.add(
+            LoginAttempt(
+                email="x@y.test",
+                ip="1.1.1.1",
+                succeeded=False,
+                attempted_at=NOW - dt.timedelta(days=2),
+            )
+        )
+        db.add(
+            DeletionRequest(
+                tenant_id=seed.tenant_id,
+                customer_id=customer_id,
+                subject_label="row 2",
+                due_at=NOW - dt.timedelta(days=1),
+                requested_at=NOW - dt.timedelta(days=31),
+                reason="r",
+                suppress=False,
+            )
+        )
+        db.commit()
+
+    counts = run_retention()[str(seed.tenant_id)]
+
+    assert counts == {
+        "posts_stripped": 1,
+        "pages_stripped": 1,
+        "reports_deleted": 1,
+        "claims_deleted": 4,
+        "deletions_overdue": 1,
+    }
+    with system_session() as db:
+        posts = {p.platform_post_id: p for p in db.scalars(select(SocialPost))}
+        assert posts["old"].caption_excerpt is None
+        assert posts["old"].raw is None
+        assert posts["old"].permalink  # link and date kept
+        assert posts["p1"].caption_excerpt == "Bridal week"  # recent post untouched
+        page = db.scalars(select(Source)).one()
+        assert page.text is None
+        assert page.raw == b""
+        assert db.scalar(select(func.count()).select_from(LoginAttempt)) == 0
+    admin = _client("admin@lgd.test")
+    assert "overdue" in admin.get("/admin/privacy").text
+
+
+def test_access_export_is_complete_logged_and_admin_only(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_report_customer(seed, cipher)
+    _enrich(seed, customer_id)
+    add_user(seed, "rep@lgd.test", "rep")
+    admin = _client("admin@lgd.test")
+
+    response = admin.get(f"/customers/{customer_id}/access-export.json")
+
+    assert response.status_code == 200
+    data = json.loads(response.content)
+    assert data["contact"]["email"] == EMAIL
+    assert data["social_accounts"][0]["posts"][0]["caption_excerpt"] == "Bridal week"
+    assert {c["status"] for c in data["claims"]} >= {"verified", "unverified"}
+    assert data["feedback"][0]["verdict"] == "useful"
+    with system_session() as db:
+        actions = list(db.scalars(select(AuditLog.action)))
+    assert "pii.viewed" in actions
+    assert "export.access" in actions
+    assert (
+        _client("rep@lgd.test").get(f"/customers/{customer_id}/access-export.json").status_code
+        == 403
+    )
+    seed_tenant("Other", "admin@other.test")
+    assert (
+        _client("admin@other.test").get(f"/customers/{customer_id}/access-export.json").status_code
+        == 404
+    )
+
+
+def test_settings_switch_sources_llm_and_caps(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_report_customer(seed, cipher)
+    _enrich(seed, customer_id)
+    admin = _client("admin@lgd.test")
+    form = {
+        "csrf_token": _csrf(admin, "/admin/settings"),
+        "monthly_budget_inr": "2500",
+        "per_customer_cap_inr": "9",
+        "report_days": "365",
+        "post_days": "90",
+        "page_text_days": "30",
+        "src_instagram_provider_fallback": "on",
+        "src_youtube_youtube_api": "on",
+    }
+
+    assert admin.post("/admin/settings", data={**form, "post_days": "abc"}).status_code == 400
+    assert admin.post("/admin/settings", data=form).status_code == 303
+
+    with system_session() as db:
+        tenant = db.get(Tenant, seed.tenant_id)
+        assert tenant is not None
+        assert tenant.monthly_budget_inr == Decimal("2500")
+        assert tenant.settings["per_customer_cap_inr"] == "9"
+        assert tenant.settings["llm_enabled"] is False
+        assert "provider_primary" in tenant.settings["disabled_sources"]["instagram"]
+        customer = db.get(Customer, customer_id)
+        run = db.scalars(select(ResearchRun).where(ResearchRun.customer_id == customer_id)).one()
+        primary, fallback = (
+            Scripted("provider_primary:apify:1"),
+            Scripted("provider_fallback:apify:1"),
+        )
+        assert customer is not None
+        ctx = StepContext(
+            db,
+            run,
+            customer,
+            NoFetch(),
+            get_settings(),
+            {"instagram": [primary, fallback]},
+            Router(NoModel(), get_settings()),
+        )
+        collect_step(ctx)
+        analyzed = analyze_step(ctx)
+    assert primary.calls == []  # switched off for this tenant
+    assert fallback.calls == ["profile", "posts"]
+    assert analyzed.gaps == ["Analysis skipped: the language model is switched off"]
+    with system_session() as db:
+        changed = db.scalars(select(AuditLog).where(AuditLog.action == "settings.changed")).one()
+    assert changed.details["after"]["llm_enabled"] is False
+
+
+def test_rep_feedback_on_claims_and_profiles(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_report_customer(seed, cipher)
+    _enrich(seed, customer_id)
+    add_user(seed, "rep@lgd.test", "rep")
+    with system_session() as db:
+        claim = db.scalars(select(Claim).where(Claim.status == "verified")).first()
+        account = db.scalars(select(SocialAccount)).one()
+        assert claim is not None
+    rep = _client("rep@lgd.test")
+    token = _csrf(rep, "/batches")
+
+    ok = rep.post(
+        "/feedback",
+        data={
+            "csrf_token": token,
+            "claim_id": str(claim.id),
+            "verdict": "outdated",
+            "note": "Moved to Mumbai",
+        },
+    )
+    assert ok.status_code == 303
+    assert (
+        rep.post(
+            "/feedback",
+            data={"csrf_token": token, "account_id": str(account.id), "verdict": "wrong_profile"},
+        ).status_code
+        == 303
+    )
+    assert rep.post("/feedback", data={"csrf_token": token, "verdict": "useful"}).status_code == 400
+    assert (
+        rep.post(
+            "/feedback",
+            data={"csrf_token": token, "claim_id": str(claim.id), "verdict": "wrong_profile"},
+        ).status_code
+        == 404
+    )
+    page = _client("admin@lgd.test").get("/admin/feedback").text
+    assert "Moved to Mumbai" in page
+    assert "wrong profile" in page
+    assert rep.get("/admin/feedback").status_code == 403
+
+    seed_tenant("Other", "admin@other.test")
+    intruder = _client("admin@other.test")
+    response = intruder.post(
+        "/feedback",
+        data={
+            "csrf_token": _csrf(intruder, "/batches"),
+            "claim_id": str(claim.id),
+            "verdict": "wrong",
+        },
+    )
+    assert response.status_code == 404

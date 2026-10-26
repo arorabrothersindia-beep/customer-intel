@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.admin import settings as tenant_settings
 from app.models import ProviderCall, SocialAccount, SocialPost
 from app.research.pipeline import StepContext, StepResult
 from app.social.urls import COLLECTABLE
@@ -32,13 +33,19 @@ def collect_step(ctx: StepContext) -> StepResult:
     now = dt.datetime.now(dt.UTC)
     fresh_after = now - dt.timedelta(days=settings.social_cache_days)
     spent = Decimal(0)
+    switches = tenant_settings.for_tenant(ctx.db, customer.tenant_id)
+    cap = tenant_settings.customer_cap(ctx.db, customer.tenant_id, settings.per_customer_cap_inr)
     gaps: list[str] = []
     for account in accounts:
         if account.collected_at is not None and account.collected_at >= fresh_after:
             continue  # 30-day cache (FR-22); a manual refresh clears collected_at
-        budget = settings.per_customer_cap_inr - ctx.run.cost_inr - spent
+        budget = cap - ctx.run.cost_inr - spent
         result = collect(
-            ctx.sources.get(account.platform, []),
+            [
+                a
+                for a in ctx.sources.get(account.platform, [])
+                if tenant_settings.adapter_enabled(switches, account.platform, a.name)
+            ],
             ProfileTarget(account.platform, account.handle, account.url),
             limit=settings.posts_per_profile,
             budget_inr=budget,
