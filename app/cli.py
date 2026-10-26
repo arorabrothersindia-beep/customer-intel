@@ -52,9 +52,15 @@ def main(argv: list[str] | None = None) -> int:
     boot.add_argument("--tenant", required=True)
     boot.add_argument("--email", required=True)
     boot.add_argument("--monthly-budget-inr", type=Decimal, default=Decimal(5000))
+    commands.add_parser("retention", help="Apply retention periods now (the worker runs it daily)")
     args = parser.parse_args(argv)
     if args.command == "bootstrap":
         return bootstrap(args.tenant, args.email, args.monthly_budget_inr)
+    if args.command == "retention":
+        from app.admin.retention import run_retention
+
+        print(run_retention())
+        return 0
     return 2  # pragma: no cover
 
 

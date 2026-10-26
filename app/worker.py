@@ -10,9 +10,11 @@ import os
 import signal
 import socket
 import threading
+import time
 from collections.abc import Sequence
 from types import FrameType
 
+from app.admin.retention import run_retention
 from app.config import Settings, get_settings
 from app.crawl.fetcher import Fetcher, PageFetcher
 from app.llm.anthropic_provider import AnthropicProvider
@@ -25,6 +27,7 @@ from app.sources.chain import build_chains
 
 log = logging.getLogger("app.worker")
 IDLE_SLEEP_SECONDS = 2.0
+RETENTION_INTERVAL_SECONDS = 24 * 3600
 
 
 def make_fetcher(settings: Settings) -> Fetcher:
@@ -126,7 +129,14 @@ def main() -> None:
     for thread in threads:
         thread.start()
     log.info("worker started with %d threads", len(threads))
+    next_retention = 0.0
     while not stop.is_set():
+        if time.monotonic() >= next_retention:  # daily retention job (FR-24)
+            try:
+                log.info("retention: %s", run_retention())
+            except Exception:
+                log.exception("retention job failed")
+            next_retention = time.monotonic() + RETENTION_INTERVAL_SECONDS
         stop.wait(1.0)
     for thread in threads:
         thread.join(timeout=settings.crawler_timeout_seconds + 5)
