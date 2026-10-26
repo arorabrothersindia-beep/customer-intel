@@ -23,6 +23,10 @@ class LoginRequiredError(Exception):
     """Raised for unauthenticated page requests; handled by redirecting to /login."""
 
 
+class TwoFactorRequiredError(Exception):
+    """Raised when an admin without 2FA asks for any page; handled by redirecting to setup."""
+
+
 @lru_cache
 def get_cipher() -> PiiCipher:
     settings = get_settings()
@@ -36,7 +40,10 @@ def client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
-def get_auth(request: Request, settings: Annotated[Settings, Depends(get_settings)]) -> AuthContext:
+def get_session_auth(
+    request: Request, settings: Annotated[Settings, Depends(get_settings)]
+) -> AuthContext:
+    """A signed-in user, without the 2FA enrollment rule. Only for the enrollment pages."""
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         raise LoginRequiredError
@@ -44,6 +51,15 @@ def get_auth(request: Request, settings: Annotated[Settings, Depends(get_setting
         ctx = resolve_session(db, settings, token)
     if ctx is None:
         raise LoginRequiredError
+    return ctx
+
+
+SessionAuth = Annotated[AuthContext, Depends(get_session_auth)]
+
+
+def get_auth(ctx: SessionAuth, settings: Annotated[Settings, Depends(get_settings)]) -> AuthContext:
+    if settings.require_admin_2fa and ctx.role == "admin" and not ctx.mfa_enrolled:
+        raise TwoFactorRequiredError
     return ctx
 
 
@@ -69,14 +85,23 @@ def require_role(*roles: Role) -> Callable[[AuthContext], AuthContext]:
     return check
 
 
-async def verify_csrf(request: Request, ctx: Auth) -> None:
+async def _check_csrf(request: Request, ctx: AuthContext) -> None:
     form = await request.form()
     sent = form.get("csrf_token")
     if not isinstance(sent, str) or not hmac.compare_digest(sent, ctx.csrf_token):
         raise HTTPException(status_code=403, detail="Form expired; reload the page and retry")
 
 
+async def verify_csrf(request: Request, ctx: Auth) -> None:
+    await _check_csrf(request, ctx)
+
+
+async def verify_session_csrf(request: Request, ctx: SessionAuth) -> None:
+    await _check_csrf(request, ctx)
+
+
 Csrf = Depends(verify_csrf)
+SessionCsrf = Depends(verify_session_csrf)
 
 
 def render(request: Request, name: str, ctx: AuthContext | None, **context: Any) -> Any:

@@ -14,10 +14,11 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.auth import mfa
 from app.auth.passwords import WeakPasswordError
-from app.auth.service import UserExistsError, create_user
+from app.auth.service import UserExistsError, create_user, normalize_email
 from app.db.session import system_session
-from app.models import Tenant
+from app.models import Tenant, User
 
 
 def bootstrap(tenant_name: str, email: str, budget_inr: Decimal) -> int:
@@ -45,6 +46,19 @@ def bootstrap(tenant_name: str, email: str, budget_inr: Decimal) -> int:
     return 0
 
 
+def reset_two_factor(email: str) -> int:
+    """Break-glass for a sole admin who lost both phone and recovery codes."""
+    with system_session() as db:
+        user = db.scalar(select(User).where(User.email == normalize_email(email)))
+        if user is None:
+            print("error: no such user", file=sys.stderr)
+            return 1
+        mfa.reset(db, user, changed_by=None, ip=None)
+        db.commit()
+    print(f"Two-step sign-in removed for {normalize_email(email)}; they set it up at next sign-in.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -52,10 +66,14 @@ def main(argv: list[str] | None = None) -> int:
     boot.add_argument("--tenant", required=True)
     boot.add_argument("--email", required=True)
     boot.add_argument("--monthly-budget-inr", type=Decimal, default=Decimal(5000))
+    reset = commands.add_parser("reset-2fa", help="Remove a user's two-step sign-in")
+    reset.add_argument("--email", required=True)
     commands.add_parser("retention", help="Apply retention periods now (the worker runs it daily)")
     args = parser.parse_args(argv)
     if args.command == "bootstrap":
         return bootstrap(args.tenant, args.email, args.monthly_budget_inr)
+    if args.command == "reset-2fa":
+        return reset_two_factor(args.email)
     if args.command == "retention":
         from app.admin.retention import run_retention
 

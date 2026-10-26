@@ -51,6 +51,7 @@ Source: [PRD.md](PRD.md) (Oct 23, 2026). Decisions below resolve gaps with defau
 | D36 | Erasure keeps cost ledgers (llm_calls, provider_calls) and audit entries | They hold no personal data; the customer link is set to NULL. Spend history stays correct |
 | D37 | Opt-out matching | Same normalization as import, then HMAC: email, phone, business domain, company key. Suppression on erasure is on by default, so a re-upload of the same list cannot bring the customer back |
 | D38 | Email validation rejects special-use domains (.test, .local, .invalid) | Kept: such addresses are not real customers. Tests use real-format domains where an email must validate |
+| D39 | Admin 2FA: which factor, and how to recover | TOTP (RFC 6238, stdlib) + 10 single-use recovery codes (SHA-256). Secret encrypted with the vault key bound to tenant/user. Admins forced to enroll (`REQUIRE_ADMIN_2FA`); password-only sessions are pending for 5 min and grant nothing. Lost device: another admin resets, or `app.cli reset-2fa`. Wrong codes count toward the login rate limit |
 | D18 | Website resolution weights (name 0.45, page text 0.20, domain 0.20, provenance 0.15, city +0.05) | Starting values; tune on the 30-customer test set before the M2 gate |
 
 ## Stack

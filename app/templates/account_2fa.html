@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Two-step sign-in · Customer Intelligence{% endblock %}
+{% block content %}
+<h1>Two-step sign-in</h1>
+{% if recovery_codes %}
+<div class="card" style="max-width:520px">
+  <p><span class="pill ready">On</span> Two-step sign-in is now on.</p>
+  <h2>Save your recovery codes</h2>
+  <p>Each code works once, if you lose your phone. Store them somewhere safe, such as a password manager. They will not be shown again.</p>
+  <pre style="font-size:16px;line-height:1.8">{% for c in recovery_codes %}{{ c }}
+{% endfor %}</pre>
+  <p><a class="button" href="/batches">I saved them, continue</a></p>
+</div>
+{% elif user.totp_enabled_at %}
+<div class="card" style="max-width:520px">
+  <p><span class="pill ready">On</span> Since {{ user.totp_enabled_at.strftime("%Y-%m-%d") }}. Recovery codes left: <b>{{ user.recovery_hashes | length }}</b>.</p>
+  <p class="muted">New phone, or out of recovery codes? Ask another admin to reset two-step sign-in from the Users page, then set it up again.</p>
+</div>
+{% else %}
+{% if required %}<p class="error">Admins must turn on two-step sign-in before using the tool.</p>{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="card" style="max-width:520px">
+  <p>1. Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password).</p>
+  <img src="{{ qr }}" alt="QR code for your authenticator app" width="220" height="220">
+  <p class="muted">Can't scan? Enter this key: <code>{{ secret }}</code></p>
+  <form method="post" action="/account/2fa">
+    <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+    <label for="code">2. Enter the 6-digit code it shows</label>
+    <input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" required>
+    <p><button>Turn on</button></p>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

@@ -3,11 +3,12 @@
 <h1>Users</h1>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <div class="scroll"><table>
-  <tr><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr>
+  <tr><th>Email</th><th>Role</th><th>Status</th><th>Two-step</th><th>Last sign-in</th><th></th></tr>
   {% for u in users %}
   <tr>
     <td>{{ u.email }}</td><td>{{ u.role }}</td>
     <td><span class="pill {{ 'ready' if u.active else 'blocker' }}">{{ "active" if u.active else "deactivated" }}</span></td>
+    <td>{% if u.totp_enabled_at %}<span class="pill ready">on</span>{% else %}<span class="pill">off</span>{% endif %}</td>
     <td class="muted">{{ u.last_login_at.strftime("%Y-%m-%d %H:%M") ~ " UTC" if u.last_login_at else "never" }}</td>
     <td>
       {% if u.id != auth.user_id %}
@@ -16,6 +17,13 @@
         <input type="hidden" name="active" value="{{ 'false' if u.active else 'true' }}">
         <button class="secondary">{{ "Deactivate" if u.active else "Reactivate" }}</button>
       </form>
+      {% if u.totp_enabled_at %}
+      <form class="inline" method="post" action="/admin/users/{{ u.id }}/reset-2fa">
+        <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+        <label style="display:inline;font-weight:400"><input type="checkbox" name="confirm" value="yes" required> confirm</label>
+        <button class="secondary">Reset two-step</button>
+      </form>
+      {% endif %}
       {% endif %}
     </td>
   </tr>

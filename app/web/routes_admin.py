@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
+from app.auth import mfa
 from app.auth.passwords import WeakPasswordError
 from app.auth.service import AuthContext, UserExistsError, create_user, set_active
 from app.models import Role, User
@@ -68,6 +69,24 @@ def toggle_user(
     if user.id == ctx.user_id and not active:
         return _users_page(request, db, ctx, "You cannot deactivate your own account.")
     set_active(db, user=user, active=active, changed_by=ctx.user_id, ip=client_ip(request))
+    db.commit()
+    return RedirectResponse("/admin/users", status_code=303)
+
+
+@router.post("/users/{user_id}/reset-2fa", dependencies=[Csrf])
+def reset_two_factor(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    user_id: uuid.UUID,
+    confirm: Annotated[str, Form()],
+) -> Response:
+    user = db.get(User, user_id)
+    if user is None or confirm != "yes":
+        raise HTTPException(status_code=404)
+    if user.id == ctx.user_id:
+        return _users_page(request, db, ctx, "Ask another admin to reset your own two-step.")
+    mfa.reset(db, user, changed_by=ctx.user_id, ip=client_ip(request))
     db.commit()
     return RedirectResponse("/admin/users", status_code=303)
 

@@ -111,6 +111,13 @@ class User(UUIDPk, Timestamped, TenantScoped, Base):
     role: Mapped[Role] = mapped_column(_enum("admin", "lead", "rep", name="user_role"))
     active: Mapped[bool] = mapped_column(default=True)
     last_login_at: Mapped[dt.datetime | None]
+    # Two-factor sign-in (TOTP). Secrets are encrypted with the vault key; recovery codes
+    # are stored as SHA-256 hashes and each works once.
+    totp_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    totp_pending_enc: Mapped[bytes | None] = mapped_column(LargeBinary)  # during enrollment
+    totp_enabled_at: Mapped[dt.datetime | None]
+    totp_last_counter: Mapped[int | None]  # rejects replay of an already-used code
+    recovery_hashes: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
 
 
 class UserSession(Timestamped, TenantScoped, Base):
@@ -125,6 +132,8 @@ class UserSession(Timestamped, TenantScoped, Base):
     expires_at: Mapped[dt.datetime]
     last_seen_at: Mapped[dt.datetime]
     ip: Mapped[str | None] = mapped_column(String(45))
+    # Password accepted, second factor still owed: grants nothing but the code form.
+    mfa_pending: Mapped[bool] = mapped_column(default=False, server_default="false")
 
 
 class LoginAttempt(UUIDPk, Base):

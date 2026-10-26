@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     login_max_failures_per_email: int = 5
     login_max_failures_per_ip: int = 20
     login_window_minutes: int = 15
+    require_admin_2fa: bool = True  # admins must enroll an authenticator app before any page
+    mfa_pending_minutes: int = 5  # time to enter the code after the password
+    mfa_issuer: str = "Customer Intelligence"
 
     # Crawler (website pages only; social sources come in M4).
     crawler_user_agent: str = "CustomerIntelBot/0.1 (business research; contact via site owner)"

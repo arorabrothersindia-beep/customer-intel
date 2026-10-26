@@ -12,7 +12,7 @@ from app.web import (
     routes_reports,
     routes_research,
 )
-from app.web.deps import LoginRequiredError
+from app.web.deps import LoginRequiredError, TwoFactorRequiredError
 
 _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -40,6 +40,12 @@ def create_app() -> FastAPI:
         request: Request, exc: LoginRequiredError
     ) -> Response:
         return RedirectResponse("/login", status_code=303)
+
+    @app.exception_handler(TwoFactorRequiredError)
+    async def _two_factor_required(  # pyright: ignore[reportUnusedFunction]
+        request: Request, exc: TwoFactorRequiredError
+    ) -> Response:
+        return RedirectResponse("/account/2fa", status_code=303)
 
     @app.middleware("http")
     async def _security_headers(  # pyright: ignore[reportUnusedFunction]
