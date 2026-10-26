@@ -1,7 +1,7 @@
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 
 from app.config import get_settings
 from app.web import (
@@ -12,7 +12,8 @@ from app.web import (
     routes_reports,
     routes_research,
 )
-from app.web.deps import LoginRequiredError, TwoFactorRequiredError
+from app.web.deps import LoginRequiredError, TwoFactorRequiredError, client_ip
+from app.web.ratelimit import SlidingWindowLimiter
 
 _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -20,20 +21,30 @@ _SECURITY_HEADERS = {
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy": (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
     ),
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "X-Permitted-Cross-Domain-Policies": "none",
 }
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+_UNLIMITED_PATHS = {"/healthz"}
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    # Schema and docs are for development; production does not advertise its routes.
+    public_docs = settings.app_env != "prod"
     app = FastAPI(
         title="Customer Intelligence",
         version="0.1.0",
-        docs_url="/api/v1/docs",
-        openapi_url="/api/v1/openapi.json",
+        docs_url="/api/v1/docs" if public_docs else None,
+        openapi_url="/api/v1/openapi.json" if public_docs else None,
         redoc_url=None,
     )
+    all_requests = SlidingWindowLimiter(settings.rate_limit_requests_per_minute)
+    writes = SlidingWindowLimiter(settings.rate_limit_writes_per_minute)
 
     @app.exception_handler(LoginRequiredError)
     async def _login_required(  # pyright: ignore[reportUnusedFunction]
@@ -46,6 +57,24 @@ def create_app() -> FastAPI:
         request: Request, exc: TwoFactorRequiredError
     ) -> Response:
         return RedirectResponse("/account/2fa", status_code=303)
+
+    @app.middleware("http")
+    async def _rate_limit(  # pyright: ignore[reportUnusedFunction]
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        if request.url.path in _UNLIMITED_PATHS:
+            return await call_next(request)
+        key = client_ip(request) or "unknown"
+        wait = all_requests.hit(key)
+        if wait is None and request.method not in _SAFE_METHODS:
+            wait = writes.hit(key)
+        if wait is not None:
+            return PlainTextResponse(
+                "Too many requests. Slow down and try again shortly.",
+                status_code=429,
+                headers={"Retry-After": str(int(wait) + 1)},
+            )
+        return await call_next(request)
 
     @app.middleware("http")
     async def _security_headers(  # pyright: ignore[reportUnusedFunction]

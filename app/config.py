@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     require_admin_2fa: bool = True  # admins must enroll an authenticator app before any page
     mfa_pending_minutes: int = 5  # time to enter the code after the password
     mfa_issuer: str = "Customer Intelligence"
+    # Requests per client IP per minute; writes (POST etc.) also count toward the lower cap.
+    rate_limit_requests_per_minute: int = 600
+    rate_limit_writes_per_minute: int = 60
 
     # Crawler (website pages only; social sources come in M4).
     crawler_user_agent: str = "CustomerIntelBot/0.1 (business research; contact via site owner)"
