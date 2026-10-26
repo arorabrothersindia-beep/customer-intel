@@ -150,9 +150,9 @@ def analyze_step(ctx: StepContext) -> StepResult:
 
     budget = Budget(
         customer_left_inr=ctx.settings.per_customer_cap_inr - ctx.run.cost_inr,
-        month_left_inr=_month_left(ctx),
+        month_left_inr=tenant_month_left(ctx),
     )
-    sink = _sink(ctx)
+    sink = ledger_sink(ctx)
     gaps: list[str] = []
     # A rerun (refresh or resume) replaces this run's claims.
     ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
@@ -402,12 +402,12 @@ def content_stats(ctx: StepContext) -> dict[str, Any]:
     return stats
 
 
-def _month_left(ctx: StepContext) -> Decimal | None:
+def tenant_month_left(ctx: StepContext) -> Decimal | None:
     tenant = ctx.db.get(Tenant, ctx.customer.tenant_id)
     return month_left(ctx.db, tenant) if tenant is not None else None
 
 
-def _sink(ctx: StepContext) -> Sink:
+def ledger_sink(ctx: StepContext) -> Sink:
     """Write each call to the ledger immediately, in its own transaction, so spend is
     recorded even if the step later fails and rolls back."""
     run_id, customer_id, tenant_id = ctx.run.id, ctx.customer.id, ctx.customer.tenant_id

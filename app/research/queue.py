@@ -133,8 +133,16 @@ def _budget_exhausted(db: Session, batch: ImportBatch) -> bool:
     return Decimal(spent or 0) >= batch.budget_cap_inr
 
 
-def refresh_social(db: Session, *, customer: Customer, user_id: uuid.UUID, ip: str | None) -> bool:
-    """FR-22 manual refresh: bypass the 30-day cache and re-collect this customer's profiles.
+def _rerun_from(
+    db: Session,
+    *,
+    customer: Customer,
+    after_step: str,
+    action: str,
+    user_id: uuid.UUID,
+    ip: str | None,
+) -> bool:
+    """Requeue the customer's latest finished run to continue after `after_step`.
 
     Returns False when the customer has no finished run to continue from.
     """
@@ -146,13 +154,8 @@ def refresh_social(db: Session, *, customer: Customer, user_id: uuid.UUID, ip: s
     )
     if run is None or run.status == "cancelled":
         return False
-    db.execute(
-        update(SocialAccount)
-        .where(SocialAccount.customer_id == customer.id)
-        .values(collected_at=None)
-    )
     run.status = "queued"
-    run.step = "social"  # resume at collect
+    run.step = after_step
     run.attempts = 0
     run.next_attempt_at = _now()
     run.finished_at = None
@@ -160,14 +163,34 @@ def refresh_social(db: Session, *, customer: Customer, user_id: uuid.UUID, ip: s
     if batch is not None and batch.research_status in ("done", "idle"):
         batch.research_status = "running"
     audit.record(
-        db,
-        tenant_id=customer.tenant_id,
-        user_id=user_id,
-        action="research.refresh_social",
-        target=str(customer.id),
-        ip=ip,
-    )
+        db, tenant_id=customer.tenant_id, user_id=user_id, action=action,
+        target=str(customer.id), ip=ip,
+    )  # fmt: skip
     return True
+
+
+def refresh_social(db: Session, *, customer: Customer, user_id: uuid.UUID, ip: str | None) -> bool:
+    """FR-22 manual refresh: bypass the 30-day cache, re-collect, re-analyze, re-report."""
+    db.execute(
+        update(SocialAccount)
+        .where(SocialAccount.customer_id == customer.id)
+        .values(collected_at=None)
+    )
+    return _rerun_from(
+        db, customer=customer, after_step="social", action="research.refresh_social",
+        user_id=user_id, ip=ip,
+    )  # fmt: skip
+
+
+def regenerate_report(
+    db: Session, *, customer: Customer, user_id: uuid.UUID, ip: str | None
+) -> bool:
+    """Rewrite opportunities and pitch (e.g. after a product profile change) from the
+    existing claims; no new collection or extraction cost."""
+    return _rerun_from(
+        db, customer=customer, after_step="analyze", action="report.regenerate",
+        user_id=user_id, ip=ip,
+    )  # fmt: skip
 
 
 def requeue_after_review(db: Session, *, customer: Customer) -> None:

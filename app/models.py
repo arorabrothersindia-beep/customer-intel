@@ -282,6 +282,69 @@ class SocialPost(UUIDPk, TenantScoped, Base):
     removed_at: Mapped[dt.datetime | None]
 
 
+class ProductProfile(UUIDPk, Timestamped, TenantScoped, Base):
+    """What the tenant sells, to whom, with proof points (FR-23). Every save is a new
+    version; reports record the version they were matched against."""
+
+    __tablename__ = "product_profiles"
+    __table_args__ = (UniqueConstraint("tenant_id", "version"),)
+
+    version: Mapped[int]
+    offering: Mapped[str] = mapped_column(Text)  # what we sell, in a paragraph
+    segments: Mapped[str] = mapped_column(Text)  # who we sell to
+    proof_points: Mapped[str] = mapped_column(Text)  # why customers buy from us
+    # [{"ref": "LGD-SOL", "name": "Solitaire lab diamonds", "description": "...", "tier": "..."}]
+    products: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
+class Opportunity(UUIDPk, TenantScoped, Base):
+    """A ranked sales opportunity, matched to a product and backed by claims (FR-15)."""
+
+    __tablename__ = "opportunities"
+    __table_args__ = (UniqueConstraint("report_id", "rank"),)
+
+    report_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("reports.id", ondelete="CASCADE"))
+    rank: Mapped[int]
+    product_ref: Mapped[str] = mapped_column(String(60))
+    title: Mapped[str] = mapped_column(String(300))
+    rationale: Mapped[str] = mapped_column(Text)
+    inferred: Mapped[bool]  # True when no verified claim supports it on its own
+
+
+class OpportunityClaim(TenantScoped, Base):
+    __tablename__ = "opportunity_claims"
+
+    opportunity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("opportunities.id", ondelete="CASCADE"), primary_key=True
+    )
+    claim_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class Report(UUIDPk, Timestamped, TenantScoped, Base):
+    """One generated report per research pass; regenerating adds a version (FR-17).
+
+    `pitch` holds the opener, talking points and objections, each with the claim ids that
+    back it. Files (PDF, DOCX) are rendered from this record on download, not stored.
+    """
+
+    __tablename__ = "reports"
+    __table_args__ = (UniqueConstraint("customer_id", "version"),)
+
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("research_runs.id", ondelete="CASCADE"))
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    product_profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("product_profiles.id", ondelete="SET NULL")
+    )
+    summary: Mapped[str | None] = mapped_column(Text)
+    summary_claims: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    pitch: Mapped[dict[str, Any] | None]
+    dropped: Mapped[dict[str, Any]] = mapped_column(default=dict)  # what validation removed, why
+
+
 class LLMCall(UUIDPk, Timestamped, TenantScoped, Base):
     """Every model call with tokens and cost; source of truth for LLM spend (FR-20)."""
 
