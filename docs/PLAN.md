@@ -104,4 +104,12 @@ Status: DONE. Not yet: admin 2FA (Phase 3).
 Status: DONE. Gates needing live keys stay open: real cost per customer, alert webhook delivery, SI-4 with two real providers.
 
 ## Phase 4 Ship
-Docker Compose + Caddy on the VPS, migrations on deploy, seed data, encrypted daily off-server backup + tested restore, `setup.ps1` for a clean Windows machine, README, runbook.
+- [x] Production Compose (`deploy/compose.prod.yml`): Caddy HTTPS, app, worker, Postgres, backup; hardened containers (D43)
+- [x] Migrations on deploy (one-shot `migrate` service); seed = `app.cli bootstrap` (tenant + admin)
+- [x] Encrypted daily off-server backups (restic), pre-deploy backup, weekly automatic restore check, disaster restore script (D44)
+- [x] VPS setup (`install-vps.sh`: Docker, firewall, auto security updates, generated secrets) and release deploy with smoke test and rollback (`deploy.ps1` → `deploy.sh`) (D45)
+- [x] `setup.ps1` for a clean Windows machine
+- [x] README, RUNBOOK
+- Verified locally on Docker Desktop: full stack up behind Caddy (HTTPS, HSTS, redirect, real client IP), bootstrap + sign-in + 2FA redirect, PDF render in the read-only container, backup, restore check (31 tables), disaster restore drill (data rolled back, app healthy), scheduler firing on time; shellcheck clean; `setup.ps1` run end to end with tests
+
+Status: DONE locally. Open, needs Finn: VPS + DNS name, backup bucket, then first install per RUNBOOK; `install-vps.sh`/`deploy.sh` have only been linted, not run on a real Ubuntu server.

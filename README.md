@@ -5,10 +5,20 @@ Turns an existing customer list (XLSX/CSV) into evidence-backed intelligence rep
 - Product spec: [docs/PRD.md](docs/PRD.md)
 - Phase 0 decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
 - Milestones and acceptance criteria: [docs/PLAN.md](docs/PLAN.md)
+- Production install, deploys, backups, incidents: [docs/RUNBOOK.md](docs/RUNBOOK.md)
+- Load test results: [docs/LOADTEST.md](docs/LOADTEST.md)
 
 ## Local development (Windows, PowerShell)
 
-Requires Python 3.13 and [uv](https://docs.astral.sh/uv/).
+On a clean machine, one script installs the tools (Git, uv, Docker Desktop via winget),
+creates `.env` with fresh vault keys, starts Postgres, migrates and optionally creates
+the first admin:
+
+```powershell
+.\setup.ps1 -AdminEmail you@example.com -RunTests
+```
+
+The same steps by hand (Python 3.13 and [uv](https://docs.astral.sh/uv/) required):
 
 ```powershell
 Copy-Item .env.example .env
@@ -31,7 +41,19 @@ uv run python -m app.worker
 
 Sign in at http://127.0.0.1:8000/login. Admins add users under **Users**; leads upload lists under **Uploads**.
 
-Health check: http://127.0.0.1:8000/healthz. API docs: http://127.0.0.1:8000/api/v1/docs.
+Health check: http://127.0.0.1:8000/healthz (worker: `/healthz/worker`). API docs (not in production): http://127.0.0.1:8000/api/v1/docs.
+
+## Production
+
+One VPS, Docker Compose: Caddy (automatic HTTPS) in front of the app, the worker, Postgres
+and a backup service that keeps encrypted off-server copies (restic) and proves a restore
+every week. Ship from Windows with:
+
+```powershell
+.\deploy\deploy.ps1 -Server root@<vps-ip>
+```
+
+First install, secrets, restore and incident steps: [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
 ## Checks
 
