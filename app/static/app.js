@@ -23,20 +23,79 @@
     menus().forEach((menu) => { if (menu !== opened) menu.removeAttribute("open"); });
   }, true);
 
-  // Forms that ask before doing something hard to undo.
+  // Forms: ask before hard-to-undo actions, never submit twice, show that work started.
   document.addEventListener("submit", (event) => {
     const form = event.target;
+    if (form.dataset.submitting) {
+      event.preventDefault();
+      return;
+    }
     const question = form.getAttribute("data-confirm");
     if (question && !window.confirm(question)) {
       event.preventDefault();
       return;
     }
+    if (form.method.toLowerCase() === "post") {
+      form.dataset.submitting = "1";
+      form.setAttribute("aria-busy", "true");
+    }
     const button = event.submitter || form.querySelector("button[type=submit], button:not([type])");
     if (button && form.hasAttribute("data-busy")) {
       button.classList.add("is-busy");
+      button.setAttribute("aria-disabled", "true");
       button.textContent = form.getAttribute("data-busy");
     }
   });
+  // Back/forward cache restores a page mid-submit; make its forms usable again.
+  window.addEventListener("pageshow", () => {
+    document.querySelectorAll("form[data-submitting]").forEach((form) => {
+      delete form.dataset.submitting;
+      form.removeAttribute("aria-busy");
+    });
+  });
+
+  // An error on load takes focus, so keyboard and screen reader users meet it first.
+  const firstError = document.querySelector(".notice.error");
+  if (firstError) {
+    firstError.setAttribute("tabindex", "-1");
+    firstError.focus({ preventScroll: false });
+  }
+
+  // Live research progress on a list page, without reloading what the user is doing.
+  const live = document.querySelector("[data-progress-url]");
+  if (live) {
+    const bar = live.querySelector("[data-progress-bar]");
+    const text = live.querySelector("[data-progress-text]");
+    const banner = live.querySelector("[data-progress-new]");
+    const bannerText = live.querySelector("[data-progress-new-text]");
+    const startFinished = Number(live.getAttribute("data-finished") || 0);
+    live.querySelector("[data-progress-reload]")?.addEventListener("click", () => window.location.reload());
+    let timer = null;
+    const poll = async () => {
+      if (document.hidden) return;
+      try {
+        const response = await fetch(live.getAttribute("data-progress-url"), { headers: { Accept: "application/json" } });
+        if (!response.ok) return;
+        const p = await response.json();
+        if (bar && p.total) {
+          bar.firstElementChild.style.width = Math.round((100 * p.finished) / p.total) + "%";
+          bar.setAttribute("aria-valuenow", p.finished);
+          bar.setAttribute("aria-valuemax", p.total);
+        }
+        if (text) text.textContent = p.finished + " of " + p.total + " customers researched · Rs " + p.spent + " spent";
+        const fresh = p.finished - startFinished;
+        if (banner && (fresh > 0 || p.status !== "running")) {
+          const stopped = { done: "Research finished.", paused: "Research paused.", cancelled: "Research cancelled." };
+          bannerText.textContent = p.status !== "running"
+            ? (stopped[p.status] || "Research stopped.")
+            : fresh + " more customer" + (fresh === 1 ? " is" : "s are") + " done.";
+          banner.hidden = false;
+        }
+        if (p.status !== "running") clearInterval(timer);
+      } catch (_) { /* offline for a moment; try again next tick */ }
+    };
+    timer = setInterval(poll, 8000);
+  }
 
   // Upload drop zone: choosing or dropping a file uploads it straight away.
   document.querySelectorAll("[data-dropzone]").forEach((zone) => {

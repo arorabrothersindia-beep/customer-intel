@@ -132,6 +132,31 @@ async def upload(
     return _lists_page(request, db, ctx, error)
 
 
+@router.get("/batches/{batch_id}/progress")
+def batch_progress(db: Db, ctx: Auth, batch_id: uuid.UUID) -> dict[str, object]:
+    """Live research progress for the list page (polled while research runs)."""
+    batch = _batch_or_404(db, batch_id)
+    counts = dict(
+        db.execute(
+            select(ResearchRun.status, func.count())
+            .where(ResearchRun.batch_id == batch.id)
+            .group_by(ResearchRun.status)
+        ).all()
+    )
+    spent = db.scalar(
+        select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
+            ResearchRun.batch_id == batch.id
+        )
+    )
+    return {
+        "status": batch.research_status,
+        "finished": sum(n for status, n in counts.items() if status in TERMINAL),
+        "total": sum(counts.values()),
+        "review": counts.get("review", 0),
+        "spent": f"{spent:.2f}",
+    }
+
+
 @router.get("/batches/{batch_id}/mapping")
 def mapping_page(
     request: Request,

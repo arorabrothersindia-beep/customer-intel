@@ -52,7 +52,7 @@ def add_user(
         db.rollback()
         return _users_page(request, db, ctx, str(exc))
     db.commit()
-    return RedirectResponse("/admin/users", status_code=303)
+    return RedirectResponse("/admin/users?done=user_added", status_code=303)
 
 
 @router.post("/users/{user_id}/active", dependencies=[Csrf])
@@ -70,7 +70,7 @@ def toggle_user(
         return _users_page(request, db, ctx, "You cannot deactivate your own account.")
     set_active(db, user=user, active=active, changed_by=ctx.user_id, ip=client_ip(request))
     db.commit()
-    return RedirectResponse("/admin/users", status_code=303)
+    return RedirectResponse("/admin/users?done=user_updated", status_code=303)
 
 
 @router.post("/users/{user_id}/reset-2fa", dependencies=[Csrf])
@@ -88,7 +88,7 @@ def reset_two_factor(
         return _users_page(request, db, ctx, "Ask another admin to reset your own two-step.")
     mfa.reset(db, user, changed_by=ctx.user_id, ip=client_ip(request))
     db.commit()
-    return RedirectResponse("/admin/users", status_code=303)
+    return RedirectResponse("/admin/users?done=twostep_reset", status_code=303)
 
 
 @router.get("/product-profile")
@@ -135,4 +135,4 @@ def save_product_profile(
         response.status_code = 400
         return response
     db.commit()
-    return RedirectResponse("/admin/product-profile", status_code=303)
+    return RedirectResponse("/admin/product-profile?done=products_saved", status_code=303)

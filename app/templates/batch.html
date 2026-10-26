@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}{{ batch.file_name }} · Customer Intelligence{% endblock %}
-{% block head %}{% if batch.research_status == "running" %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock %}
+{% block head %}{% if batch.research_status == "running" %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}{% endblock %}
 {% set finished = namespace(n=0, total=0) %}
 {% for status, n in run_counts.items() %}{% set finished.total = finished.total + n %}{% if status in ("done", "partial", "review", "failed", "cancelled") %}{% set finished.n = finished.n + n %}{% endif %}{% endfor %}
 {% set needs_review = run_counts.get("review", 0) %}
@@ -35,7 +35,7 @@
 {% endblock %}
 
 {% block content %}
-<section id="research" class="tile intro" aria-labelledby="research-title">
+<section id="research" class="tile intro" aria-labelledby="research-title"{% if batch.research_status == "running" %} data-progress-url="/batches/{{ batch.id }}/progress" data-finished="{{ finished.n }}"{% endif %}>
   <div class="row" style="align-items:flex-start;gap:28px">
     <div style="flex:1 1 380px;min-width:0">
       <div class="row" style="gap:10px">
@@ -44,8 +44,9 @@
       </div>
       {% if finished.total %}
       <div style="margin-top:20px;max-width:520px">
-        <div class="meter green" role="progressbar" aria-valuemin="0" aria-valuemax="{{ finished.total }}" aria-valuenow="{{ finished.n }}" aria-label="Customers researched"><i style="width: {{ (100 * finished.n / finished.total)|round|int }}%"></i></div>
-        <p class="small muted num" style="margin-top:8px">{{ finished.n }} of {{ finished.total }} customers researched · Rs {{ "%.2f"|format(spent) }} spent{% if batch.budget_cap_inr %} of Rs {{ batch.budget_cap_inr }} cap{% endif %}</p>
+        <div class="notice info" data-progress-new hidden style="margin:0 0 14px"><p><span data-progress-new-text></span> <button type="button" class="textlink" data-progress-reload>Show them</button></p></div>
+        <div class="meter green" data-progress-bar role="progressbar" aria-valuemin="0" aria-valuemax="{{ finished.total }}" aria-valuenow="{{ finished.n }}" aria-label="Customers researched"><i style="width: {{ (100 * finished.n / finished.total)|round|int }}%"></i></div>
+        <p class="small muted num" style="margin-top:8px" role="status" aria-atomic="true" data-progress-text>{{ finished.n }} of {{ finished.total }} customers researched · Rs {{ "%.2f"|format(spent) }} spent{% if batch.budget_cap_inr %} of Rs {{ batch.budget_cap_inr }} cap{% endif %}</p>
       </div>
       {% elif batch.status == "imported" %}
       <p class="muted" style="margin-top:12px">{{ not_yet_researched }} customer{{ "s are" if not_yet_researched != 1 else " is" }} ready. Research finds each website and social profile, reads recent posts, and writes a briefing.</p>
@@ -75,7 +76,7 @@
         {% endif %}
         <form class="inline" method="post" action="/batches/{{ batch.id }}/research" data-confirm="Cancel research for the customers not done yet? Finished reports are kept.">{{ ui.csrf() }}<input type="hidden" name="action" value="cancel"><button class="btn danger-text">Cancel</button></form>
       </div>
-      {% if batch.research_status == "running" %}<p class="tiny muted" style="text-align:right;margin-top:10px">This page updates every 15 seconds.</p>{% endif %}
+      {% if batch.research_status == "running" %}<p class="tiny muted" style="text-align:right;margin-top:10px">Progress updates live.</p>{% endif %}
       {% endif %}
     </div>
     {% endif %}
@@ -181,7 +182,7 @@
       {% if can_edit %}
       <span class="row" style="gap:6px">
         {% for keep, label in ((a.id, "Keep first"), (b.id, "Keep second")) %}
-        <form class="inline" method="post" action="/duplicates/{{ d.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="merge"><input type="hidden" name="keep" value="{{ keep }}"><button class="btn small secondary">{{ label }}</button></form>
+        <form class="inline" method="post" action="/duplicates/{{ d.id }}" data-confirm="Merge these two records? The other one is skipped from research.">{{ ui.csrf() }}<input type="hidden" name="action" value="merge"><input type="hidden" name="keep" value="{{ keep }}"><button class="btn small secondary">{{ label }}</button></form>
         {% endfor %}
         <form class="inline" method="post" action="/duplicates/{{ d.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="dismiss"><button class="btn small quiet">Not a duplicate</button></form>
       </span>
