@@ -267,3 +267,44 @@ def test_other_tenant_cannot_open_batch() -> None:
     assert intruder.get(f"/batches/{batch_id}").status_code == 404
     assert intruder.get(f"/batches/{batch_id}/needs-fixing.csv").status_code == 404
     assert "customers.csv" not in intruder.get("/batches").text
+
+
+def test_accounting_export_imports_with_the_suggested_columns() -> None:
+    from tests.test_intake_export_format import HEADERS, ROWS, xlsx_bytes
+
+    seed_tenant("LGD", "admin@lgd.test")
+    client = _client()
+    _login(client, "admin@lgd.test")
+    token = _csrf(client, "/batches")
+    xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    uploaded = client.post(
+        "/batches",
+        data={"csrf_token": token},
+        files={"file": ("Customer Data.xlsx", xlsx_bytes([HEADERS, *ROWS]), xlsx)},
+    )
+    mapping_url = uploaded.headers["location"]
+    page = client.get(mapping_url).text
+    selects = re.findall(r'<select name="(col_\d+)"(.*?)</select>', page, re.S)
+    columns = [name for name, _ in selects]
+    chosen = {
+        name: found.group(1)
+        for name, body in selects
+        if (found := re.search(r'value="(\w+)" selected', body))
+    }
+    assert chosen[f"col_{HEADERS.index('Name')}"] == "company_name"
+    assert chosen[f"col_{HEADERS.index('Contact Person')}"] == "contact_name"
+    assert chosen[f"col_{HEADERS.index('ZIP')}"] == "address"
+
+    form = {col: chosen.get(col, "") for col in columns} | {"csrf_token": token}
+    assert client.post(mapping_url, data=form).status_code == 303
+    with system_session() as db:
+        rows = db.execute(
+            select(
+                Customer.external_ref, Customer.company_name, Customer.kind, Customer.status
+            ).order_by(Customer.source_row)
+        ).all()
+    assert [tuple(r) for r in rows] == [
+        ("BRIGHTST", "BRIGHTSTONE GEMS LLC", "company", "ready"),
+        ("HARBRLUX", "1/HARBOUR LUXE", "company", "ready"),
+        ("NORTHLGT", "NORTHLIGHT JEWELERS", "company", "ready"),
+    ]

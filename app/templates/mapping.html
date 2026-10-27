@@ -13,7 +13,7 @@
 {% block content %}
 <header class="page-head intro">
   <h2 class="headline">Check the columns</h2>
-  <p class="lede">We guessed what each column holds. Fix any that are wrong; columns set to "Ignore" are skipped. Each customer needs a company name, a website or a business email.</p>
+  <p class="lede">We guessed what each column holds. Fix any that are wrong; columns set to "Ignore" are skipped. Each customer needs a company name, a website or a business email. Several columns can go into Address (they are joined in order) or Phone (the first one filled is used).</p>
 </header>
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 
