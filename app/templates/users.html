@@ -19,16 +19,33 @@
   <ul class="list" aria-label="Users">
     {% for u in users %}
     <li style="flex-wrap:wrap">
-      <span class="avatar" style="background:{{ 'var(--ink)' if u.active else 'var(--ink-3)' }}" aria-hidden="true">{{ u.email[:1]|upper }}</span>
+      <span class="avatar" style="background:{{ 'var(--ink)' if u.active else 'var(--ink-3)' }}" aria-hidden="true">{{ (u.display_name or u.email)[:1]|upper }}</span>
       <span class="grow">
-        <span class="primary truncate" style="display:block">{{ u.email }}{% if u.id == auth.user_id %} <span class="muted small">(you)</span>{% endif %}</span>
-        <span class="small muted">{{ ui.role_name(u.role) }} · {% if u.last_login_at %}last signed in {{ ui.when(u.last_login_at, time=false) }}{% else %}never signed in{% endif %}</span>
+        <span class="primary truncate" style="display:block">{{ u.display_name or u.email }}{% if u.id == auth.user_id %} <span class="muted small">(you)</span>{% endif %}</span>
+        <span class="small muted">{% if u.display_name %}{{ u.email }} · {% endif %}{{ ui.role_name(u.role) }} · {% if u.last_login_at %}last signed in {{ ui.when(u.last_login_at, time=false) }}{% else %}never signed in{% endif %}</span>
       </span>
       {% if not u.active %}{{ ui.badge("Deactivated", "red") }}{% endif %}
       {% if u.totp_enabled_at %}{{ ui.badge("Two-step on", "green") }}{% else %}{{ ui.badge("Two-step off") }}{% endif %}
-      {% if u.id != auth.user_id %}
       <button type="button" class="btn small quiet" popovertarget="user-menu-{{ u.id }}" aria-label="Manage {{ u.email }}">{{ ui.icon("more") }}</button>
         <div class="menu-panel" popover id="user-menu-{{ u.id }}">
+          <form method="post" action="/admin/users/{{ u.id }}/name" style="padding:8px 12px">
+            {{ ui.csrf() }}<label class="tiny muted" for="n-{{ u.id }}">Name shown in the app</label>
+            <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+              <input id="n-{{ u.id }}" name="display_name" class="small-input" value="{{ u.display_name or '' }}" maxlength="120" placeholder="e.g. Priya Shah">
+              <button class="btn small" style="width:auto">Save</button>
+            </div>
+          </form>
+          {% if u.id != auth.user_id %}
+          <form method="post" action="/admin/users/{{ u.id }}/role" style="padding:8px 12px">
+            {{ ui.csrf() }}<label class="tiny muted" for="r-{{ u.id }}">Role</label>
+            <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+              <select id="r-{{ u.id }}" name="role" class="small-input">
+                {% for value in ("rep", "lead", "admin") %}<option value="{{ value }}" {% if u.role == value %}selected{% endif %}>{{ ui.role_name(value) }}</option>{% endfor %}
+              </select>
+              <button class="btn small" style="width:auto">Change</button>
+            </div>
+          </form>
+          <hr>
           <form method="post" action="/admin/users/{{ u.id }}/active" {% if u.active %}data-confirm="Deactivate {{ u.email }}? They are signed out at once."{% endif %}>
             {{ ui.csrf() }}<input type="hidden" name="active" value="{{ 'false' if u.active else 'true' }}">
             <button>{{ ui.icon("users") }}{{ "Deactivate" if u.active else "Reactivate" }}</button>
@@ -42,8 +59,8 @@
             <button>{{ ui.icon("lock") }}Reset two-step</button>
           </form>
           {% endif %}
+          {% endif %}
         </div>
-      {% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -51,6 +68,7 @@
     {{ ui.csrf() }}
     <h2 class="subtitle" style="margin-bottom:18px">Add a user</h2>
     <label class="field"><span>Email</span><input id="email" name="email" type="email" required autocomplete="off"></label>
+    <label class="field"><span>Name <span class="muted">(optional)</span></span><input id="display_name" name="display_name" maxlength="120" autocomplete="off"></label>
     <label class="field"><span>Role</span>
       <select id="role" name="role"><option value="rep">Sales rep</option><option value="lead">Sales lead</option><option value="admin">Admin</option></select></label>
     <label class="field"><span>Temporary password</span>

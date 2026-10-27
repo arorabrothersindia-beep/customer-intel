@@ -108,6 +108,7 @@ class User(UUIDPk, Timestamped, TenantScoped, Base):
 
     # Globally unique so sign-in never has to ask for a tenant. Stored lowercased.
     email: Mapped[str] = mapped_column(String(320), unique=True)
+    display_name: Mapped[str | None] = mapped_column(String(120))  # shown instead of the email
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(_enum("admin", "lead", "rep", name="user_role"))
     active: Mapped[bool] = mapped_column(default=True)

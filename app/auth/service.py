@@ -212,6 +212,7 @@ def create_user(
     role: Role,
     created_by: uuid.UUID | None,
     ip: str | None = None,
+    display_name: str | None = None,
 ) -> User:
     email = normalize_email(email)
     exists = db.scalar(
@@ -222,6 +223,7 @@ def create_user(
     user = User(
         tenant_id=tenant_id,
         email=email,
+        display_name=clean_display_name(display_name),
         password_hash=hash_password(password),
         role=role,
         # An admin chose it, so the user replaces it at first sign-in. Bootstrap (CLI) doesn't.
@@ -255,6 +257,52 @@ def set_active(
         target=str(user.id),
         ip=ip,
     )
+
+
+class LastAdminError(ValueError):
+    pass
+
+
+def clean_display_name(name: str | None) -> str | None:
+    return " ".join((name or "").split())[:120] or None
+
+
+def change_role(
+    db: Session, *, user: User, role: Role, changed_by: uuid.UUID, ip: str | None
+) -> bool:
+    """Give a user another role; returns False if nothing changed. A workspace always keeps
+    one active admin, so demoting the last one raises LastAdminError."""
+    if user.role == role:
+        return False
+    if user.role == "admin" and user.active:
+        admins = db.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(User.tenant_id == user.tenant_id, User.role == "admin", User.active.is_(True))
+        )
+        if (admins or 0) <= 1:
+            raise LastAdminError("Keep at least one active admin. Make someone else admin first.")
+    previous, user.role = user.role, role
+    audit.record(
+        db,
+        tenant_id=user.tenant_id,
+        user_id=changed_by,
+        action="user.role_changed",
+        target=str(user.id),
+        ip=ip,
+        details={"from": previous, "to": role},
+    )
+    return True
+
+
+def set_display_name(
+    db: Session, *, user: User, name: str, changed_by: uuid.UUID, ip: str | None
+) -> None:
+    user.display_name = clean_display_name(name)
+    audit.record(
+        db, tenant_id=user.tenant_id, user_id=changed_by, action="user.renamed",
+        target=str(user.id), ip=ip,
+    )  # fmt: skip
 
 
 class WrongPasswordError(ValueError):

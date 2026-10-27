@@ -46,6 +46,7 @@ from app.web.deps import (
     download_name,
     render,
     require_role,
+    user_labels,
 )
 
 router = APIRouter()
@@ -101,6 +102,7 @@ def _lists_page(request: Request, db: Db, ctx: AuthContext, error: str | None) -
         "batches.html",
         ctx,
         batches=batches,
+        people=user_labels(db),
         progress=progress,
         reports=reports,
         has_profile=latest_profile(db) is not None,
@@ -360,6 +362,7 @@ def batch_page(
         "batch.html",
         ctx,
         batch=batch,
+        uploader=user_labels(db).get(batch.uploaded_by),
         cp=cp,
         duplicates_total=duplicates_total,
         cost_estimate=cost_estimate,

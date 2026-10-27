@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.auth.service import AuthContext, resolve_session
 from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
-from app.models import Customer, Role, SocialAccount, Tenant
+from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, decode_key
 
 SESSION_COOKIE = "ci_session"
@@ -57,6 +57,7 @@ DONE_MESSAGES: dict[str, str] = {
     "products_saved": "Products saved as a new version.",
     "user_added": "User added. Share the temporary password privately.",
     "user_updated": "User updated.",
+    "role_changed": "Role changed. It applies from their next page.",
     "twostep_reset": "Two-step sign-in reset. They set it up again at next sign-in.",
     "password_changed": "Password changed. Other devices were signed out.",
     "queued": "{n} customer(s) queued for research. Progress shows on each list.",
@@ -198,6 +199,13 @@ async def verify_session_csrf(request: Request, ctx: SessionAuth) -> None:
 
 Csrf = Depends(verify_csrf)
 SessionCsrf = Depends(verify_session_csrf)
+
+
+def user_labels(db: Session) -> dict[uuid.UUID, str]:
+    """Each user's display name, or their email when they have none."""
+    return {i: name or email for i, name, email in db.execute(
+        select(User.id, User.display_name, User.email)
+    ).all()}  # fmt: skip
 
 
 def review_waiting(tenant_id: uuid.UUID) -> int:

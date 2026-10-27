@@ -570,3 +570,58 @@ def test_review_triage_reads_plainly_and_advances() -> None:
     assert "1,200 followers" in profiles
     assert "Linked from the site&#39;s header or footer on 2 pages" in profiles
     assert "Handle looks like the company name: partial match" in profiles
+
+
+def test_admin_changes_roles_and_names_but_keeps_an_admin() -> None:
+    from sqlalchemy import select
+
+    from app.auth.service import LastAdminError, change_role
+    from app.db.session import system_session
+    from app.models import AuditLog, User
+    from tests.factories import add_user
+
+    seed = seed_tenant("A", "a@a.test")
+    lead_id = add_user(seed, "lead@a.test", "lead")
+    batch_id = make_batch(seed, 1)
+    admin = _signed_in(seed.admin_email)
+    lead = _signed_in("lead@a.test")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', admin.get("/admin/users").text)
+    assert token
+    csrf = {"csrf_token": token.group(1)}
+
+    own = admin.post(f"/admin/users/{seed.admin_id}/role", data=csrf | {"role": "rep"})
+    assert own.status_code == 400
+    assert "change your own role" in own.text
+
+    promoted = admin.post(f"/admin/users/{lead_id}/role", data=csrf | {"role": "admin"})
+    assert promoted.headers["location"] == "/admin/users?done=role_changed"
+    assert lead.get("/admin/users").status_code == 200  # applies on their next page
+
+    lead_token = re.search(r'name="csrf_token" value="([^"]+)"', lead.get("/admin/users").text)
+    assert lead_token
+    lead_csrf = {"csrf_token": lead_token.group(1)}
+    demoted = lead.post(f"/admin/users/{seed.admin_id}/role", data=lead_csrf | {"role": "rep"})
+    assert demoted.headers["location"] == "/admin/users?done=role_changed"
+    assert admin.get("/admin/users").status_code == 403  # no longer an admin
+
+    with system_session() as db:  # the promoted lead is now the only admin
+        only = db.get(User, lead_id)
+        assert only
+        with pytest.raises(LastAdminError):
+            change_role(db, user=only, role="lead", changed_by=seed.admin_id, ip=None)
+    restored = lead.post(f"/admin/users/{seed.admin_id}/role", data=lead_csrf | {"role": "admin"})
+    assert restored.headers["location"] == "/admin/users?done=role_changed"
+
+    renamed = admin.post(
+        f"/admin/users/{seed.admin_id}/name", data=csrf | {"display_name": "  Priya   Shah "}
+    )
+    assert renamed.headers["location"] == "/admin/users?done=user_updated"
+    with system_session() as db:
+        me = db.get(User, seed.admin_id)
+        assert me
+        assert me.display_name == "Priya Shah"
+        roles = db.scalars(select(AuditLog).where(AuditLog.action == "user.role_changed")).all()
+        assert {(r.details or {}).get("to") for r in roles} == {"admin", "rep"}
+    assert "Priya Shah" in admin.get("/admin/users").text
+    assert "by Priya Shah" in admin.get("/batches").text
+    assert "by Priya Shah" in admin.get(f"/batches/{batch_id}").text

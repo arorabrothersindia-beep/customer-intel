@@ -9,10 +9,13 @@ from app.auth import mfa
 from app.auth.passwords import WeakPasswordError
 from app.auth.service import (
     AuthContext,
+    LastAdminError,
     UserExistsError,
+    change_role,
     create_user,
     reset_password,
     set_active,
+    set_display_name,
 )
 from app.models import Role, User
 from app.reports.profile import ProfileError, format_products, latest_profile, save_profile
@@ -43,6 +46,7 @@ def add_user(
     email: Annotated[str, Form(max_length=320)],
     role: Annotated[Role, Form()],
     password: Annotated[str, Form(max_length=1024)],
+    display_name: Annotated[str, Form(max_length=120)] = "",
 ) -> Response:
     try:
         create_user(
@@ -53,6 +57,7 @@ def add_user(
             role=role,
             created_by=ctx.user_id,
             ip=client_ip(request),
+            display_name=display_name,
         )
     except (UserExistsError, WeakPasswordError) as exc:
         db.rollback()
@@ -75,6 +80,50 @@ def toggle_user(
     if user.id == ctx.user_id and not active:
         return _users_page(request, db, ctx, "You cannot deactivate your own account.")
     set_active(db, user=user, active=active, changed_by=ctx.user_id, ip=client_ip(request))
+    db.commit()
+    return RedirectResponse("/admin/users?done=user_updated", status_code=303)
+
+
+@router.post("/users/{user_id}/role", dependencies=[Csrf])
+def change_user_role(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    user_id: uuid.UUID,
+    role: Annotated[Role, Form()],
+) -> Response:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404)
+    if user.id == ctx.user_id:
+        return _users_page(request, db, ctx, "Ask another admin to change your own role.")
+    try:
+        changed = change_role(
+            db, user=user, role=role, changed_by=ctx.user_id, ip=client_ip(request)
+        )
+    except LastAdminError as exc:
+        db.rollback()
+        return _users_page(request, db, ctx, str(exc))
+    db.commit()
+    return RedirectResponse(
+        f"/admin/users?done={'role_changed' if changed else 'no_changes'}", status_code=303
+    )
+
+
+@router.post("/users/{user_id}/name", dependencies=[Csrf])
+def rename_user(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    user_id: uuid.UUID,
+    display_name: Annotated[str, Form(max_length=120)] = "",
+) -> Response:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404)
+    set_display_name(
+        db, user=user, name=display_name, changed_by=ctx.user_id, ip=client_ip(request)
+    )
     db.commit()
     return RedirectResponse("/admin/users?done=user_updated", status_code=303)
 
