@@ -48,7 +48,7 @@
         <p class="small muted num" style="margin-top:8px" role="status" aria-atomic="true" data-progress-text>{{ finished.n }} of {{ finished.total }} customers researched · Rs {{ "%.2f"|format(spent) }} spent{% if batch.budget_cap_inr %} of Rs {{ batch.budget_cap_inr }} cap{% endif %}</p>
       </div>
       {% elif batch.status == "imported" %}
-      <p class="muted" style="margin-top:12px">{{ not_yet_researched }} customer{{ "s are" if not_yet_researched != 1 else " is" }} ready. Research finds each website and social profile, reads recent posts, and writes a briefing.</p>
+      <p class="muted" style="margin-top:12px">{{ "{:,}".format(not_yet_researched) }} customer{{ "s are" if not_yet_researched != 1 else " is" }} ready. Research finds each website and social profile, reads recent posts, and writes a briefing.</p>
       {% endif %}
       {% if batch.research_note %}{{ ui.notice(batch.research_note, "warning") }}{% endif %}
       {% if needs_review and can_edit %}
@@ -65,7 +65,7 @@
         <div class="estimate" aria-label="Cost estimate">
           {% if e and e.expected_inr is not none %}
           <p><b class="num">About Rs {{ "{:,.0f}".format(e.expected_inr) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
-          <p class="small muted">Rs {{ "%.2f"|format(e.per_customer_inr) }} each on average over your last {{ e.based_on }} researched. At most Rs {{ "{:,.0f}".format(e.worst_inr) }} (limit of Rs {{ per_customer_cap }} per customer).</p>
+          <p class="small muted">Rs {{ "%.2f"|format(e.per_customer_inr) }} each on average over {{ "your last researched customer" if e.based_on == 1 else "your last " ~ e.based_on ~ " researched" }}. At most Rs {{ "{:,.0f}".format(e.worst_inr) }} (limit of Rs {{ per_customer_cap }} per customer).</p>
           {% elif e %}
           <p><b class="num">At most Rs {{ "{:,.0f}".format(e.worst_inr) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
           <p class="small muted">No cost history yet, so this assumes the limit of Rs {{ per_customer_cap }} per customer. Most cost far less.</p>
