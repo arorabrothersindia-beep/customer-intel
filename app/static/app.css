@@ -133,6 +133,13 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .menu-head { padding: 10px 12px 8px; }
 .menu-head strong { display: block; font-size: 14px; }
 
+/* Row menus use the native popover (top layer), so scrolling tables can't clip them.
+   Without JS the browser centres them; app.js places them beside their button. */
+.menu-panel { text-align: left; white-space: normal; }
+.menu-panel[popover] { position: fixed; inset: auto; margin: 0; right: auto; top: auto; max-height: 70vh; overflow: auto; }
+.menu-panel[popover]:not(:popover-open) { display: none; }
+.menu-panel[popover]::backdrop { background: transparent; }
+
 /* ---------- Local nav (page title bar) ---------- */
 .localnav {
   position: sticky; top: var(--nav-h); z-index: 40;

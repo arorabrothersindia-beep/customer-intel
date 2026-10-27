@@ -27,9 +27,8 @@
       {% if not u.active %}{{ ui.badge("Deactivated", "red") }}{% endif %}
       {% if u.totp_enabled_at %}{{ ui.badge("Two-step on", "green") }}{% else %}{{ ui.badge("Two-step off") }}{% endif %}
       {% if u.id != auth.user_id %}
-      <details class="menu">
-        <summary class="btn small quiet" aria-label="Manage {{ u.email }}">{{ ui.icon("more") }}</summary>
-        <div class="menu-panel">
+      <button type="button" class="btn small quiet" popovertarget="user-menu-{{ u.id }}" aria-label="Manage {{ u.email }}">{{ ui.icon("more") }}</button>
+        <div class="menu-panel" popover id="user-menu-{{ u.id }}">
           <form method="post" action="/admin/users/{{ u.id }}/active" {% if u.active %}data-confirm="Deactivate {{ u.email }}? They are signed out at once."{% endif %}>
             {{ ui.csrf() }}<input type="hidden" name="active" value="{{ 'false' if u.active else 'true' }}">
             <button>{{ ui.icon("users") }}{{ "Deactivate" if u.active else "Reactivate" }}</button>
@@ -44,7 +43,6 @@
           </form>
           {% endif %}
         </div>
-      </details>
       {% endif %}
     </li>
     {% endfor %}

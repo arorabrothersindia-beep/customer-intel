@@ -154,9 +154,8 @@
         <td class="right" style="white-space:nowrap">
           {% if c.id in reports %}<a class="btn small" href="/customers/{{ c.id }}/report">View report</a>{% endif %}
           {% if can_edit %}
-          <details class="menu" style="display:inline-block;vertical-align:middle">
-            <summary class="btn small quiet" aria-label="More for {{ c.company_name or 'customer' }}">{{ ui.icon("more") }}</summary>
-            <div class="menu-panel" style="min-width:280px">
+          <button type="button" class="btn small quiet" popovertarget="row-menu-{{ c.id }}" aria-label="More for {{ c.company_name or 'customer' }}">{{ ui.icon("more") }}</button>
+            <div class="menu-panel" popover id="row-menu-{{ c.id }}" style="min-width:280px">
               {% if c.id in reports and run and run.status not in ("queued", "running") %}
               <form method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Rewrite report v{{ reports[c.id] }}</button></form>
               {% endif %}
@@ -172,7 +171,6 @@
                 </div>
               </form>
             </div>
-          </details>
           {% endif %}
         </td>
       </tr>

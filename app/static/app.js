@@ -23,6 +23,27 @@
     menus().forEach((menu) => { if (menu !== opened) menu.removeAttribute("open"); });
   }, true);
 
+  // Popover row menus: open beside their button, flipping up when there is no room below.
+  document.addEventListener("toggle", (event) => {
+    const panel = event.target;
+    if (!(panel instanceof HTMLElement) || !panel.matches(".menu-panel[popover]") || event.newState !== "open") return;
+    const button = document.querySelector('[popovertarget="' + panel.id + '"]');
+    if (!button) return;
+    const b = button.getBoundingClientRect();
+    const gap = 8;
+    const width = panel.offsetWidth;
+    const height = panel.offsetHeight;
+    const left = Math.min(Math.max(gap, b.right - width), window.innerWidth - width - gap);
+    const below = b.bottom + gap;
+    const top = below + height > window.innerHeight - gap && b.top - gap - height > gap ? b.top - gap - height : below;
+    panel.style.left = left + "px";
+    panel.style.top = Math.max(gap, top) + "px";
+  }, true);
+  // A fixed menu would drift from its button while the page scrolls, so close it instead.
+  window.addEventListener("scroll", () => {
+    document.querySelectorAll(".menu-panel[popover]:popover-open").forEach((m) => m.hidePopover());
+  }, { passive: true });
+
   // Forms: ask before hard-to-undo actions, never submit twice, show that work started.
   document.addEventListener("submit", (event) => {
     const form = event.target;
