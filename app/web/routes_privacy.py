@@ -2,10 +2,11 @@
 
 import datetime as dt
 import uuid
+from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import func, select
@@ -21,6 +22,7 @@ from app.models import (
     Customer,
     DeletionRequest,
     Feedback,
+    ImportBatch,
     LLMCall,
     ProviderCall,
     SocialAccount,
@@ -28,6 +30,7 @@ from app.models import (
     Tenant,
 )
 from app.research.budget import month_spent
+from app.web import customer_table
 from app.web.deps import (
     AppSettings,
     Auth,
@@ -54,14 +57,43 @@ def _customer(db: Db, customer_id: uuid.UUID) -> Customer:
 # --- privacy: suppression list and deletion requests -------------------------------------
 
 
+PRIVACY_SEARCH_LIMIT = 20
+
+
 def _privacy_page(
-    request: Request, db: Db, ctx: AuthContext, error: str | None, note: str | None
+    request: Request,
+    db: Db,
+    ctx: AuthContext,
+    error: str | None,
+    note: str | None,
+    q: str = "",
+    pending: Mapping[str, object] | None = None,
 ) -> Response:
-    entries = db.execute(
-        select(SuppressionEntry.kind, SuppressionEntry.reason, SuppressionEntry.created_at)
-        .order_by(SuppressionEntry.created_at.desc())
-        .limit(200)
+    entries = db.scalars(
+        select(SuppressionEntry).order_by(SuppressionEntry.created_at.desc()).limit(200)
     ).all()
+    found: list[tuple[Customer, str]] = []
+    if q.strip():
+        found = [
+            (c, name)
+            for c, name in db.execute(
+                select(Customer, ImportBatch.file_name)
+                .join(ImportBatch, ImportBatch.id == Customer.batch_id)
+                .where(customer_table.search_filter(q))
+                .order_by(Customer.company_name, Customer.source_row)
+                .limit(PRIVACY_SEARCH_LIMIT)
+            ).all()
+        ]
+    requested: set[uuid.UUID | None] = set()
+    if found:
+        requested = set(
+            db.scalars(
+                select(DeletionRequest.customer_id).where(
+                    DeletionRequest.status == "pending",
+                    DeletionRequest.customer_id.in_([c.id for c, _ in found]),
+                )
+            )
+        )
     requests = db.scalars(
         select(DeletionRequest).order_by(DeletionRequest.requested_at.desc()).limit(200)
     ).all()
@@ -76,6 +108,10 @@ def _privacy_page(
         error=error,
         note=note,
         now=dt.datetime.now(dt.UTC),
+        q=q,
+        found=found,
+        requested=requested,
+        pending=pending,
     )
     if error:
         response.status_code = 400
@@ -83,8 +119,10 @@ def _privacy_page(
 
 
 @router.get("/admin/privacy")
-def privacy_page(request: Request, db: Db, ctx: Admin) -> Response:
-    return _privacy_page(request, db, ctx, None, None)
+def privacy_page(
+    request: Request, db: Db, ctx: Admin, q: Annotated[str, Query(max_length=200)] = ""
+) -> Response:
+    return _privacy_page(request, db, ctx, None, None, q=q)
 
 
 @router.post("/admin/suppression", dependencies=[Csrf])
@@ -97,7 +135,19 @@ def add_suppression(
     value: Annotated[str, Form(max_length=320)],
     reason: Annotated[str, Form(max_length=200)] = "Opt-out",
     country: Annotated[str, Form(max_length=2)] = "",
+    confirm: Annotated[bool, Form()] = False,
 ) -> Response:
+    if not confirm:
+        # First step: show what this opt-out would do, then ask to confirm.
+        try:
+            impact = suppression.preview(
+                db, cipher, kind=kind, value=value, country=country.upper() or None
+            )
+        except suppression.SuppressionError as exc:
+            return _privacy_page(request, db, ctx, str(exc), None)
+        pending = {"kind": kind, "value": value, "reason": reason, "country": country,
+                   "impact": impact}  # fmt: skip
+        return _privacy_page(request, db, ctx, None, None, pending=pending)
     try:
         hit = suppression.add_value(
             db,
@@ -115,6 +165,30 @@ def add_suppression(
         return _privacy_page(request, db, ctx, str(exc), None)
     db.commit()
     return _privacy_page(request, db, ctx, None, f"Added. {hit} existing customer(s) suppressed.")
+
+
+@router.post("/admin/suppression/{entry_id}/remove", dependencies=[Csrf])
+def remove_suppression(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    cipher: Cipher,
+    entry_id: uuid.UUID,
+    reason: Annotated[str, Form(max_length=200)] = "",
+) -> Response:
+    entry = db.get(SuppressionEntry, entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404)
+    try:
+        released = suppression.remove(
+            db, cipher, entry=entry, reason=reason, user_id=ctx.user_id, ip=client_ip(request)
+        )
+    except suppression.SuppressionError as exc:
+        db.rollback()
+        return _privacy_page(request, db, ctx, str(exc), None)
+    db.commit()
+    who = f"{released} customer{'' if released == 1 else 's'}"
+    return _privacy_page(request, db, ctx, None, f"Opt-out removed. {who} can be researched again.")
 
 
 @router.post("/customers/{customer_id}/deletion-request", dependencies=[Csrf])

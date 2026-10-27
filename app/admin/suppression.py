@@ -1,14 +1,15 @@
 """Suppression list (FR-24): opted-out people and businesses are never researched again."""
 
 import uuid
+from dataclasses import dataclass
 from typing import Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app import audit
 from app.intake.normalize import company_key, normalize_email, normalize_phone, normalize_website
-from app.models import Customer, CustomerPii, ResearchRun, SuppressionEntry
+from app.models import Customer, CustomerPii, ImportBatch, ResearchRun, SuppressionEntry
 from app.pii.crypto import PiiCipher
 
 Kind = Literal["email", "phone", "domain", "company"]
@@ -70,6 +71,85 @@ def is_suppressed(db: Session, cipher: PiiCipher, customer: Customer) -> bool:
     )
 
 
+def _matching(db: Session, cipher: PiiCipher, kind: Kind, value_hash: str) -> list[Customer]:
+    """Customers not yet suppressed that this entry would catch."""
+    return [
+        customer
+        for customer in db.scalars(select(Customer).where(Customer.suppressed.is_(False)))
+        if (kind, value_hash) in keys_for(db, cipher, customer)
+    ]
+
+
+@dataclass
+class Preview:
+    customers: int
+    lists: list[str]
+    queued: int  # research runs that would be cancelled
+    already_listed: bool
+
+
+def preview(
+    db: Session, cipher: PiiCipher, *, kind: Kind, value: str, country: str | None = None
+) -> Preview:
+    """What adding this opt-out would do, before anything changes."""
+    value_hash = cipher.blind_index(kind, normalized(kind, value, country))
+    hit = _matching(db, cipher, kind, value_hash)
+    ids = [c.id for c in hit]
+    lists = sorted(
+        set(
+            db.scalars(
+                select(ImportBatch.file_name).where(ImportBatch.id.in_({c.batch_id for c in hit}))
+            )
+        )
+    )
+    queued = len(
+        db.scalars(
+            select(ResearchRun.id).where(
+                ResearchRun.customer_id.in_(ids), ResearchRun.status == "queued"
+            )
+        ).all()
+    ) if ids else 0  # fmt: skip
+    listed = db.scalar(
+        select(SuppressionEntry.id).where(
+            SuppressionEntry.kind == kind, SuppressionEntry.value_hash == value_hash
+        )
+    )
+    return Preview(len(hit), lists, queued, listed is not None)
+
+
+def remove(
+    db: Session,
+    cipher: PiiCipher,
+    *,
+    entry: SuppressionEntry,
+    reason: str,
+    user_id: uuid.UUID,
+    ip: str | None,
+) -> int:
+    """Take an opt-out off the list. Customers it alone kept out can be researched again;
+    returns how many. The reason is kept in the audit log."""
+    if not reason.strip():
+        raise SuppressionError("Say why the opt-out is being removed")
+    kind = entry.kind
+    db.execute(delete(SuppressionEntry).where(SuppressionEntry.id == entry.id))
+    db.flush()
+    released = 0
+    for customer in db.scalars(select(Customer).where(Customer.suppressed.is_(True))):
+        if not is_suppressed(db, cipher, customer):
+            customer.suppressed = False
+            released += 1
+    audit.record(
+        db,
+        tenant_id=entry.tenant_id,
+        user_id=user_id,
+        action="suppression.removed",
+        target=str(entry.id),
+        ip=ip,
+        details={"kind": kind, "reason": reason.strip()[:200], "customers_released": released},
+    )
+    return released
+
+
 def add(
     db: Session,
     cipher: PiiCipher,
@@ -98,15 +178,14 @@ def add(
             )
         )
     hit = 0
-    for customer in db.scalars(select(Customer).where(Customer.suppressed.is_(False))):
-        if any(h == value_hash and k == kind for k, h in keys_for(db, cipher, customer)):
-            customer.suppressed = True
-            hit += 1
-            db.execute(
-                update(ResearchRun)
-                .where(ResearchRun.customer_id == customer.id, ResearchRun.status == "queued")
-                .values(status="cancelled")
-            )
+    for customer in _matching(db, cipher, kind, value_hash):
+        customer.suppressed = True
+        hit += 1
+        db.execute(
+            update(ResearchRun)
+            .where(ResearchRun.customer_id == customer.id, ResearchRun.status == "queued")
+            .values(status="cancelled")
+        )
     audit.record(
         db,
         tenant_id=tenant_id,

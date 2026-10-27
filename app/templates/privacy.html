@@ -17,15 +17,40 @@
       {% if entries %}
       {% if entries_total > entries|length %}<p class="small muted">Newest {{ entries|length }} of {{ "{:,}".format(entries_total) }} opt-outs.</p>{% endif %}
       <ul class="list">
-        {% for kind, reason, created in entries %}
-        <li><span class="grow"><span class="primary">By {{ kind }}</span><span class="small muted" style="display:block">{{ reason }}</span></span><span class="small muted">{{ ui.when(created, time=false) }}</span></li>
+        {% for e in entries %}
+        <li>
+          <span class="grow"><span class="primary">By {{ e.kind }}</span><span class="small muted" style="display:block">{{ e.reason }}</span></span>
+          <span class="small muted">{{ ui.when(e.created_at, time=false) }}</span>
+          <button type="button" class="btn small quiet" popovertarget="optout-{{ e.id }}" aria-label="Remove this opt-out">{{ ui.icon("more") }}</button>
+          <div class="menu-panel" popover id="optout-{{ e.id }}">
+            <form method="post" action="/admin/suppression/{{ e.id }}/remove" style="padding:8px 12px" data-confirm="Remove this opt-out? Customers it kept out can be researched again.">
+              {{ ui.csrf() }}<label class="tiny muted" for="rr-{{ e.id }}">Why remove it? (kept in the log)</label>
+              <input id="rr-{{ e.id }}" name="reason" class="small-input" required maxlength="200" placeholder="e.g. Added by mistake" style="margin:6px 0 8px">
+              <button class="btn small danger-text" style="width:100%">Remove opt-out</button>
+            </form>
+          </div>
+        </li>
         {% endfor %}
       </ul>
       {% else %}
       {{ ui.empty("shield", "No opt-outs", "Add one when a customer asks not to be contacted or researched.") }}
       {% endif %}
     </div>
-    <form class="tile" method="post" action="/admin/suppression" data-busy="Adding…">
+    {% if pending %}
+    {% set impact = pending.impact %}
+    <form class="tile" method="post" action="/admin/suppression" data-busy="Adding…" id="optout-preview">
+      {{ ui.csrf() }}<input type="hidden" name="confirm" value="true">
+      {% for f in ("kind", "value", "reason", "country") %}<input type="hidden" name="{{ f }}" value="{{ pending[f] }}">{% endfor %}
+      <h3 class="subtitle" style="margin-bottom:10px">Check before adding</h3>
+      {% if impact.already_listed %}<p class="small">This {{ pending.kind }} is already on the list.</p>{% endif %}
+      <p>This opt-out skips <b>{{ impact.customers }} customer{{ "s" if impact.customers != 1 }}</b>{% if impact.lists %} in {{ impact.lists|length }} list{{ "s" if impact.lists|length != 1 }}{% endif %}.</p>
+      {% if impact.lists %}<p class="small muted" style="margin:4px 0 0">{{ impact.lists[:5]|join(", ") }}{% if impact.lists|length > 5 %} and {{ impact.lists|length - 5 }} more{% endif %}</p>{% endif %}
+      {% if impact.queued %}<p class="small" style="margin-top:8px">{{ impact.queued }} queued research run{{ "s" if impact.queued != 1 }} will be cancelled.</p>{% endif %}
+      <p class="small muted" style="margin-top:8px">Future uploads that match are skipped too.</p>
+      <div class="form-actions"><button class="btn">Add opt-out</button><a class="btn quiet" href="/admin/privacy">Cancel</a></div>
+    </form>
+    {% else %}
+    <form class="tile" method="post" action="/admin/suppression">
       {{ ui.csrf() }}
       <h3 class="subtitle" style="margin-bottom:18px">Add an opt-out</h3>
       <label class="field"><span>Match by</span>
@@ -34,14 +59,44 @@
       <label class="field"><span>Country</span><input id="country" name="country" maxlength="2" placeholder="IN" style="max-width:90px">
         <span class="hint">Only for phone numbers without a + prefix.</span></label>
       <label class="field"><span>Reason</span><input id="reason" name="reason" value="Opt-out request" maxlength="200"></label>
-      <button class="btn" style="width:100%">Add opt-out</button>
+      <button class="btn" style="width:100%">Check who it affects</button>
     </form>
+    {% endif %}
   </div>
 </section>
 
 <section class="section" aria-labelledby="del-title">
   <div class="section-head"><h2 id="del-title" class="title">Erasure requests</h2></div>
-  <p class="small muted">Erase within 30 days of the request: the customer, contact details, reports, facts, cached posts and pages. Start a request from the customer's report.</p>
+  <p class="small muted">Erase within 30 days of the request: the customer, contact details, reports, facts, cached posts and pages. Find the customer here, or use "Request erasure" in any customer list.</p>
+  <form method="get" action="/admin/privacy#del-title" class="searchbar" role="search" style="margin:16px 0">
+    <label class="visually-hidden" for="privacy-q">Find a customer</label>
+    <input id="privacy-q" type="search" name="q" value="{{ q }}" placeholder="Company, website, city or customer ID" maxlength="200">
+    <button class="btn small">Find</button>
+  </form>
+  {% if q %}
+  {% if found %}
+  <ul class="list" aria-label="Matching customers" style="margin-bottom:24px">
+    {% for c, list_name in found %}
+    <li style="flex-wrap:wrap">
+      <span class="grow" style="min-width:220px"><span class="primary">{{ c.company_name or "(no company name)" }}</span>
+        <span class="small muted" style="display:block">{{ list_name }}, row {{ c.source_row }}{% if c.city %} · {{ c.city }}{% endif %}</span></span>
+      <a class="btn small quiet" href="/customers/{{ c.id }}/access-export.json">{{ ui.icon("download") }}Export data</a>
+      {% if c.id in requested %}{{ ui.badge("Erasure requested", "orange") }}
+      {% else %}
+      <form method="post" action="/customers/{{ c.id }}/deletion-request" class="row" style="gap:8px" data-confirm="Request erasure for {{ c.company_name or 'this customer' }}?">
+        {{ ui.csrf() }}<input type="hidden" name="reason" value="Erasure request">
+        <label class="check small"><input type="checkbox" name="suppress" value="true" checked> Opt out too</label>
+        <button class="btn small danger-text">Request erasure</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if found|length >= 20 %}<p class="small muted">First 20 matches. Search more precisely to narrow them.</p>{% endif %}
+  {% else %}
+  <p class="small muted" style="margin-bottom:24px">No customer matches “{{ q }}”.</p>
+  {% endif %}
+  {% endif %}
   {% if requests %}
   {% if requests_total > requests|length %}<p class="small muted">Newest {{ requests|length }} of {{ "{:,}".format(requests_total) }} requests.</p>{% endif %}
   <ul class="list">
@@ -67,7 +122,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  {{ ui.empty("check-circle", "No requests", "Erasure requests made from a report appear here.") }}
+  {{ ui.empty("check-circle", "No requests", "Erasure requests appear here once someone asks.") }}
   {% endif %}
 </section>
 {% endblock %}

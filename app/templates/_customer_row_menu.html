@@ -10,6 +10,9 @@
 {% if cp.profiles.get(c.id) and run and run.status not in ("queued", "running") %}
 <form method="post" action="/customers/{{ c.id }}/refresh-social">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Fetch new social posts</button></form>
 {% endif %}
+{% if auth.role == "admin" %}
+<form method="post" action="/customers/bulk" data-confirm="Request erasure for {{ c.company_name or 'this customer' }}? You complete it from the Privacy page within 30 days.">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ bulk_next }}"><input type="hidden" name="customer_ids" value="{{ c.id }}"><button name="action" value="erase" class="danger-text">{{ ui.icon("shield") }}Request erasure</button></form>
+{% endif %}
 <form method="post" action="/customers/{{ c.id }}/profiles" style="padding:8px 12px">
   {{ ui.csrf() }}
   <label class="tiny muted" for="p-{{ c.id }}">Add a social profile by URL</label>

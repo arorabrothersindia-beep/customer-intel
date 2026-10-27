@@ -224,15 +224,18 @@ def test_opt_out_suppresses_existing_and_future_customers(cipher: PiiCipher) -> 
         db.commit()
     admin = _client("admin@lgd.test")
 
-    response = admin.post(
-        "/admin/suppression",
-        data={
-            "csrf_token": _csrf(admin, "/admin/privacy"),
-            "kind": "email",
-            "value": f"  {REAL_EMAIL.upper()} ",
-            "reason": "Asked by phone",
-        },
-    )
+    form = {
+        "csrf_token": _csrf(admin, "/admin/privacy"),
+        "kind": "email",
+        "value": f"  {REAL_EMAIL.upper()} ",
+        "reason": "Asked by phone",
+    }
+    preview = admin.post("/admin/suppression", data=form)
+    assert "skips <b>1 customer</b> in 1 list" in preview.text
+    assert 'name="confirm" value="true"' in preview.text
+    with system_session() as db:  # nothing changes until confirmed
+        assert db.scalar(select(func.count()).select_from(SuppressionEntry)) == 0
+    response = admin.post("/admin/suppression", data=form | {"confirm": "true"})
     assert "1 existing customer(s) suppressed" in response.text
     assert REAL_EMAIL not in admin.get("/admin/privacy").text  # the list shows no values
     with system_session() as db:
@@ -248,8 +251,9 @@ def test_opt_out_suppresses_existing_and_future_customers(cipher: PiiCipher) -> 
     for kind, value in (("domain", "other.in"), ("company", "Third Gems Pvt Ltd")):
         admin.post(
             "/admin/suppression",
-            data={"csrf_token": _csrf(admin, "/admin/privacy"), "kind": kind, "value": value},
-        )
+            data={"csrf_token": _csrf(admin, "/admin/privacy"), "kind": kind, "value": value,
+                  "confirm": "true"},
+        )  # fmt: skip
     _upload(admin, "Company,Country\nThird Gems,IN\n")
     with system_session() as db:
         flags = dict(db.execute(select(Customer.company_name, Customer.suppressed)).all())
@@ -268,6 +272,51 @@ def test_opt_out_suppresses_existing_and_future_customers(cipher: PiiCipher) -> 
             .where(ResearchRun.batch_id == uuid.UUID(batch_id))
         )
     assert queued == 0
+
+    # Removing an opt-out needs a reason, is logged, and frees the customers it held back.
+    with system_session() as db:
+        email_entry = db.scalars(
+            select(SuppressionEntry).where(SuppressionEntry.kind == "email")
+        ).one()
+    no_reason = admin.post(
+        f"/admin/suppression/{email_entry.id}/remove",
+        data={"csrf_token": _csrf(admin, "/admin/privacy")},
+    )
+    assert no_reason.status_code == 400
+    removed = admin.post(
+        f"/admin/suppression/{email_entry.id}/remove",
+        data={"csrf_token": _csrf(admin, "/admin/privacy"), "reason": "Added by mistake"},
+    )
+    assert "2 customers can be researched again" in removed.text
+    with system_session() as db:
+        flags = dict(db.execute(select(Customer.company_name, Customer.suppressed)).all())
+        log = db.scalars(select(AuditLog).where(AuditLog.action == "suppression.removed")).one()
+    assert (flags["Acme Again"], flags["Other Co"]) == (False, True)  # domain opt-out stays
+    assert (log.details or {})["reason"] == "Added by mistake"
+
+
+def test_erasure_can_start_from_privacy_search_or_a_list(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_report_customer(seed, cipher)
+    admin = _client("admin@lgd.test")
+
+    found = admin.get("/admin/privacy?q=acme").text
+    assert f'action="/customers/{customer_id}/deletion-request"' in found
+    assert f"/customers/{customer_id}/access-export.json" in found
+    assert "No customer matches" in admin.get("/admin/privacy?q=nobody-here").text
+
+    admin.post(
+        f"/customers/{customer_id}/deletion-request",
+        data={"csrf_token": _csrf(admin, "/admin/privacy"), "reason": "Erasure request"},
+    )
+    assert "Erasure requested" in admin.get("/admin/privacy?q=acme").text
+
+    with system_session() as db:
+        batch_id = db.scalars(select(Customer.batch_id)).one()
+    rows = admin.get(f"/batches/{batch_id}").text
+    assert 'value="erase"' in rows  # row menu offers erasure to admins
+    add_user(seed, "lead@lgd.test", "lead")
+    assert 'value="erase"' not in _client("lead@lgd.test").get(f"/batches/{batch_id}").text
 
 
 def test_erasure_removes_everything_and_keeps_only_anonymous_records(cipher: PiiCipher) -> None:
