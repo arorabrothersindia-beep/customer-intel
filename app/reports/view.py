@@ -323,3 +323,37 @@ def latest_post(db: Session, customer_id: uuid.UUID) -> tuple[SocialPost, str] |
         .limit(1)
     ).first()
     return (row[0], row[1]) if row else None
+
+
+def report_versions(db: Session, customer_id: uuid.UUID) -> list[Report]:
+    """Every version of a customer's report, newest first."""
+    return list(
+        db.scalars(
+            select(Report).where(Report.customer_id == customer_id).order_by(Report.version.desc())
+        )
+    )
+
+
+def what_changed(before: ReportView, after: ReportView) -> list[str]:
+    """Plain-English differences between two versions of a report, for the version picker."""
+    changes: list[str] = []
+    if before.profile_version != after.profile_version and after.profile_version:
+        was = f" (was version {before.profile_version})" if before.profile_version else ""
+        changes.append(f"Uses products version {after.profile_version}{was}")
+    old_opps = {o.title for o in before.opportunities}
+    new_opps = {o.title for o in after.opportunities}
+    changes += [f"New opportunity: {t}" for t in sorted(new_opps - old_opps)]
+    changes += [f"Dropped opportunity: {t}" for t in sorted(old_opps - new_opps)]
+    if (before.opener and before.opener.text) != (after.opener and after.opener.text):
+        changes.append("New opener" if after.opener else "No opener any more")
+    old_points = {p.text for p in before.talking_points}
+    new_points = {p.text for p in after.talking_points}
+    added, removed = len(new_points - old_points), len(old_points - new_points)
+    if added or removed:
+        changes.append(f"Talking points: {added} new, {removed} dropped")
+    if before.run.id != after.run.id:
+        diff = after.claim_count - before.claim_count
+        changes.append(
+            "Researched again: " + (f"{diff:+d} facts" if diff else "same number of facts")
+        )
+    return changes or ["Same content, written again"]

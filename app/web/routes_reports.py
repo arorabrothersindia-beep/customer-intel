@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app import audit
@@ -19,7 +19,15 @@ from app.reports.exports import (
     to_csv,
     to_xlsx,
 )
-from app.reports.view import build_view, latest_post, latest_report, report_neighbours
+from app.reports.profile import latest_profile
+from app.reports.view import (
+    build_view,
+    latest_post,
+    latest_report,
+    report_neighbours,
+    report_versions,
+    what_changed,
+)
 from app.research.queue import regenerate_report
 from app.web.deps import (
     Auth,
@@ -48,8 +56,14 @@ def _customer(db: Db, customer_id: uuid.UUID) -> Customer:
     return customer
 
 
-def _view(db: Db, customer: Customer):
-    report = latest_report(db, customer.id)
+Version = Annotated[int | None, Query(ge=1)]
+
+
+def _view(db: Db, customer: Customer, version: int | None = None):
+    if version is None:
+        report = latest_report(db, customer.id)
+    else:
+        report = next((r for r in report_versions(db, customer.id) if r.version == version), None)
     if report is None:
         raise HTTPException(status_code=404, detail="No report yet for this customer")
     return build_view(db, customer, report)
@@ -69,11 +83,25 @@ def _slug(customer: Customer) -> str:
 
 
 def _report_page(
-    request: Request, db: Db, ctx: AuthContext, customer: Customer, contact: Contact | None
+    request: Request,
+    db: Db,
+    ctx: AuthContext,
+    customer: Customer,
+    contact: Contact | None,
+    version: int | None = None,
 ) -> Response:
-    return render(request, "report.html", ctx, v=_view(db, customer), contact=contact,
-                  around=report_neighbours(db, customer),
-                  batch=db.get(ImportBatch, customer.batch_id))  # fmt: skip
+    view = _view(db, customer, version)
+    versions = report_versions(db, customer.id)
+    earlier = next((r for r in versions if r.version < view.report.version), None)
+    products = latest_profile(db)
+    return render(
+        request, "report.html", ctx, v=view, contact=contact,
+        around=report_neighbours(db, customer), batch=db.get(ImportBatch, customer.batch_id),
+        versions=versions, latest_version=versions[0].version,
+        changes=what_changed(build_view(db, customer, earlier), view) if earlier else [],
+        earlier_version=earlier.version if earlier else None,
+        products_now=products.version if products else None,
+    )  # fmt: skip
 
 
 def _brief_page(
@@ -104,8 +132,10 @@ def brief_reveal_contact(
 
 
 @router.get("/customers/{customer_id}/report")
-def report_page(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
-    return _report_page(request, db, ctx, _customer(db, customer_id), None)
+def report_page(
+    request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID, version: Version = None
+) -> Response:
+    return _report_page(request, db, ctx, _customer(db, customer_id), None, version)
 
 
 @router.post("/customers/{customer_id}/contact", dependencies=[Csrf])
@@ -122,9 +152,11 @@ def reveal_contact(
 
 
 @router.get("/customers/{customer_id}/report.pdf")
-def report_pdf(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
+def report_pdf(
+    request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID, version: Version = None
+) -> Response:
     customer = _customer(db, customer_id)
-    view = _view(db, customer)
+    view = _view(db, customer, version)
     html = templates.get_template("report_print.html").render(v=view, printable=True)
     try:
         pdf = render_pdf(html)
@@ -135,9 +167,11 @@ def report_pdf(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> R
 
 
 @router.get("/customers/{customer_id}/report.docx")
-def report_docx(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
+def report_docx(
+    request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID, version: Version = None
+) -> Response:
     customer = _customer(db, customer_id)
-    view = _view(db, customer)
+    view = _view(db, customer, version)
     _audit_export(db, ctx, request, "export.report_docx", customer.id)
     return _file(render_docx(view), DOCX, f"{_slug(customer)}-report-v{view.report.version}.docx")
 

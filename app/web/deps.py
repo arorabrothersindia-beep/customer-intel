@@ -106,6 +106,24 @@ def done_message(code: str | None, n: str | None = None) -> str | None:
     return message.replace("{n}", f"{count:,}").replace("(s)", "" if count == 1 else "s")
 
 
+def ago(value: dt.datetime | None) -> str:
+    """'today', 'yesterday', '15 days ago', '3 months ago': how fresh something is."""
+    if value is None:
+        return ""
+    days = (dt.datetime.now(dt.UTC) - value).days
+    if days <= 0:
+        return "today"
+    if days == 1:
+        return "yesterday"
+    if days < 45:
+        return f"{days} days ago"
+    if days < 365:
+        return f"{round(days / 30)} months ago"
+    years = round(days / 365)
+    return f"{years} year{'s' if years != 1 else ''} ago"
+
+
+templates.env.filters["ago"] = ago
 templates.env.globals["done_message"] = done_message  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly
 

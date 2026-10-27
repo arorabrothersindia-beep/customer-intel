@@ -19,8 +19,9 @@
       <details class="menu">
         <summary class="btn small">{{ ui.icon("download") }}Download</summary>
         <div class="menu-panel">
-          <a href="/customers/{{ v.customer.id }}/report.pdf">{{ ui.icon("doc") }}PDF</a>
-          <a href="/customers/{{ v.customer.id }}/report.docx">{{ ui.icon("doc") }}Word document</a>
+          {% set vq = ("?version=" ~ v.report.version) if v.report.version != latest_version else "" %}
+          <a href="/customers/{{ v.customer.id }}/report.pdf{{ vq }}">{{ ui.icon("doc") }}PDF</a>
+          <a href="/customers/{{ v.customer.id }}/report.docx{{ vq }}">{{ ui.icon("doc") }}Word document</a>
         </div>
       </details>
     </div>
@@ -36,11 +37,40 @@
   <p class="meta">
     {% if v.customer.resolved_website %}<a href="{{ v.customer.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ v.customer.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
     {{ [v.customer.city, v.customer.country]|select|join(", ") or "Location unknown" }}
-    · Report {{ v.report.version }}, {{ ui.when(v.report.created_at, time=false) }}
+    · Version {{ v.report.version }}, written {{ v.report.created_at|ago }}
+    · facts researched {{ v.run.created_at|ago }}
   </p>
+  {% if versions|length > 1 %}
+  <details class="menu version-menu">
+    <summary class="textlink small">{{ versions|length }} versions{{ ui.icon("chevron-down") }}</summary>
+    <div class="menu-panel">
+      {% for r in versions %}
+      <a href="/customers/{{ v.customer.id }}/report{% if r.version != latest_version %}?version={{ r.version }}{% endif %}" {% if r.version == v.report.version %}aria-current="page"{% endif %}>Version {{ r.version }} · {{ ui.when(r.created_at, time=false) }}{% if r.version == latest_version %} (latest){% endif %}</a>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
   {% if v.summary %}<p class="summary">{{ v.summary.text }}{{ refs(v.summary.refs) }}</p>
   {% else %}<p class="summary muted">Not enough verified facts for a summary yet.</p>{% endif %}
 </header>
+
+{% if v.report.version != latest_version %}
+<div style="margin-top:24px">{{ ui.notice("You're viewing version " ~ v.report.version ~ " of " ~ latest_version ~ ". Contact details and downloads are for this version's content.", "info") }}
+  <a class="textlink small" href="/customers/{{ v.customer.id }}/report">See the latest version{{ ui.icon("chevron-right") }}</a></div>
+{% elif products_now and v.profile_version and products_now > v.profile_version %}
+<div class="notice info" role="status" style="margin-top:24px">{{ ui.icon("info") }}
+  <div><p>Written with products version {{ v.profile_version }}; you now have version {{ products_now }}.</p>
+    {% if auth.role in ("admin", "lead") %}
+    <form method="post" action="/customers/{{ v.customer.id }}/regenerate" style="margin-top:8px">{{ ui.csrf() }}<button class="btn small secondary">{{ ui.icon("refresh") }}Rewrite with current products</button></form>
+    {% else %}<p class="small" style="margin-top:4px">Ask a sales lead to rewrite it.</p>{% endif %}</div>
+</div>
+{% endif %}
+{% if changes %}
+<details class="disclosure tile" style="margin-top:24px">
+  <summary class="small">{{ ui.icon("chevron-right") }}What changed since version {{ earlier_version }}</summary>
+  <ul class="checks disclosure-body">{% for c in changes %}<li>{{ ui.icon("info") }}<span>{{ c }}</span></li>{% endfor %}</ul>
+</details>
+{% endif %}
 
 <div class="grid-2" style="margin-top:48px">
   <section class="tile contact-card" aria-labelledby="contact-title">
@@ -172,7 +202,7 @@ If they say:
           <div class="mobile-badge">{{ ui.badge(c.status|capitalize ~ (", from image" if c.basis == "image" else ""), "green" if c.status == "verified" else "orange") }}{% if c.stale %} {{ ui.badge("Older than 6 months", "red") }}{% endif %}</div>
           {% for e in c.evidence if e.quote_found or e.image_description %}
           <p class="quote">{% if e.quote %}“{{ e.quote }}”{% else %}Image: {{ e.image_description }}{% endif %}
-            <br>{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}<span class="tiny">{{ e.label }}</span>{% endif %}</p>
+            <br>{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}<span class="tiny">{{ e.label }}</span>{% endif %}{% if e.kind == "page" and e.date %}<span class="tiny muted"> · read {{ ui.when(e.date, time=false) }}</span>{% endif %}</p>
           {% endfor %}
           <form class="rate" method="post" action="/feedback">
             {{ ui.csrf() }}<input type="hidden" name="claim_id" value="{{ c.id }}">

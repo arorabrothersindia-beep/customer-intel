@@ -11,6 +11,7 @@
   <p class="small muted" style="margin:6px 0 0">
     {% if v.customer.resolved_website %}<a href="{{ v.customer.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ v.customer.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
     {{ [v.customer.city, v.customer.country]|select|join(", ") or "Location unknown" }}
+    · researched {{ v.run.created_at|ago }}
   </p>
 </header>
 

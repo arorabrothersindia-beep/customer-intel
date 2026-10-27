@@ -370,3 +370,41 @@ def test_call_brief_fits_one_screen_and_steps_through_the_list(cipher: PiiCipher
     report_page = rep.get(f"/customers/{customer_id}/report").text
     assert f'href="/customers/{later[0]}/report" rel="next"' in report_page
     assert f'href="/customers/{customer_id}/brief"' in report_page
+
+
+def test_report_shows_freshness_and_older_versions(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_customer_with_claims(seed, cipher)
+    admin = _client("admin@lgd.test")
+    save_profile_via_ui(admin)
+    run_pipeline(PitchModel())
+    url = f"/customers/{customer_id}/report"
+
+    first = admin.get(url).text
+    assert "Version 1, written today" in first
+    assert "read " in first  # each page quote says when it was read
+    assert "version-menu" not in first  # one version: no picker
+
+    save_profile_via_ui(admin)  # products move to version 2
+    stale = admin.get(url).text
+    assert "Written with products version 1; you now have version 2." in stale
+    assert f'action="/customers/{customer_id}/regenerate"' in stale
+
+    rewrite = admin.post(
+        f"/customers/{customer_id}/regenerate", data={"csrf_token": _csrf(admin, url)}
+    )
+    assert rewrite.status_code == 303
+    run_pipeline(PitchModel())
+
+    latest = admin.get(url).text
+    assert "Version 2, written today" in latest
+    assert "2 versions" in latest
+    assert "What changed since version 1" in latest
+    assert "Uses products version 2 (was version 1)" in latest
+    assert "you now have version" not in latest
+
+    older = admin.get(f"{url}?version=1").text
+    assert "viewing version 1 of 2" in older
+    assert f"/customers/{customer_id}/report.docx?version=1" in older
+    assert admin.get(f"/customers/{customer_id}/report.docx?version=1").status_code == 200
+    assert admin.get(f"{url}?version=9", headers={"accept": "text/html"}).status_code == 404
