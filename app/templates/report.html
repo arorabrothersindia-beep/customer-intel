@@ -7,7 +7,7 @@
 <nav class="localnav" aria-label="Report">
   <div class="bar">
     <span class="crumb hide-sm"><a href="/batches/{{ v.customer.batch_id }}#customers">{{ batch.file_name if batch else "List" }}</a> ›</span>
-    <h1>{{ v.customer.company_name or "Customer" }}</h1>
+    <p class="ln-title" aria-hidden="true">{{ v.customer.company_name or "Customer" }}</p>
     <div class="tabs">
       <a href="#opportunities">Opportunities</a>
       <a href="#pitch">Pitch</a>
@@ -31,7 +31,7 @@
 {% if request.query_params.get("thanks") %}<div id="feedback">{{ ui.notice("Thanks, your feedback was saved.", "success") }}</div>{% endif %}
 
 <header class="report-hero intro">
-  <h2 class="display">{{ v.customer.company_name or "Customer" }}</h2>
+  <h1 class="display">{{ v.customer.company_name or "Customer" }}</h1>
   <p class="meta">
     {% if v.customer.resolved_website %}<a href="{{ v.customer.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ v.customer.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
     {{ [v.customer.city, v.customer.country]|select|join(", ") or "Location unknown" }}
