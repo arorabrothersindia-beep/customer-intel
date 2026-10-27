@@ -1,3 +1,4 @@
+import datetime as dt
 import hashlib
 import hmac
 import uuid
@@ -59,6 +60,19 @@ DONE_MESSAGES: dict[str, str] = {
     "twostep_reset": "Two-step sign-in reset. They set it up again at next sign-in.",
     "password_changed": "Password changed. Other devices were signed out.",
 }
+
+
+def slugify(text: str | None, fallback: str) -> str:
+    """File-name-safe slug: 'Acme Jewels, LLC.xlsx' -> 'acme-jewels-llc-xlsx'."""
+    base = "".join(ch if ch.isalnum() else "-" for ch in (text or ""))
+    return "-".join(filter(None, base.lower().split("-")))[:60] or fallback
+
+
+def download_name(subject: str | None, what: str, extension: str) -> str:
+    """Readable download names: '<subject>-<what>-<yyyy-mm-dd>.<ext>'."""
+    stem = (subject or "").rsplit(".", 1)[0] if subject and "." in subject else subject
+    today = dt.date.today().isoformat()
+    return f"{slugify(stem, 'export')}-{what}-{today}.{extension}"
 
 
 def done_message(code: str | None) -> str | None:

@@ -36,7 +36,17 @@ from app.models import (
 from app.reports.profile import latest_profile
 from app.research.budget import estimate
 from app.research.queue import TERMINAL
-from app.web.deps import AppSettings, Auth, Cipher, Csrf, Db, client_ip, render, require_role
+from app.web.deps import (
+    AppSettings,
+    Auth,
+    Cipher,
+    Csrf,
+    Db,
+    client_ip,
+    download_name,
+    render,
+    require_role,
+)
 
 router = APIRouter()
 Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
@@ -530,5 +540,8 @@ def needs_fixing(request: Request, db: Db, ctx: Lead, batch_id: uuid.UUID) -> Re
     return Response(
         content="﻿" + body,  # BOM so Excel opens UTF-8 correctly
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="needs-fixing-{batch.id}.csv"'},
+        headers={
+            "Content-Disposition": "attachment; filename="
+            f'"{download_name(batch.file_name, "rows-to-fix", "csv")}"'
+        },
     )

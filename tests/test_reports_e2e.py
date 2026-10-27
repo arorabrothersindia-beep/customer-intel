@@ -148,7 +148,7 @@ def _csrf(client: TestClient, path: str) -> str:
     return match.group(1)
 
 
-def _save_profile(client: TestClient, products: str = PRODUCTS) -> int:
+def save_profile_via_ui(client: TestClient, products: str = PRODUCTS) -> int:
     return client.post(
         "/admin/product-profile",
         data={"csrf_token": _csrf(client, "/admin/product-profile"),
@@ -159,7 +159,7 @@ def _save_profile(client: TestClient, products: str = PRODUCTS) -> int:
     ).status_code  # fmt: skip
 
 
-def _run(model: PitchModel) -> None:
+def run_pipeline(model: PitchModel) -> None:
     settings = get_settings()
     drain(worker_id="w1", fetcher=None, settings=settings, llm=Router(model, settings),  # pyright: ignore[reportArgumentType]
           steps=DEFAULT_STEPS)  # fmt: skip
@@ -169,10 +169,10 @@ def test_report_keeps_only_backed_content(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
     seed_customer_with_claims(seed, cipher)
     admin = _client("admin@lgd.test")
-    assert _save_profile(admin) == 303
+    assert save_profile_via_ui(admin) == 303
     model = PitchModel()
 
-    _run(model)
+    run_pipeline(model)
 
     prompt = model.requests[0]["content"][0]["text"]
     assert "Has 500 employees" not in prompt  # unverified never reaches the model
@@ -206,8 +206,8 @@ def test_report_page_contact_reveal_and_exports(cipher: PiiCipher) -> None:
     customer_id = seed_customer_with_claims(seed, cipher)
     add_user(seed, "rep@lgd.test", "rep")
     admin = _client("admin@lgd.test")
-    _save_profile(admin)
-    _run(PitchModel())
+    save_profile_via_ui(admin)
+    run_pipeline(PitchModel())
 
     rep = _client("rep@lgd.test")
     page = rep.get(f"/customers/{customer_id}/report")
@@ -264,7 +264,7 @@ def test_no_profile_means_no_pitch_and_regenerate_after_saving(cipher: PiiCipher
     customer_id = seed_customer_with_claims(seed, cipher)
     model = PitchModel()
 
-    _run(model)
+    run_pipeline(model)
 
     assert model.requests == []
     with system_session() as db:
@@ -273,13 +273,13 @@ def test_no_profile_means_no_pitch_and_regenerate_after_saving(cipher: PiiCipher
     assert "No product profile yet" in " ".join(run.gaps["items"])
 
     admin = _client("admin@lgd.test")
-    _save_profile(admin)
+    save_profile_via_ui(admin)
     response = admin.post(
         f"/customers/{customer_id}/regenerate",
         data={"csrf_token": _csrf(admin, f"/customers/{customer_id}/report")},
     )
     assert response.status_code == 303
-    _run(model)
+    run_pipeline(model)
 
     with system_session() as db:
         versions = sorted(db.scalars(select(Report.version)).all())
@@ -291,11 +291,12 @@ def test_product_profile_validation_and_versions() -> None:
     seed_tenant("LGD", "admin@lgd.test")
     admin = _client("admin@lgd.test")
 
-    assert _save_profile(admin, "only two | parts") == 400
-    assert _save_profile(admin, "A | x | y\nA | x | y") == 400  # bad and duplicate codes
-    assert _save_profile(admin) == 303
+    assert save_profile_via_ui(admin, "only two | parts") == 400
+    assert save_profile_via_ui(admin, "A | x | y\nA | x | y") == 400  # bad and duplicate codes
+    assert save_profile_via_ui(admin) == 303
     assert (
-        _save_profile(admin, PRODUCTS + "\nLGD-FAN | Fancy colours | Pink and blue stones") == 303
+        save_profile_via_ui(admin, PRODUCTS + "\nLGD-FAN | Fancy colours | Pink and blue stones")
+        == 303
     )
     page = admin.get("/admin/product-profile")
     assert "Current version: 2" in page.text
@@ -305,8 +306,8 @@ def test_product_profile_validation_and_versions() -> None:
 def test_reports_are_tenant_scoped(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
     customer_id = seed_customer_with_claims(seed, cipher)
-    _save_profile(_client("admin@lgd.test"))
-    _run(PitchModel())
+    save_profile_via_ui(_client("admin@lgd.test"))
+    run_pipeline(PitchModel())
     seed_tenant("Other", "admin@other.test")
     intruder = _client("admin@other.test")
 

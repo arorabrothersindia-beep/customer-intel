@@ -65,10 +65,10 @@
         <div class="estimate" aria-label="Cost estimate">
           {% if e and e.expected_inr is not none %}
           <p><b class="num">About Rs {{ "{:,.0f}".format(e.expected_inr) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
-          <p class="small muted">Rs {{ "%.2f"|format(e.per_customer_inr) }} each on average over your last {{ e.based_on }} researched. At most Rs {{ "{:,.0f}".format(e.worst_inr) }} (Rs {{ per_customer_cap }} cap per customer).</p>
+          <p class="small muted">Rs {{ "%.2f"|format(e.per_customer_inr) }} each on average over your last {{ e.based_on }} researched. At most Rs {{ "{:,.0f}".format(e.worst_inr) }} (limit of Rs {{ per_customer_cap }} per customer).</p>
           {% elif e %}
           <p><b class="num">At most Rs {{ "{:,.0f}".format(e.worst_inr) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
-          <p class="small muted">No cost history yet, so this is the cap of Rs {{ per_customer_cap }} per customer. Most cost far less.</p>
+          <p class="small muted">No cost history yet, so this assumes the limit of Rs {{ per_customer_cap }} per customer. Most cost far less.</p>
           {% endif %}
         </div>
         <label class="field"><span>Spending limit for this list</span>
@@ -177,7 +177,7 @@
           <button type="button" class="btn small quiet" popovertarget="row-menu-{{ c.id }}" aria-label="More for {{ c.company_name or 'customer' }}">{{ ui.icon("more") }}</button>
             <div class="menu-panel" popover id="row-menu-{{ c.id }}" style="min-width:280px">
               {% if c.id in reports and run and run.status not in ("queued", "running") %}
-              <form method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Rewrite report v{{ reports[c.id] }}</button></form>
+              <form method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Rewrite report (creates version {{ reports[c.id] + 1 }})</button></form>
               {% endif %}
               {% if profiles.get(c.id) and run and run.status not in ("queued", "running") %}
               <form method="post" action="/customers/{{ c.id }}/refresh-social">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Fetch new social posts</button></form>

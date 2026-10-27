@@ -39,7 +39,7 @@
 
 {% macro customer_badge(status) -%}
 {% set m = {
-  "ready": ("Ready", "green"), "needs_fix": ("Needs fixing", "orange"),
+  "ready": ("Ready to research", "green"), "needs_fix": ("Needs fixing", "orange"),
   "imported": ("Imported", ""), "merged": ("Merged", "")} %}
 {% set t = m.get(status, (status, "")) %}{{ badge(t[0], t[1]) }}
 {%- endmacro %}

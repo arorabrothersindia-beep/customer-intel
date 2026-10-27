@@ -28,7 +28,17 @@ from app.models import (
     Tenant,
 )
 from app.research.budget import month_spent
-from app.web.deps import AppSettings, Auth, Cipher, Csrf, Db, client_ip, render, require_role
+from app.web.deps import (
+    AppSettings,
+    Auth,
+    Cipher,
+    Csrf,
+    Db,
+    client_ip,
+    download_name,
+    render,
+    require_role,
+)
 
 router = APIRouter()
 Admin = Annotated[AuthContext, Depends(require_role("admin"))]
@@ -177,7 +187,10 @@ def access_export(
     return Response(
         content=body,
         media_type="application/json",
-        headers={"Content-Disposition": f'attachment; filename="access-export-{customer.id}.json"'},
+        headers={
+            "Content-Disposition": "attachment; filename="
+            f'"{download_name(customer.company_name, "data-export", "json")}"'
+        },
     )
 
 

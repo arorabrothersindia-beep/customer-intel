@@ -21,7 +21,17 @@ from app.reports.exports import (
 )
 from app.reports.view import build_view, latest_report
 from app.research.queue import regenerate_report
-from app.web.deps import Auth, Cipher, Csrf, Db, client_ip, render, require_role, templates
+from app.web.deps import (
+    Auth,
+    Cipher,
+    Csrf,
+    Db,
+    client_ip,
+    download_name,
+    render,
+    require_role,
+    templates,
+)
 
 router = APIRouter()
 Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
@@ -124,7 +134,7 @@ def batch_export(request: Request, db: Db, ctx: Lead, batch_id: uuid.UUID, fmt: 
         raise HTTPException(status_code=404)
     rows = batch_rows(db, batch.id, str(request.base_url).rstrip("/"))
     _audit_export(db, ctx, request, f"export.batch_{fmt}", batch.id)
-    name = f"customers-{batch.id}.{fmt}"
+    name = download_name(batch.file_name, "results", fmt)
     if fmt == "csv":
         return _file(to_csv(BATCH_COLUMNS, rows), "text/csv; charset=utf-8", name)
     return _file(to_xlsx(BATCH_COLUMNS, rows, "Customers"), XLSX, name)

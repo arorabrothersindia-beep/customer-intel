@@ -303,16 +303,16 @@ def test_report_offers_the_pitch_as_plain_text() -> None:
     from tests.test_reports_e2e import (
         PRODUCTS,
         PitchModel,
-        _run,
-        _save_profile,
+        run_pipeline,
+        save_profile_via_ui,
         seed_customer_with_claims,
     )
 
     seed = seed_tenant("A", "a@a.test")
     customer_id = seed_customer_with_claims(seed, PiiCipher(b"e" * 32, b"i" * 32))
     client = _signed_in(seed.admin_email)
-    assert _save_profile(client, PRODUCTS) == 303
-    _run(PitchModel())
+    assert save_profile_via_ui(client, PRODUCTS) == 303
+    run_pipeline(PitchModel())
 
     page = client.get(f"/customers/{customer_id}/report").text
     text = re.search(r'<pre hidden id="pitch-text">(.*?)</pre>', page, re.S)
@@ -320,3 +320,16 @@ def test_report_offers_the_pitch_as_plain_text() -> None:
     assert 'data-copy="pitch-text"' in page
     assert "Talking points:\n1. You design lab-grown engagement rings." in text.group(1)
     assert "<sup" not in text.group(1)  # no source numbers in the copy
+
+
+def test_downloads_have_readable_names() -> None:
+    import datetime as dt
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 1)  # file name "f.csv"
+    client = _signed_in(seed.admin_email)
+    today = dt.date.today().isoformat()
+    export = client.get(f"/batches/{batch_id}/export.xlsx")
+    assert f'filename="f-results-{today}.xlsx"' in export.headers["content-disposition"]
+    fixes = client.get(f"/batches/{batch_id}/needs-fixing.csv")
+    assert f'filename="f-rows-to-fix-{today}.csv"' in fixes.headers["content-disposition"]
