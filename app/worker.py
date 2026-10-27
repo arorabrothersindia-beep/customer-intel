@@ -19,7 +19,6 @@ from app.admin.retention import run_retention
 from app.config import Settings, get_settings
 from app.crawl.fetcher import Fetcher, PageFetcher
 from app.db.session import system_session
-from app.llm.anthropic_provider import AnthropicProvider
 from app.llm.router import Router
 from app.ops import alerts, health
 from app.research.pipeline import Step
@@ -48,6 +47,17 @@ def make_fetcher(settings: Settings) -> Fetcher:
 
 def make_router(settings: Settings) -> Router | None:
     if settings.anthropic_api_key is None:
+        return None
+    # Imported only when a key is set: the SDK ships a compiled helper (jiter) that Windows
+    # Smart App Control may block, and the rest of the worker must still run without it.
+    try:
+        from app.llm.anthropic_provider import AnthropicProvider
+    except ImportError as exc:
+        log.error(
+            "language model library could not load (%s); analysis is skipped. On Windows "
+            "with Smart App Control, run the worker in Docker: docker compose up -d worker",
+            exc,
+        )
         return None
     provider = AnthropicProvider(settings.anthropic_api_key.get_secret_value())
     return Router(provider, settings)
