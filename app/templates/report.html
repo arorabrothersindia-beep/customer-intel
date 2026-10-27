@@ -84,8 +84,19 @@
 </section>
 
 <section id="pitch" class="section" aria-labelledby="pitch-title">
-  <div class="section-head"><h2 id="pitch-title" class="headline">Pitch</h2></div>
+  <div class="section-head"><h2 id="pitch-title" class="headline">Pitch</h2>
+    {% if v.opener or v.talking_points %}<button type="button" class="btn small quiet js-only" data-copy="pitch-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy pitch</span></button>{% endif %}</div>
   {% if v.opener or v.talking_points %}
+<pre hidden id="pitch-text">{{ v.customer.company_name or "Customer" }}: pitch
+{% if v.opener %}
+Opener: {{ v.opener.text }}
+{% endif %}{% if v.talking_points %}
+Talking points:
+{% for p in v.talking_points %}{{ loop.index }}. {{ p.text }}
+{% endfor %}{% endif %}{% if v.objections %}
+If they say:
+{% for o in v.objections %}- "{{ o.objection }}": {{ o.response }}
+{% endfor %}{% endif %}</pre>
   <div class="grid-2" style="align-items:start">
     <div class="stack">
       {% if v.opener %}

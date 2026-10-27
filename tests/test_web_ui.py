@@ -296,3 +296,27 @@ def test_cost_estimate_raise_limit_and_budget_banner() -> None:
     banner = client.get("/batches").text
     assert "of this month's Rs 100 research budget is used (85%)" in banner
     assert 'href="/admin/settings">Adjust budget' in banner
+
+
+def test_report_offers_the_pitch_as_plain_text() -> None:
+    from app.pii.crypto import PiiCipher
+    from tests.test_reports_e2e import (
+        PRODUCTS,
+        PitchModel,
+        _run,
+        _save_profile,
+        seed_customer_with_claims,
+    )
+
+    seed = seed_tenant("A", "a@a.test")
+    customer_id = seed_customer_with_claims(seed, PiiCipher(b"e" * 32, b"i" * 32))
+    client = _signed_in(seed.admin_email)
+    assert _save_profile(client, PRODUCTS) == 303
+    _run(PitchModel())
+
+    page = client.get(f"/customers/{customer_id}/report").text
+    text = re.search(r'<pre hidden id="pitch-text">(.*?)</pre>', page, re.S)
+    assert text
+    assert 'data-copy="pitch-text"' in page
+    assert "Talking points:\n1. You design lab-grown engagement rings." in text.group(1)
+    assert "<sup" not in text.group(1)  # no source numbers in the copy

@@ -169,10 +169,14 @@
     button.addEventListener("click", async () => {
       const source = document.getElementById(button.getAttribute("data-copy"));
       if (!source || !navigator.clipboard) return;
-      await navigator.clipboard.writeText(source.innerText.trim());
-      const before = button.textContent;
-      button.textContent = "Copied";
-      setTimeout(() => { button.textContent = before; }, 1600);
+      // A hidden source has no layout, so read its raw text (a <pre> keeps its line breaks).
+      const text = source.hidden ? source.textContent : source.innerText;
+      await navigator.clipboard.writeText(text.trim());
+      const label = button.querySelector("[data-copy-label]");
+      const target = label || button;
+      const before = target.textContent;
+      target.textContent = "Copied";
+      setTimeout(() => { target.textContent = before; }, 1600);
     });
   });
 

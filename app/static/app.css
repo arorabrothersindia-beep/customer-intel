@@ -372,6 +372,8 @@ tr[hidden] { display: none; }
 .dropzone.is-busy .icon { animation: pulse 1.2s var(--ease) infinite; }
 .dropzone .fallback { margin-top: 10px; }
 .js .dropzone .fallback { display: none; }
+.js-only { display: none !important; }
+.js .js-only { display: inline-flex !important; }
 
 /* ---------- Segmented control ---------- */
 .segmented { display: inline-flex; padding: 3px; border-radius: 10px; background: rgba(0, 0, 0, 0.06); gap: 2px; }

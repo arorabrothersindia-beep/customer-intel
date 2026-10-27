@@ -17,7 +17,7 @@
 {% endfor %}</div>
   <div class="form-actions">
     <a class="btn" href="/batches">I've saved them</a>
-    <button type="button" class="btn quiet" data-copy="recovery-codes">{{ ui.icon("copy") }}Copy codes</button>
+    <button type="button" class="btn quiet js-only" data-copy="recovery-codes">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy codes</span></button>
   </div>
 </section>
 {% elif user.totp_enabled_at %}

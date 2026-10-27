@@ -11,7 +11,7 @@
 <div class="notice success" role="status">{{ ui.icon("check-circle") }}
   <div><p>Password reset for <b>{{ reset[0] }}</b>. They are signed out everywhere and choose their own password at next sign-in.</p>
     <p style="margin-top:8px">Temporary password, shown once: <code id="temp-password" style="font-size:16px">{{ reset[1] }}</code>
-      <button type="button" class="btn small quiet" data-copy="temp-password">{{ ui.icon("copy") }}Copy</button></p>
+      <button type="button" class="btn small quiet js-only" data-copy="temp-password">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy</span></button></p>
     <p class="small" style="margin-top:6px">Share it privately, for example by phone.</p></div>
 </div>
 {% endif %}
