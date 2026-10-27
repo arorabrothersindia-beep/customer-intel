@@ -104,6 +104,14 @@ def test_lead_imports_reviews_and_exports(caplog: pytest.LogCaptureFixture) -> N
 
     lead = _client()
     _login(lead, "lead@lgd.test")
+    # An admin chose the password, so the lead must replace it before anything else.
+    assert lead.get("/batches").headers["location"] == "/account/password"
+    changed = lead.post(
+        "/account/password",
+        data={"csrf_token": _csrf(lead, "/account/password"), "current": PASSWORD,
+              "new": "lead's own long passphrase", "confirm": "lead's own long passphrase"},
+    )  # fmt: skip
+    assert changed.headers["location"] == "/batches?done=password_changed"
     batch_id = _upload_and_import(lead)
 
     page = lead.get(f"/batches/{batch_id}")

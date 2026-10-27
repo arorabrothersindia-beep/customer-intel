@@ -18,7 +18,13 @@ from app.web import (
     routes_reports,
     routes_research,
 )
-from app.web.deps import STATIC_DIR, LoginRequiredError, TwoFactorRequiredError, client_ip
+from app.web.deps import (
+    STATIC_DIR,
+    LoginRequiredError,
+    PasswordChangeRequiredError,
+    TwoFactorRequiredError,
+    client_ip,
+)
 from app.web.ratelimit import SlidingWindowLimiter
 
 _SECURITY_HEADERS = {
@@ -60,6 +66,12 @@ def create_app() -> FastAPI:
         request: Request, exc: LoginRequiredError
     ) -> Response:
         return RedirectResponse("/login", status_code=303)
+
+    @app.exception_handler(PasswordChangeRequiredError)
+    async def _password_change_required(  # pyright: ignore[reportUnusedFunction]
+        request: Request, exc: PasswordChangeRequiredError
+    ) -> Response:
+        return RedirectResponse("/account/password", status_code=303)
 
     @app.exception_handler(TwoFactorRequiredError)
     async def _two_factor_required(  # pyright: ignore[reportUnusedFunction]

@@ -7,7 +7,13 @@ from sqlalchemy import select
 
 from app.auth import mfa
 from app.auth.passwords import WeakPasswordError
-from app.auth.service import AuthContext, UserExistsError, create_user, set_active
+from app.auth.service import (
+    AuthContext,
+    UserExistsError,
+    create_user,
+    reset_password,
+    set_active,
+)
 from app.models import Role, User
 from app.reports.profile import ProfileError, format_products, latest_profile, save_profile
 from app.web.deps import Csrf, Db, client_ip, render, require_role
@@ -71,6 +77,22 @@ def toggle_user(
     set_active(db, user=user, active=active, changed_by=ctx.user_id, ip=client_ip(request))
     db.commit()
     return RedirectResponse("/admin/users?done=user_updated", status_code=303)
+
+
+@router.post("/users/{user_id}/reset-password", dependencies=[Csrf])
+def reset_user_password(request: Request, db: Db, ctx: Admin, user_id: uuid.UUID) -> Response:
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404)
+    if user.id == ctx.user_id:
+        return _users_page(request, db, ctx, "Change your own password from your account menu.")
+    temporary = reset_password(db, user=user, changed_by=ctx.user_id, ip=client_ip(request))
+    db.commit()
+    # Rendered, not redirected: the password must never appear in a URL or a later page.
+    users = db.scalars(select(User).order_by(User.email)).all()
+    return render(
+        request, "users.html", ctx, users=users, error=None, reset=(user.email, temporary)
+    )
 
 
 @router.post("/users/{user_id}/reset-2fa", dependencies=[Csrf])

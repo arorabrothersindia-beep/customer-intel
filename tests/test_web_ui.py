@@ -166,3 +166,60 @@ def test_review_queue_pages_and_filters_by_list() -> None:
     only_two = client.get(f"/review/websites?batch={two}")
     assert "1–5 of 5" in only_two.text  # noqa: RUF001  (page text uses an en dash)
     assert str(one) in only_two.text  # still offered in the list filter
+
+
+def test_change_password_rules_and_other_sessions_end() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    phone = _signed_in(seed.admin_email)
+    laptop = _signed_in(seed.admin_email)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', laptop.get("/account/password").text)
+    assert token
+    form = {"csrf_token": token.group(1), "current": PASSWORD}
+
+    wrong = laptop.post(
+        "/account/password", data=form | {"current": "nope", "new": "x" * 14, "confirm": "x" * 14}
+    )
+    assert wrong.status_code == 400
+    assert "current password is not right" in wrong.text
+    mismatch = laptop.post("/account/password", data=form | {"new": "y" * 14, "confirm": "z" * 14})
+    assert "don&#39;t match" in mismatch.text
+    short = laptop.post("/account/password", data=form | {"new": "short", "confirm": "short"})
+    assert "at least 12 characters" in short.text
+
+    ok = laptop.post(
+        "/account/password",
+        data=form | {"new": "a brand new passphrase", "confirm": "a brand new passphrase"},
+    )
+    assert ok.headers["location"] == "/batches?done=password_changed"
+    assert laptop.get("/batches").status_code == 200  # this session survives
+    assert phone.get("/batches").headers["location"] == "/login"  # the other one is gone
+    fresh = TestClient(create_app(), follow_redirects=False)
+    assert (
+        fresh.post(
+            "/login", data={"email": seed.admin_email, "password": "a brand new passphrase"}
+        ).status_code
+        == 303
+    )
+
+
+def test_admin_reset_shows_a_one_time_password_and_forces_a_change() -> None:
+    from tests.factories import add_user
+
+    seed = seed_tenant("A", "a@a.test")
+    rep_id = add_user(seed, "rep@a.test", "rep")
+    rep_session = _signed_in("rep@a.test")
+    admin = _signed_in(seed.admin_email)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', admin.get("/admin/users").text)
+    assert token
+
+    page = admin.post(f"/admin/users/{rep_id}/reset-password", data={"csrf_token": token.group(1)})
+    assert page.status_code == 200
+    temporary = re.search(r'id="temp-password"[^>]*>([^<]+)<', page.text)
+    assert temporary
+    assert "temp-password" not in admin.get("/admin/users").text  # shown once only
+    assert rep_session.get("/batches").headers["location"] == "/login"  # signed out
+
+    rep = TestClient(create_app(), follow_redirects=False)
+    rep.post("/login", data={"email": "rep@a.test", "password": temporary.group(1)})
+    assert rep.get("/batches").headers["location"] == "/account/password"
+    assert "Choose your own password" in rep.get("/account/password").text

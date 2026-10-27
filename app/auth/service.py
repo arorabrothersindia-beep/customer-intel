@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app import audit
 from app.auth import mfa
-from app.auth.passwords import hash_password, needs_rehash, verify_password
+from app.auth.passwords import WeakPasswordError, hash_password, needs_rehash, verify_password
 from app.config import Settings
 from app.models import LoginAttempt, Role, User, UserSession
 from app.pii.crypto import PiiCipher
@@ -34,6 +34,7 @@ class AuthContext:
     csrf_token: str
     mfa_enrolled: bool = False
     mfa_pending: bool = False  # password checked, second factor still owed
+    must_change_password: bool = False  # someone else set it; change before anything else
 
 
 def _now() -> dt.datetime:
@@ -105,6 +106,7 @@ def _context(user: User, row: UserSession) -> AuthContext:
         row.csrf_token,
         mfa_enrolled=user.totp_enabled_at is not None,
         mfa_pending=row.mfa_pending,
+        must_change_password=user.must_change_password,
     )
 
 
@@ -217,7 +219,14 @@ def create_user(
     )
     if exists is not None:
         raise UserExistsError("A user with this email already exists")
-    user = User(tenant_id=tenant_id, email=email, password_hash=hash_password(password), role=role)
+    user = User(
+        tenant_id=tenant_id,
+        email=email,
+        password_hash=hash_password(password),
+        role=role,
+        # An admin chose it, so the user replaces it at first sign-in. Bootstrap (CLI) doesn't.
+        must_change_password=created_by is not None,
+    )
     db.add(user)
     db.flush()
     audit.record(
@@ -246,3 +255,53 @@ def set_active(
         target=str(user.id),
         ip=ip,
     )
+
+
+class WrongPasswordError(ValueError):
+    pass
+
+
+def change_password(
+    db: Session, *, user: User, current: str, new: str, keep_token: str | None, ip: str | None
+) -> None:
+    """Replace the password and sign out every other session. Raises WrongPasswordError or
+    WeakPasswordError (from hash_password)."""
+    if not verify_password(user.password_hash, current):
+        audit.record(
+            db,
+            tenant_id=user.tenant_id,
+            user_id=user.id,
+            action="auth.password_change_failed",
+            ip=ip,
+        )
+        raise WrongPasswordError("Your current password is not right.")
+    if new == current:
+        raise WeakPasswordError("Choose a password different from the current one.")
+    user.password_hash = hash_password(new)
+    user.must_change_password = False
+    others = delete(UserSession).where(UserSession.user_id == user.id)
+    if keep_token:
+        others = others.where(UserSession.token_hash != _token_hash(keep_token))
+    db.execute(others)
+    audit.record(
+        db, tenant_id=user.tenant_id, user_id=user.id, action="auth.password_changed", ip=ip
+    )
+
+
+def reset_password(db: Session, *, user: User, changed_by: uuid.UUID, ip: str | None) -> str:
+    """Admin reset: a fresh temporary password (shown once), all sessions ended, and the user
+    must choose their own at next sign-in."""
+    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    temporary = "-".join("".join(secrets.choice(alphabet) for _ in range(5)) for _ in range(3))
+    user.password_hash = hash_password(temporary)
+    user.must_change_password = True
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    audit.record(
+        db,
+        tenant_id=user.tenant_id,
+        user_id=changed_by,
+        action="auth.password_reset",
+        target=str(user.id),
+        ip=ip,
+    )
+    return temporary

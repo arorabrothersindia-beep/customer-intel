@@ -7,6 +7,14 @@
   <p class="lede">Reps read reports. Leads also upload lists and review matches. Admins manage products, users and settings.</p>
 </header>
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
+{% if reset %}
+<div class="notice success" role="status">{{ ui.icon("check-circle") }}
+  <div><p>Password reset for <b>{{ reset[0] }}</b>. They are signed out everywhere and choose their own password at next sign-in.</p>
+    <p style="margin-top:8px">Temporary password, shown once: <code id="temp-password" style="font-size:16px">{{ reset[1] }}</code>
+      <button type="button" class="btn small quiet" data-copy="temp-password">{{ ui.icon("copy") }}Copy</button></p>
+    <p class="small" style="margin-top:6px">Share it privately, for example by phone.</p></div>
+</div>
+{% endif %}
 <div class="grid-2 split" style="align-items:start">
   <ul class="list" aria-label="Users">
     {% for u in users %}
@@ -25,6 +33,9 @@
           <form method="post" action="/admin/users/{{ u.id }}/active" {% if u.active %}data-confirm="Deactivate {{ u.email }}? They are signed out at once."{% endif %}>
             {{ ui.csrf() }}<input type="hidden" name="active" value="{{ 'false' if u.active else 'true' }}">
             <button>{{ ui.icon("users") }}{{ "Deactivate" if u.active else "Reactivate" }}</button>
+          </form>
+          <form method="post" action="/admin/users/{{ u.id }}/reset-password" data-confirm="Reset the password for {{ u.email }}? They are signed out and get a temporary password from you.">
+            {{ ui.csrf() }}<button>{{ ui.icon("lock") }}Reset password</button>
           </form>
           {% if u.totp_enabled_at %}
           <form method="post" action="/admin/users/{{ u.id }}/reset-2fa" data-confirm="Reset two-step sign-in for {{ u.email }}? They set it up again at next sign-in.">

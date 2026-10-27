@@ -39,6 +39,10 @@ class LoginRequiredError(Exception):
     """Raised for unauthenticated page requests; handled by redirecting to /login."""
 
 
+class PasswordChangeRequiredError(Exception):
+    """Raised when the password was set by someone else; handled by redirecting to change it."""
+
+
 class TwoFactorRequiredError(Exception):
     """Raised when an admin without 2FA asks for any page; handled by redirecting to setup."""
 
@@ -74,6 +78,8 @@ SessionAuth = Annotated[AuthContext, Depends(get_session_auth)]
 
 
 def get_auth(ctx: SessionAuth, settings: Annotated[Settings, Depends(get_settings)]) -> AuthContext:
+    if ctx.must_change_password:
+        raise PasswordChangeRequiredError
     if settings.require_admin_2fa and ctx.role == "admin" and not ctx.mfa_enrolled:
         raise TwoFactorRequiredError
     return ctx

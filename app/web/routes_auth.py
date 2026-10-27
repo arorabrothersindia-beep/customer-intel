@@ -4,8 +4,11 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.auth import mfa, totp
+from app.auth.passwords import WeakPasswordError
 from app.auth.service import (
     RateLimitedError,
+    WrongPasswordError,
+    change_password,
     complete_second_factor,
     resolve_pending,
     sign_in,
@@ -186,6 +189,50 @@ def confirm_enrollment(
             return response
         db.commit()
         return _enrollment_page(request, ctx, settings, user, None, recovery_codes=codes)
+
+
+@router.get("/account/password")
+def password_page(request: Request, ctx: SessionAuth) -> Response:
+    return render(
+        request, "account_password.html", ctx, error=None, required=ctx.must_change_password
+    )
+
+
+@router.post("/account/password", dependencies=[SessionCsrf])
+def change_password_submit(
+    request: Request,
+    ctx: SessionAuth,
+    current: Annotated[str, Form(max_length=1024)],
+    new: Annotated[str, Form(max_length=1024)],
+    confirm: Annotated[str, Form(max_length=1024)],
+) -> Response:
+    def again(error: str) -> Response:
+        response = render(
+            request, "account_password.html", ctx, error=error, required=ctx.must_change_password
+        )
+        response.status_code = 400
+        return response
+
+    if new != confirm:
+        return again("The new passwords don't match.")
+    with tenant_session(ctx.tenant_id) as db:
+        user = db.get(User, ctx.user_id)
+        if user is None:
+            raise LoginRequiredError
+        try:
+            change_password(
+                db,
+                user=user,
+                current=current,
+                new=new,
+                keep_token=request.cookies.get(SESSION_COOKIE),
+                ip=client_ip(request),
+            )
+        except (WrongPasswordError, WeakPasswordError) as exc:
+            db.commit()  # keeps the audit entry for a wrong current password
+            return again(str(exc))
+        db.commit()
+    return RedirectResponse("/batches?done=password_changed", status_code=303)
 
 
 @router.post("/logout")

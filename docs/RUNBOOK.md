@@ -114,6 +114,7 @@ The script refuses without `--replace-live-database`, and checks row counts afte
 | `/healthz/worker` 503 | `dc ps`, `dc logs worker`; `dc restart worker` |
 | Runs stuck in "running" | Leases expire after 5 min and another worker resumes them; Health shows "stalled" |
 | Batch paused | Budget cap reached; raise it on the batch or in Settings |
+| Someone forgot their password | An admin: Users → ⋯ → Reset password (shows a one-time temporary password). Sole admin: `dc run --rm app python -m app.cli reset-password --email <admin>` |
 | Admin locked out of 2FA | Another admin: Users → Reset two-step. Sole admin: `dc run --rm app python -m app.cli reset-2fa --email <admin>` |
 | Certificate not issued | DNS must point at the server and ports 80/443 be open: `dc logs caddy` |
 | Disk filling | `df -h`, `docker system df`; logs rotate at 5 × 10 MB per service |

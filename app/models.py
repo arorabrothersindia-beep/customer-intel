@@ -119,6 +119,8 @@ class User(UUIDPk, Timestamped, TenantScoped, Base):
     totp_enabled_at: Mapped[dt.datetime | None]
     totp_last_counter: Mapped[int | None]  # rejects replay of an already-used code
     recovery_hashes: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    # Set when someone else chose the password (new user, admin reset); cleared on change.
+    must_change_password: Mapped[bool] = mapped_column(default=False, server_default="false")
 
 
 class UserSession(Timestamped, TenantScoped, Base):
