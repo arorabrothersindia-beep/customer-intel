@@ -83,7 +83,7 @@ def test_unauthenticated_pages_redirect_to_login() -> None:
     response = _client().get("/batches")
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/login"
+    assert response.headers["location"] == "/login?next=%2Fbatches"
 
 
 def test_lead_imports_reviews_and_exports(caplog: pytest.LogCaptureFixture) -> None:

@@ -193,7 +193,7 @@ def test_change_password_rules_and_other_sessions_end() -> None:
     )
     assert ok.headers["location"] == "/batches?done=password_changed"
     assert laptop.get("/batches").status_code == 200  # this session survives
-    assert phone.get("/batches").headers["location"] == "/login"  # the other one is gone
+    assert phone.get("/batches").headers["location"].startswith("/login")  # the other one is gone
     fresh = TestClient(create_app(), follow_redirects=False)
     assert (
         fresh.post(
@@ -218,7 +218,7 @@ def test_admin_reset_shows_a_one_time_password_and_forces_a_change() -> None:
     temporary = re.search(r'id="temp-password"[^>]*>([^<]+)<', page.text)
     assert temporary
     assert "temp-password" not in admin.get("/admin/users").text  # shown once only
-    assert rep_session.get("/batches").headers["location"] == "/login"  # signed out
+    assert rep_session.get("/batches").headers["location"].startswith("/login")  # signed out
 
     rep = TestClient(create_app(), follow_redirects=False)
     rep.post("/login", data={"email": "rep@a.test", "password": temporary.group(1)})
@@ -593,7 +593,9 @@ def test_admin_changes_roles_and_names_but_keeps_an_admin() -> None:
     assert own.status_code == 400
     assert "change your own role" in own.text
 
-    promoted = admin.post(f"/admin/users/{lead_id}/role", data=csrf | {"role": "admin"})
+    promoted = admin.post(
+        f"/admin/users/{lead_id}/role", data=csrf | {"role": "admin", "confirm": "yes"}
+    )
     assert promoted.headers["location"] == "/admin/users?done=role_changed"
     assert lead.get("/admin/users").status_code == 200  # applies on their next page
 
@@ -609,7 +611,9 @@ def test_admin_changes_roles_and_names_but_keeps_an_admin() -> None:
         assert only
         with pytest.raises(LastAdminError):
             change_role(db, user=only, role="lead", changed_by=seed.admin_id, ip=None)
-    restored = lead.post(f"/admin/users/{seed.admin_id}/role", data=lead_csrf | {"role": "admin"})
+    restored = lead.post(
+        f"/admin/users/{seed.admin_id}/role", data=lead_csrf | {"role": "admin", "confirm": "yes"}
+    )
     assert restored.headers["location"] == "/admin/users?done=role_changed"
 
     renamed = admin.post(
@@ -625,3 +629,121 @@ def test_admin_changes_roles_and_names_but_keeps_an_admin() -> None:
     assert "Priya Shah" in admin.get("/admin/users").text
     assert "by Priya Shah" in admin.get("/batches").text
     assert "by Priya Shah" in admin.get(f"/batches/{batch_id}").text
+
+
+def test_each_role_starts_on_its_own_page_and_returns_after_sign_in() -> None:
+    from tests.factories import add_user
+
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    fresh = TestClient(create_app(), follow_redirects=False)
+    rep_home = "/customers?show=reports&sort=recent"
+    signed = fresh.post("/login", data={"email": "rep@a.test", "password": PASSWORD})
+    assert signed.headers["location"] == rep_home
+    assert fresh.get("/").headers["location"] == rep_home
+    assert f'class="brand" href="{rep_home.replace("&", "&amp;")}"' in fresh.get(rep_home).text
+    admin = TestClient(create_app(), follow_redirects=False)
+    assert (
+        admin.post("/login", data={"email": seed.admin_email, "password": PASSWORD}).headers[
+            "location"
+        ]
+        == "/batches"
+    )
+
+    # A shared link survives sign-in; anything off-site or a sign-in page is ignored.
+    visitor = TestClient(create_app(), follow_redirects=False)
+    target = "/customers?q=Co+1&show=all"
+    bounced = visitor.get(target)
+    assert bounced.headers["location"] == "/login?next=%2Fcustomers%3Fq%3DCo%2B1%26show%3Dall"
+    page = visitor.get(bounced.headers["location"]).text
+    assert 'name="next" value="/customers?q=Co+1&amp;show=all"' in page
+    login = {"email": "rep@a.test", "password": PASSWORD}
+    back = visitor.post("/login", data=login | {"next": target})
+    assert back.headers["location"] == target
+    for evil in ("//evil.test/x", "https://evil.test", "/login", r"/\evil.test"):
+        other = TestClient(create_app(), follow_redirects=False)
+        assert other.post("/login", data=login | {"next": evil}).headers["location"] == rep_home
+    assert visitor.post("/batches", data={}).status_code == 403  # posts never bounce via next
+
+
+def test_reps_see_call_briefs_and_no_set_up_links() -> None:
+    from sqlalchemy import update
+
+    from app.db.session import system_session
+    from app.models import ImportBatch
+    from tests.factories import add_user
+
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    batch_id = make_batch(seed, 1)
+    pending = make_batch(seed, 1)
+    with system_session() as db:
+        db.execute(update(ImportBatch).where(ImportBatch.id == pending).values(status="uploaded"))
+        db.commit()
+    rep = _signed_in("rep@a.test")
+    lists = rep.get("/batches").text
+    assert f"/batches/{pending}/mapping" not in lists
+    assert "Being set up" in lists
+    assert "Upload a spreadsheet" not in lists
+    assert f"/batches/{pending}/mapping" in _signed_in(seed.admin_email).get("/batches").text
+
+    with system_session() as db:
+        from sqlalchemy import select
+
+        from app.models import Customer, Report, ResearchRun
+
+        customer = db.scalars(select(Customer).where(Customer.batch_id == batch_id)).one()
+        run = ResearchRun(tenant_id=seed.tenant_id, batch_id=batch_id, customer_id=customer.id,
+                          status="done")  # fmt: skip
+        db.add(run)
+        db.flush()
+        db.add(Report(tenant_id=seed.tenant_id, run_id=run.id, customer_id=customer.id,
+                      version=1, pitch={}))  # fmt: skip
+        db.commit()
+        cid = customer.id
+    assert f'href="/customers/{cid}/brief"' in rep.get(f"/batches/{batch_id}").text
+
+
+def test_promoting_to_admin_asks_first_and_roles_are_explained() -> None:
+    from app.db.session import system_session
+    from app.models import User
+    from tests.factories import add_user
+
+    seed = seed_tenant("A", "a@a.test")
+    lead_id = add_user(seed, "lead@a.test", "lead")
+    admin = _signed_in(seed.admin_email)
+    page = admin.get("/admin/users").text
+    assert "What each role can do" in page
+    token = re.search(r'name="csrf_token" value="([^"]+)"', page)
+    assert token
+    csrf = {"csrf_token": token.group(1)}
+
+    ask = admin.post(f"/admin/users/{lead_id}/role", data=csrf | {"role": "admin"})
+    assert ask.status_code == 200
+    assert "Make <b>lead@a.test</b> an admin?" in ask.text
+    with system_session() as db:
+        user = db.get(User, lead_id)
+        assert user
+        assert user.role == "lead"  # nothing changes until confirmed
+    done = admin.post(
+        f"/admin/users/{lead_id}/role", data=csrf | {"role": "admin", "confirm": "yes"}
+    )
+    assert done.headers["location"] == "/admin/users?done=role_changed"
+    down = admin.post(f"/admin/users/{lead_id}/role", data=csrf | {"role": "rep"})
+    assert down.headers["location"] == "/admin/users?done=role_changed"  # no ask to step down
+
+
+def test_sign_out_needs_the_page_token_and_unknown_pairs_are_404() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    client = _signed_in(seed.admin_email)
+    forged = client.post("/logout", data={}, headers={"accept": "text/html"})
+    assert forged.status_code == 403
+    assert client.get("/batches").status_code == 200  # still signed in
+    token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/batches").text)
+    assert token
+    gone = client.post(f"/duplicates/{uuid.uuid4()}", data={"csrf_token": token.group(1),
+                                                            "action": "dismiss"})  # fmt: skip
+    assert gone.status_code == 404
+    out = client.post("/logout", data={"csrf_token": token.group(1)})
+    assert out.headers["location"] == "/login"
+    assert client.get("/batches").headers["location"].startswith("/login")

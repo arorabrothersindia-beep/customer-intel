@@ -5,7 +5,8 @@
 {% set can_edit = auth.role in ("admin", "lead") %}
 <header class="page-head intro">
   <h1 class="display">Customer lists</h1>
-  <p class="lede">Upload a spreadsheet of existing customers. The tool finds each one's website and social profiles, then writes a sales briefing you can trust, with every fact linked to its source.</p>
+  {% if can_edit %}<p class="lede">Upload a spreadsheet of existing customers. The tool finds each one's website and social profiles, then writes a sales briefing you can trust, with every fact linked to its source.</p>
+  {% else %}<p class="lede">The customer lists your team has uploaded. Open one to see its customers and their briefings, or go to <a href="{{ home_for(auth.role) }}">reports ready to use</a>.</p>{% endif %}
 </header>
 
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
@@ -57,7 +58,9 @@
     {% for b in batches %}
     {% set fin, total = progress.get(b.id, (0, 0)) %}
     <li>
-      <a class="rowlink" href="/batches/{{ b.id }}{% if b.status == 'uploaded' %}/mapping{% endif %}">
+      {% set setting_up = b.status == "uploaded" %}
+      {% if setting_up and not can_edit %}<div class="rowlink is-static">{% else %}
+      <a class="rowlink" href="/batches/{{ b.id }}{% if setting_up %}/mapping{% endif %}">{% endif %}
         <span class="muted" style="font-size:26px">{{ ui.icon("sheet") }}</span>
         <span class="grow">
           <span class="primary truncate" style="display:block">{{ b.file_name }}</span>
@@ -69,9 +72,10 @@
           <span class="tiny muted num">{{ fin }} of {{ total }} researched</span>
         </span>
         {% endif %}
-        {{ ui.list_badge(b) }}
+        {% if setting_up and not can_edit %}{{ ui.badge("Being set up") }}</div>
+        {% else %}{{ ui.list_badge(b) }}
         <span class="chev">{{ ui.icon("chevron-right") }}</span>
-      </a>
+      </a>{% endif %}
     </li>
     {% endfor %}
   </ul>

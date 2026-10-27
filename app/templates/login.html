@@ -9,6 +9,7 @@
     <p class="lede">Research your customers. Walk into every call prepared.</p>
     {% if error %}{{ ui.notice(error, "error") }}{% endif %}
     <form method="post" action="/login" data-busy="Signing in…">
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <label class="field"><span>Email</span>
         <input id="email" name="email" type="email" autocomplete="username" required autofocus></label>
       <label class="field"><span>Password</span>

@@ -176,7 +176,7 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .list > li + li::before { content: ""; position: absolute; top: 0; left: 22px; right: 0; border-top: 1px solid var(--hairline-soft); }
 .list .grow { flex: 1; min-width: 0; }
 .list .primary { font-weight: 500; color: var(--ink); }
-.list a.rowlink { color: inherit; display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0;
+.list a.rowlink, .list .rowlink.is-static { color: inherit; display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0;
                   margin: -16px -22px; padding: 16px 22px; }
 .list a.rowlink:hover { text-decoration: none; background: #fafafc; }
 .list .chev { color: var(--ink-3); font-size: 15px; }
@@ -582,3 +582,8 @@ kbd { font: 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--hairli
   body { background: #fff; }
   .tile, .list, .table-wrap { border: 1px solid var(--hairline-soft); }
 }
+
+/* ---------- Role table (Users page) ---------- */
+.role-table tbody th { font-size: 15px; font-weight: 400; color: var(--ink); text-transform: none; white-space: normal; }
+.role-table td, .role-table thead th + th { text-align: center; width: 72px; padding-left: 8px; padding-right: 8px; white-space: normal; }
+.role-table td .icon { margin: 0 auto; color: var(--green); font-size: 18px; }

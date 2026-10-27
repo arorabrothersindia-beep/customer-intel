@@ -44,6 +44,7 @@ from app.web.deps import (
     Db,
     client_ip,
     download_name,
+    home_for,
     render,
     require_role,
     user_labels,
@@ -74,8 +75,8 @@ def _batch_or_404(db: Db, batch_id: uuid.UUID) -> ImportBatch:
 
 
 @router.get("/")
-def home() -> Response:
-    return RedirectResponse("/batches", status_code=303)
+def home(ctx: Auth) -> Response:
+    return RedirectResponse(home_for(ctx.role), status_code=303)
 
 
 def _lists_page(request: Request, db: Db, ctx: AuthContext, error: str | None) -> Response:
@@ -391,6 +392,8 @@ def duplicate_action(
     action: Annotated[Literal["merge", "dismiss"], Form()],
     keep: Annotated[uuid.UUID | None, Form()] = None,
 ) -> Response:
+    if db.get(DuplicateCandidate, candidate_id) is None:
+        raise HTTPException(status_code=404)
     try:
         candidate = resolve_duplicate(
             db,

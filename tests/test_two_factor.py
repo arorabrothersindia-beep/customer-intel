@@ -74,7 +74,7 @@ def test_admin_must_enroll_then_signs_in_with_code() -> None:
 
     _logout(client)
     assert _login(client, seed.admin_email) == "/login/2fa"
-    assert client.get("/batches").headers["location"] == "/login"  # pending grants nothing
+    assert client.get("/batches").headers["location"].startswith("/login")  # pending grants nothing
     assert client.get("/login/2fa").status_code == 200
     replay = totp.code_at(secret, counter)  # the code used at enrollment
     assert client.post("/login/2fa", data={"code": replay}).status_code == 401

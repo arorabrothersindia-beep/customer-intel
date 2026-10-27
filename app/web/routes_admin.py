@@ -25,9 +25,11 @@ router = APIRouter(prefix="/admin")
 Admin = Annotated[AuthContext, Depends(require_role("admin"))]
 
 
-def _users_page(request: Request, db: Db, ctx: AuthContext, error: str | None) -> Response:
+def _users_page(
+    request: Request, db: Db, ctx: AuthContext, error: str | None, promote: User | None = None
+) -> Response:
     users = db.scalars(select(User).order_by(User.email)).all()
-    response = render(request, "users.html", ctx, users=users, error=error)
+    response = render(request, "users.html", ctx, users=users, error=error, promote=promote)
     if error:
         response.status_code = 400
     return response
@@ -91,12 +93,16 @@ def change_user_role(
     ctx: Admin,
     user_id: uuid.UUID,
     role: Annotated[Role, Form()],
+    confirm: Annotated[str, Form()] = "",
 ) -> Response:
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404)
     if user.id == ctx.user_id:
         return _users_page(request, db, ctx, "Ask another admin to change your own role.")
+    if role == "admin" and user.role != "admin" and confirm != "yes":
+        # Admin unlocks users, settings, spend and erasure: say so and ask before granting it.
+        return _users_page(request, db, ctx, None, promote=user)
     try:
         changed = change_role(
             db, user=user, role=role, changed_by=ctx.user_id, ip=client_ip(request)

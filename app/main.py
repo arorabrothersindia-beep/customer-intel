@@ -1,4 +1,5 @@
 from collections.abc import Awaitable, Callable
+from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
@@ -66,7 +67,11 @@ def create_app() -> FastAPI:
     async def _login_required(  # pyright: ignore[reportUnusedFunction]
         request: Request, exc: LoginRequiredError
     ) -> Response:
-        return RedirectResponse("/login", status_code=303)
+        # Page requests come back after sign-in; form posts don't (they'd need a fresh token).
+        target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        if request.method != "GET" or target == "/":
+            return RedirectResponse("/login", status_code=303)
+        return RedirectResponse(f"/login?{urlencode({'next': target})}", status_code=303)
 
     @app.exception_handler(PasswordChangeRequiredError)
     async def _password_change_required(  # pyright: ignore[reportUnusedFunction]

@@ -90,6 +90,18 @@ def safe_next(value: str, fallback: str, prefix: str = "/") -> str:
     return fallback
 
 
+HOMES: dict[str, str] = {
+    "rep": "/customers?show=reports&sort=recent",  # reps work from finished reports, newest first
+    "lead": "/batches",
+    "admin": "/batches",
+}
+
+
+def home_for(role: str) -> str:
+    """Where a role starts: a rep's job is calls, a lead's and admin's is lists."""
+    return HOMES.get(role, "/batches")
+
+
 def with_done(path: str, code: str, n: int | None = None) -> str:
     """Add a confirmation code to a redirect target, keeping its #anchor last."""
     base, _, anchor = path.partition("#")
@@ -124,6 +136,7 @@ def ago(value: dt.datetime | None) -> str:
 
 
 templates.env.filters["ago"] = ago
+templates.env.globals["home_for"] = home_for  # pyright: ignore[reportArgumentType]
 templates.env.globals["done_message"] = done_message  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly
 

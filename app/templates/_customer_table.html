@@ -70,7 +70,8 @@
       </td>
       <td class="hide-md">{{ ui.quality(c.quality_score) }}</td>
       <td class="right" style="white-space:nowrap">
-        {% if c.id in cp.reports %}<a class="btn small" href="/customers/{{ c.id }}/report">View report</a>{% endif %}
+        {% if c.id in cp.reports %}<a class="btn small" href="/customers/{{ c.id }}/report">View report</a>
+        {% if not can_edit %}<a class="btn small quiet" href="/customers/{{ c.id }}/brief">{{ ui.icon("message") }}Call brief</a>{% endif %}{% endif %}
         {% if can_edit %}
         <button type="button" class="btn small quiet" popovertarget="row-menu-{{ c.id }}" aria-label="More for {{ c.company_name or 'customer' }}">{{ ui.icon("more") }}</button>
         <div class="menu-panel" popover id="row-menu-{{ c.id }}" style="min-width:280px">

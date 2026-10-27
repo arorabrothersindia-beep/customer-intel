@@ -9,6 +9,7 @@
     <p class="lede">Open your authenticator app and enter the 6-digit code. Lost your phone? Use a recovery code instead.</p>
     {% if error %}{{ ui.notice(error, "error") }}{% endif %}
     <form method="post" action="/login/2fa" data-busy="Checking…">
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <label class="field"><span class="visually-hidden">Code</span>
         <input id="code" name="code" class="code-input" autocomplete="one-time-code" inputmode="text"
                placeholder="000000" required autofocus></label>

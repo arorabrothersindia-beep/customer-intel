@@ -7,6 +7,16 @@
   <p class="lede">Reps read reports. Leads also upload lists and review matches. Admins manage products, users and settings.</p>
 </header>
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
+{% if promote %}
+<div class="notice warning" role="alert" id="promote">{{ ui.icon("alert") }}
+  <div><p>Make <b>{{ promote.display_name or promote.email }}</b> an admin? Admins can add and remove users and change roles, change products, settings and the budget, and erase customer data. They must set up two-step sign-in at their next page.</p>
+    <form method="post" action="/admin/users/{{ promote.id }}/role" class="row" style="gap:8px;margin-top:10px">
+      {{ ui.csrf() }}<input type="hidden" name="role" value="admin"><input type="hidden" name="confirm" value="yes">
+      <button class="btn small">Make admin</button>
+      <a class="btn small quiet" href="/admin/users">Cancel</a>
+    </form></div>
+</div>
+{% endif %}
 {% if reset %}
 <div class="notice success" role="status">{{ ui.icon("check-circle") }}
   <div><p>Password reset for <b>{{ reset[0] }}</b>. They are signed out everywhere and choose their own password at next sign-in.</p>
@@ -44,6 +54,7 @@
               </select>
               <button class="btn small" style="width:auto">Change</button>
             </div>
+            <p class="tiny muted" style="margin:6px 0 0">Rep: reads reports. Lead: also uploads, researches and reviews. Admin: everything, including users and erasure.</p>
           </form>
           <hr>
           <form method="post" action="/admin/users/{{ u.id }}/active" {% if u.active %}data-confirm="Deactivate {{ u.email }}? They are signed out at once."{% endif %}>
@@ -77,4 +88,29 @@
     <button class="btn" style="width:100%">Add user</button>
   </form>
 </div>
+
+<section class="section" aria-labelledby="roles-title">
+  <div class="section-head"><h2 id="roles-title" class="title">What each role can do</h2></div>
+  <div class="table-wrap">
+    <table class="data role-table">
+      <thead><tr><th scope="col">Can</th><th scope="col">Sales rep</th><th scope="col">Sales lead</th><th scope="col">Admin</th></tr></thead>
+      <tbody>
+      {% for label, rep, lead in (
+          ("Read lists, customers, reports and call briefs", true, true),
+          ("Show a customer's contact details (logged)", true, true),
+          ("Download a report as PDF or Word, rate facts", true, true),
+          ("Upload lists, check columns, start and pause research", false, true),
+          ("Review websites and profiles, fix details, merge duplicates", false, true),
+          ("Rewrite reports, bulk actions, export a list", false, true),
+          ("Products, users and roles, settings and budget", false, false),
+          ("Opt-outs, erasure and data export", false, false),
+      ) %}
+      <tr><th scope="row">{{ label }}</th>
+        {% for allowed in (rep, lead, true) %}<td>{% if allowed %}{{ ui.icon("check", "Yes") }}{% else %}<span class="muted" aria-label="No">–</span>{% endif %}</td>{% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted" style="margin-top:10px">Every role sees every customer in this workspace. Contact details stay hidden until someone asks to see them, and each view is logged.</p>
+</section>
 {% endblock %}
