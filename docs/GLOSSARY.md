@@ -9,7 +9,8 @@ here first.
 | **List** | One uploaded spreadsheet and its customers | batch, upload (as a noun for the list) |
 | **Customer** | One row of a list, a business the team already sells to | record, account, lead |
 | **Research** | The automatic work on a customer: website, social profiles, posts, facts, report | run, job (internal names only) |
-| **Report** | The briefing for one customer; each rewrite is a new **version** | brief, dossier |
+| **Report** | The briefing for one customer; each rewrite is a new **version** | dossier |
+| **Call brief** | One phone screen from the report, for just before a call | cheat sheet, summary |
 | **Rewrite report** | Make a new report version from the facts already collected | regenerate |
 | **Fetch new posts** | Collect fresh social posts, then rewrite the report | refresh social |
 | **Facts** | Statements about the customer, each with its source | claims (internal name only) |
@@ -21,6 +22,7 @@ here first.
 | **Spending limit** | The most a list may spend; research pauses there | budget cap, cap |
 | **Monthly budget** | The most the whole workspace may spend in a calendar month | quota |
 | **Opt-out** | A customer who must never be researched, now or in future lists | suppression, do not research |
+| **Fix details** | Correct a customer's name, website, city or country in the app | edit record, repair |
 | **Erase / erasure** | Permanently remove a customer and everything held about them | delete, deletion |
 | **Products** | What the seller offers, matched against each customer | product profile (internal) |
 | **Two-step sign-in** | A code from an authenticator app on top of the password | 2FA, MFA (in UI copy) |

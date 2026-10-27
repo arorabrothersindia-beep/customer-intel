@@ -119,6 +119,8 @@ On a Windows PC with Smart App Control, add `ANTHROPIC_API_KEY` and then run the
 | Runs stuck in "running" | Leases expire after 5 min and another worker resumes them; Health shows "stalled" |
 | Batch paused | Budget cap reached; raise it on the batch or in Settings |
 | Someone forgot their password | An admin: Users → ⋯ → Reset password (shows a one-time temporary password). Sole admin: `dc run --rm app python -m app.cli reset-password --email <admin>` |
+| Wrong role, or no admin left to change it | Another admin: Users → ⋯ → Role. The app refuses to demote the last active admin; if one was deactivated, reactivate them first |
+| Opt-out added by mistake | Privacy → the opt-out's ⋯ → Remove, with a reason (logged). Customers it held back can be researched again |
 | Admin locked out of 2FA | Another admin: Users → Reset two-step. Sole admin: `dc run --rm app python -m app.cli reset-2fa --email <admin>` |
 | Certificate not issued | DNS must point at the server and ports 80/443 be open: `dc logs caddy` |
 | Disk filling | `df -h`, `docker system df`; logs rotate at 5 × 10 MB per service |
