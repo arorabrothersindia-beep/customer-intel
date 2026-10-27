@@ -129,7 +129,7 @@ def request_deletion(
     except deletion.DeletionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     db.commit()
-    return RedirectResponse("/admin/privacy", status_code=303)
+    return RedirectResponse("/admin/privacy?done=erasure_requested", status_code=303)
 
 
 @router.post("/admin/deletions/{request_id}/erase", dependencies=[Csrf])

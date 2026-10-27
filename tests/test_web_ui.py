@@ -223,3 +223,19 @@ def test_admin_reset_shows_a_one_time_password_and_forces_a_change() -> None:
     rep.post("/login", data={"email": "rep@a.test", "password": temporary.group(1)})
     assert rep.get("/batches").headers["location"] == "/account/password"
     assert "Choose your own password" in rep.get("/account/password").text
+
+
+def test_actions_confirm_what_happened() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 2)
+    client = _signed_in(seed.admin_email)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', client.get(f"/batches/{batch_id}").text)
+    assert token
+
+    started = client.post(
+        f"/batches/{batch_id}/research", data={"csrf_token": token.group(1), "action": "start"}
+    )
+    assert started.headers["location"] == f"/batches/{batch_id}?done=research_start"
+    page = client.get(started.headers["location"])
+    assert "Research started. Progress updates live on this page." in page.text
+    assert "unknown-code" not in client.get(f"/batches/{batch_id}?done=unknown-code").text

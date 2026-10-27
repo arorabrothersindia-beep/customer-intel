@@ -75,7 +75,7 @@ def _upload_and_import(client: TestClient) -> str:
     form |= {"csrf_token": token, "template_name": "CRM export"}
     response = client.post(mapping_url, data=form)
     assert response.status_code == 303, response.text
-    assert response.headers["location"] == f"/batches/{batch_id}"
+    assert response.headers["location"] == f"/batches/{batch_id}?done=imported"
     return batch_id
 
 

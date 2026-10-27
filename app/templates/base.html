@@ -80,8 +80,7 @@
 <main id="main">
 {% block main %}
 <div class="page {% block page_class %}{% endblock %}">
-{% set done = {"products_saved": "Products saved as a new version.", "user_added": "User added. Share the temporary password privately.",
-               "user_updated": "User updated.", "password_changed": "Password changed. Other devices were signed out.", "twostep_reset": "Two-step sign-in reset. They set it up again at next sign-in."}.get(request.query_params.get("done", "")) if request else none %}
+{% set done = done_message(request.query_params.get("done")) if request else none %}
 {% if done %}{{ ui.notice(done, "success") }}{% endif %}
 {% block content %}{% endblock %}
 </div>

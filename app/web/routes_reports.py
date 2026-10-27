@@ -110,7 +110,9 @@ def regenerate(request: Request, db: Db, ctx: Lead, customer_id: uuid.UUID) -> R
     if not regenerate_report(db, customer=customer, user_id=ctx.user_id, ip=client_ip(request)):
         raise HTTPException(status_code=409, detail="Research this customer first")
     db.commit()
-    return RedirectResponse(f"/batches/{customer.batch_id}#customers", status_code=303)
+    return RedirectResponse(
+        f"/batches/{customer.batch_id}?done=rewrite_started#customers", status_code=303
+    )
 
 
 @router.get("/batches/{batch_id}/export.{fmt}")

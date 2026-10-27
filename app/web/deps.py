@@ -32,6 +32,38 @@ def static_url(name: str) -> str:
     return f"/static/{name}?v={_digest(name, (STATIC_DIR / name).stat().st_mtime_ns)}"
 
 
+# Confirmation after an action: the redirect carries a code (never user data), this maps it
+# to words. Keys are `done=` values set by the routes.
+DONE_MESSAGES: dict[str, str] = {
+    "imported": "List imported. Check the data below, then start research.",
+    "research_start": "Research started. Progress updates live on this page.",
+    "research_pause": "Research paused. Customers already in progress finish first.",
+    "research_resume": "Research resumed.",
+    "research_cancel": "Research cancelled. Finished reports are kept.",
+    "rewrite_started": "Rewriting the report. It usually takes a minute or two.",
+    "refresh_started": "Fetching new social posts. The report is rewritten when they're in.",
+    "profile_added": "Social profile added.",
+    "profile_accept": "Profile accepted. Research continues for that customer.",
+    "profile_reject": "Profile rejected. It won't be used.",
+    "website_confirm": "Website confirmed. Research continues for that customer.",
+    "website_reject": "Website rejected.",
+    "website_set_url": "Website saved. Research continues for that customer.",
+    "duplicate_merged": "Records merged. The other one is skipped from research.",
+    "duplicate_dismissed": "Marked as not a duplicate.",
+    "erasure_requested": "Erasure requested. Complete it below within 30 days.",
+    "products_saved": "Products saved as a new version.",
+    "user_added": "User added. Share the temporary password privately.",
+    "user_updated": "User updated.",
+    "twostep_reset": "Two-step sign-in reset. They set it up again at next sign-in.",
+    "password_changed": "Password changed. Other devices were signed out.",
+}
+
+
+def done_message(code: str | None) -> str | None:
+    return DONE_MESSAGES.get(code or "")
+
+
+templates.env.globals["done_message"] = done_message  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly
 
 

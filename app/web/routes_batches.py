@@ -255,7 +255,7 @@ async def submit_mapping(
         ip=client_ip(request),
     )
     db.commit()
-    return RedirectResponse(f"/batches/{batch.id}", status_code=303)
+    return RedirectResponse(f"/batches/{batch.id}?done=imported", status_code=303)
 
 
 CUSTOMER_PAGE_SIZE = 100
@@ -492,7 +492,8 @@ def duplicate_action(
     except DuplicateResolutionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     db.commit()
-    return RedirectResponse(f"/batches/{candidate.batch_id}#duplicates", status_code=303)
+    done = "duplicate_merged" if action == "merge" else "duplicate_dismissed"
+    return RedirectResponse(f"/batches/{candidate.batch_id}?done={done}#attention", status_code=303)
 
 
 @router.get("/batches/{batch_id}/needs-fixing.csv")
