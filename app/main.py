@@ -1,13 +1,15 @@
 from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
 from app.db.session import system_session
 from app.ops.health import live_workers
 from app.web import (
+    errors,
     routes_admin,
     routes_auth,
     routes_batches,
@@ -50,6 +52,9 @@ def create_app() -> FastAPI:
     all_requests = SlidingWindowLimiter(settings.rate_limit_requests_per_minute)
     writes = SlidingWindowLimiter(settings.rate_limit_writes_per_minute)
 
+    app.add_exception_handler(StarletteHTTPException, errors.http_error)
+    app.add_exception_handler(Exception, errors.server_error)
+
     @app.exception_handler(LoginRequiredError)
     async def _login_required(  # pyright: ignore[reportUnusedFunction]
         request: Request, exc: LoginRequiredError
@@ -73,11 +78,11 @@ def create_app() -> FastAPI:
         if wait is None and request.method not in _SAFE_METHODS:
             wait = writes.hit(key)
         if wait is not None:
-            return PlainTextResponse(
-                "Too many requests. Slow down and try again shortly.",
-                status_code=429,
-                headers={"Retry-After": str(int(wait) + 1)},
+            response = errors.error_page(
+                request, 429, "You sent a lot of requests in a short time."
             )
+            response.headers["Retry-After"] = str(int(wait) + 1)
+            return response
         return await call_next(request)
 
     @app.middleware("http")

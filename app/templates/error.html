@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ title }} · Customer Intelligence{% endblock %}
+{% block page_class %}narrow{% endblock %}
+{% block content %}
+<section class="empty intro" style="padding:64px 28px" role="alert">
+  {{ ui.icon("alert" if status >= 500 or status == 429 else "info") }}
+  <h1 class="title" style="margin-bottom:8px">{{ title }}</h1>
+  {% if message %}<p>{{ message }}</p>{% endif %}
+  <p class="muted small" style="margin-top:8px">{{ hint }}</p>
+  <div class="form-actions" style="justify-content:center">
+    {% if auth %}<a class="btn" href="/batches">Back to your lists</a>{% else %}<a class="btn" href="/login">Sign in</a>{% endif %}
+    {% if status in (400, 403, 409) and request.headers.get("referer", "").startswith(request.base_url|string) %}
+    <a class="btn quiet" href="{{ request.headers.get('referer') }}">Go back</a>{% endif %}
+  </div>
+  <p class="tiny faint" style="margin-top:24px">Error {{ status }}</p>
+</section>
+{% endblock %}

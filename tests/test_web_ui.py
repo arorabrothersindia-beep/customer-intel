@@ -1,4 +1,5 @@
 import re
+import uuid
 from collections import Counter
 from decimal import Decimal
 
@@ -67,3 +68,51 @@ def test_static_assets_are_versioned_and_cached() -> None:
     assert response.status_code == 200
     assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
     assert "--canvas" in response.text
+
+
+def test_errors_render_a_page_with_a_way_back() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    from tests.factories import add_user
+
+    add_user(seed, "rep@a.test", "rep")
+    rep = _signed_in("rep@a.test")
+
+    denied = rep.get("/review/websites", headers={"accept": "text/html"})
+    assert denied.status_code == 403
+    assert "This page is for admins and sales leads." in denied.text
+    assert 'href="/batches">Back to your lists' in denied.text
+    assert '"detail"' not in denied.text
+
+    missing = rep.get(f"/customers/{uuid.uuid4()}/report", headers={"accept": "text/html"})
+    assert missing.status_code == 404
+    assert "find that" in missing.text
+
+    unknown = TestClient(create_app()).get("/no-such-page", headers={"accept": "text/html"})
+    assert unknown.status_code == 404
+    assert 'href="/login">Sign in' in unknown.text  # signed-out visitor
+
+
+def test_machine_callers_still_get_json() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    client = _signed_in(seed.admin_email)
+    response = client.get(
+        f"/batches/{uuid.uuid4()}/progress", headers={"accept": "application/json"}
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"]
+
+
+def test_unexpected_errors_get_a_friendly_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.web.routes_batches as routes
+
+    def boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("database fell over with secret detail")
+
+    monkeypatch.setattr(routes, "_lists_page", boom)
+    seed = seed_tenant("A", "a@a.test")
+    client = TestClient(create_app(), follow_redirects=False, raise_server_exceptions=False)
+    client.post("/login", data={"email": seed.admin_email, "password": PASSWORD})
+    response = client.get("/batches", headers={"accept": "text/html"})
+    assert response.status_code == 500
+    assert "Something went wrong on our side" in response.text
+    assert "secret detail" not in response.text
