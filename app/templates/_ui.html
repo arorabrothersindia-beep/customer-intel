@@ -54,6 +54,15 @@
 {{ (code or "").replace("_", " ")|capitalize }}
 {%- endmacro %}
 
+{# Review triage: a 0..1 similarity in words, and one pass/caution line. #}
+{% macro strength(v) -%}
+{% if v is none %}not checked{% elif v >= 0.8 %}strong match{% elif v >= 0.5 %}partial match{% elif v > 0 %}weak match{% else %}no match{% endif %}
+{%- endmacro %}
+
+{% macro check(ok, text) -%}
+<li class="{{ 'ok' if ok else 'caution' }}">{{ icon("check" if ok else "alert") }}<span>{{ text }}</span></li>
+{%- endmacro %}
+
 {% macro when(value, time=true) -%}
 {% if value %}{{ value.day }} {{ value.strftime("%b %Y" ~ (", %H:%M" if time else "")) }}{% endif %}
 {%- endmacro %}

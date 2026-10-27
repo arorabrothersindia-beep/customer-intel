@@ -216,6 +216,41 @@
     update();
   }
 
+  // Review triage: J/K move between cards, A accepts, R rejects. Each decision returns to
+  // the next card (the form's `next` carries its #anchor), so the queue reads like an inbox.
+  const triage = document.querySelector("[data-triage]");
+  if (triage) {
+    const cards = () => Array.from(triage.querySelectorAll("[data-card]"));
+    const select = (card) => {
+      if (!card) return;
+      cards().forEach((c) => c.classList.toggle("is-current", c === card));
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    };
+    const current = () => triage.querySelector(".is-current") || cards()[0];
+    const fromHash = location.hash && document.getElementById(location.hash.slice(1));
+    if (fromHash && fromHash.matches("[data-card]")) select(fromHash);
+    document.addEventListener("keydown", (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.target.closest("input, textarea, select, [contenteditable]")) return;
+      const key = event.key.toLowerCase();
+      const list = cards();
+      const at = list.indexOf(current());
+      if (key === "j") select(list[Math.min(at + 1, list.length - 1)]);
+      else if (key === "k") select(list[Math.max(at - 1, 0)]);
+      else if (key === "a" || key === "r") {
+        const button = current()?.querySelector('[data-key="' + key + '"]');
+        if (!button) return;
+        button.form.requestSubmit(button);
+      } else return;
+      event.preventDefault();
+    });
+    triage.addEventListener("focusin", (event) => {
+      const card = event.target.closest("[data-card]");
+      if (card) cards().forEach((c) => c.classList.toggle("is-current", c === card));
+    });
+  }
+
   // Choosing a saved mapping applies it at once.
   document.querySelectorAll("select[data-autosubmit]").forEach((select) => {
     select.addEventListener("change", () => select.form.submit());

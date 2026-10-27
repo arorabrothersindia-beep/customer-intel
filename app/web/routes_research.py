@@ -18,7 +18,7 @@ from app.research.queue import (
 )
 from app.research.review import ReviewError, resolve_website_review
 from app.social.review import ProfileReviewError, add_profile, decide_profile
-from app.web.deps import Csrf, Db, client_ip, render, require_role
+from app.web.deps import Csrf, Db, client_ip, render, require_role, safe_next, with_done
 
 router = APIRouter()
 Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
@@ -249,6 +249,7 @@ def profile_review_action(
     ctx: Lead,
     account_id: uuid.UUID,
     action: Annotated[Literal["accept", "reject"], Form()],
+    next: Annotated[str, Form(max_length=2000)] = "",
 ) -> Response:
     account = db.get(SocialAccount, account_id)
     if account is None:
@@ -261,7 +262,8 @@ def profile_review_action(
         db.rollback()
         return _profiles_page(request, db, ctx, str(exc))
     db.commit()
-    return RedirectResponse(f"/review/profiles?done=profile_{action}", status_code=303)
+    back = safe_next(next, "/review/profiles", prefix="/review/profiles")
+    return RedirectResponse(with_done(back, f"profile_{action}"), status_code=303)
 
 
 @router.post("/customers/{customer_id}/refresh-social", dependencies=[Csrf])
@@ -307,6 +309,7 @@ def website_review_action(
     customer_id: uuid.UUID,
     action: Annotated[Literal["confirm", "reject", "set_url"], Form()],
     url: Annotated[str, Form(max_length=2048)] = "",
+    next: Annotated[str, Form(max_length=2000)] = "",
 ) -> Response:
     customer = db.get(Customer, customer_id)
     if customer is None:
@@ -324,4 +327,5 @@ def website_review_action(
         db.rollback()
         return _websites_page(request, db, ctx, str(exc))
     db.commit()
-    return RedirectResponse(f"/review/websites?done=website_{action}", status_code=303)
+    back = safe_next(next, "/review/websites", prefix="/review/websites")
+    return RedirectResponse(with_done(back, f"website_{action}"), status_code=303)

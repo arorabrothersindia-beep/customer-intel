@@ -505,3 +505,68 @@ def test_duplicates_compare_side_by_side() -> None:
     assert 'class="dup-compare"' in page
     assert "Keep row 2" in page
     assert "Keep row 3" in page
+
+
+def test_review_triage_reads_plainly_and_advances() -> None:
+    from sqlalchemy import select, update
+
+    from app.db.session import system_session
+    from app.models import Customer, SocialAccount
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 3)
+    signals = {"name": 0.9, "text": 0.3, "domain": 0.6, "city_on_page": True}
+    with system_session() as db:
+        db.execute(
+            update(Customer).values(
+                website_status="review", resolved_website="https://co.test",
+                website_confidence=0.7, website_source="supplied", website_signals=signals,
+            )
+        )  # fmt: skip
+        first, second, _ = db.scalars(
+            select(Customer).order_by(Customer.website_confidence, Customer.company_name)
+        ).all()
+        db.add(
+            SocialAccount(
+                tenant_id=seed.tenant_id, customer_id=first.id, platform="instagram",
+                handle="co_zero", url="https://instagram.com/co_zero", match_score=0.6,
+                match_signals={"via": ["placement"], "pages": 2, "handle_similarity": 0.55},
+                status="review", discovered_via="placement", followers=1200,
+                profile_meta={"display_name": "Co Zero Jewels", "bio": "Fine jewellery since 1990"},
+            )
+        )  # fmt: skip
+        db.commit()
+        first_id, second_id = first.id, second.id
+    client = _signed_in(seed.admin_email)
+
+    page = client.get("/review/websites").text
+    assert "Name the site uses: strong match" in page
+    assert "Company name in the page text: weak match" in page
+    assert "Web address looks like the name: partial match" in page
+    assert "Address came from your spreadsheet" in page
+    assert "Name 0.9" not in page
+    assert 'data-key="a"' in page
+    assert f'id="card-{first_id}"' in page
+
+    token = re.search(r'name="csrf_token" value="([^"]+)"', page)
+    assert token
+    done = client.post(
+        f"/review/websites/{first_id}",
+        data={"csrf_token": token.group(1), "action": "reject",
+              "next": f"/review/websites?batch={batch_id}#card-{second_id}"},
+    )  # fmt: skip
+    assert done.headers["location"] == (
+        f"/review/websites?batch={batch_id}&done=website_reject#card-{second_id}"
+    )
+    evil = client.post(
+        f"/review/websites/{second_id}",
+        data={"csrf_token": token.group(1), "action": "reject", "next": "/admin/users"},
+    )
+    assert evil.headers["location"] == "/review/websites?done=website_reject"
+
+    profiles = client.get("/review/profiles").text
+    assert "Co Zero Jewels" in profiles
+    assert "Fine jewellery since 1990" in profiles
+    assert "1,200 followers" in profiles
+    assert "Linked from the site&#39;s header or footer on 2 pages" in profiles
+    assert "Handle looks like the company name: partial match" in profiles

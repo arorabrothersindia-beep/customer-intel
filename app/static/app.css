@@ -533,6 +533,19 @@ details.disclosure[open] > .disclosure-body { animation: rise 260ms var(--ease);
 .review-card .why { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
 .review-card .decide { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
 .review-card .decide .row { flex-wrap: nowrap; }
+.review-card:focus { outline: none; }
+.review-card:focus-visible, .review-card.is-current { box-shadow: 0 0 0 2px var(--blue); }
+.checks { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; color: var(--ink-2); }
+.checks li { display: flex; gap: 8px; align-items: flex-start; }
+.checks .icon { flex: none; font-size: 15px; margin-top: 2px; }
+.checks .ok .icon { color: var(--green); }
+.checks .caution .icon { color: var(--orange); }
+.profile-preview { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--fill); font-size: 14px; }
+.profile-preview p { margin: 4px 0; color: var(--ink-2); }
+.kbd-hint { display: none; margin-left: 6px; }
+.js .kbd-hint { display: inline; }
+@media (hover: none) { .js .kbd-hint { display: none; } }
+kbd { font: 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--hairline); border-bottom-width: 2px; border-radius: 5px; }
 .score { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); margin-top: 8px; }
 .score .meter { width: 72px; }
 

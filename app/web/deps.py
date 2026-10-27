@@ -82,6 +82,21 @@ def download_name(subject: str | None, what: str, extension: str) -> str:
     return f"{slugify(stem, 'export')}-{what}-{today}.{extension}"
 
 
+def safe_next(value: str, fallback: str, prefix: str = "/") -> str:
+    """Only same-site relative paths under `prefix`, so a form can't bounce the user elsewhere."""
+    if value.startswith(prefix) and not value.startswith("//") and "\\" not in value:
+        return value
+    return fallback
+
+
+def with_done(path: str, code: str, n: int | None = None) -> str:
+    """Add a confirmation code to a redirect target, keeping its #anchor last."""
+    base, _, anchor = path.partition("#")
+    sep = "&" if "?" in base else "?"
+    extra = f"&n={n}" if n is not None else ""
+    return f"{base}{sep}done={code}{extra}" + (f"#{anchor}" if anchor else "")
+
+
 def done_message(code: str | None, n: str | None = None) -> str | None:
     message = DONE_MESSAGES.get(code or "")
     if message is None:

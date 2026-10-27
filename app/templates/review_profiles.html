@@ -6,14 +6,19 @@
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 {% set base = "/review/profiles" %}{% if total or batch %}{% include "_review_paging.html" %}{% endif %}
 {% if rows %}
-<p class="small muted" style="margin-bottom:16px">Accept only if the profile clearly belongs to the customer's business. Personal accounts are never analysed.</p>
-<div class="stack">
+<p class="small muted" style="margin-bottom:16px">Accept only if the profile clearly belongs to the customer's business. Personal accounts are never analysed.
+  <span class="kbd-hint">Keys: <kbd>J</kbd>/<kbd>K</kbd> move, <kbd>A</kbd> accept, <kbd>R</kbd> reject.</span></p>
+{% set here = base ~ "?" ~ (("page=" ~ page ~ "&") if page > 1 else "") ~ (("batch=" ~ batch) if batch else "") %}
+<div class="stack" data-triage>
   {% for account, customer in rows %}
+  {% set after = loop.nextitem or loop.previtem %}
+  {% set next_url = here.rstrip("?&") ~ (("#card-" ~ after[0].id) if after else "") %}
+  {% set meta = account.profile_meta or {} %}
   {% set s = account.match_signals or {} %}
   {% set where = {"same_as": "the site's structured data", "placement": "the site's header or footer",
                   "embed": "an embedded feed", "contact_page": "a contact or about page",
                   "body": "page text", "manual": "added by hand"} %}
-  <article class="tile review-card" aria-label="{{ customer.company_name or 'Customer' }}, {{ account.platform }}">
+  <article class="tile review-card" id="card-{{ account.id }}" tabindex="-1" data-card aria-label="{{ customer.company_name or 'Customer' }}, {{ account.platform }}">
     <div>
       <h2 class="subtitle">{{ customer.company_name or "(no company name)" }}</h2>
       <p class="small muted" style="margin:4px 0 0">{{ (customer.resolved_website or "").replace("https://", "").replace("http://", "") }}{% if customer.resolved_website %} · {% endif %}{{ list_names.get(customer.batch_id, "list") }}</p>
@@ -21,13 +26,27 @@
     <div>
       <a class="candidate" href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ account.platform|capitalize }} · {{ account.handle }} {{ ui.icon("external") }}</a>
       <span class="score"><span class="meter"><i style="width: {{ (100 * account.match_score)|round|int }}%"></i></span>{{ (100 * account.match_score)|round|int }}% match</span>
-      <p class="why">Linked from {% for v in (s.get("via") or [account.discovered_via]) %}{{ where.get(v, v) }}{% if not loop.last %}, {% endif %}{% endfor %}, on {{ s.get("pages", 1) }} page{{ "s" if s.get("pages", 1) != 1 }}. Name similarity {{ s.get("handle_similarity", 0) }}.
-        {% if s.get("multiple_candidates") %}<br>The site links several {{ account.platform }} profiles: {{ s.multiple_candidates|join(", ") }}.{% endif %}</p>
+      {% if meta.get("display_name") or meta.get("bio") %}
+      <div class="profile-preview">
+        {% if meta.get("display_name") %}<b>{{ meta.display_name }}</b>{% endif %}
+        {% if meta.get("bio") %}<p>{{ meta.bio|truncate(180) }}</p>{% endif %}
+        <span class="tiny muted">{{ [meta.get("category"), meta.get("location"), ("{:,} followers".format(account.followers) if account.followers is not none else none), (account.account_type ~ " account" if account.account_type != "unknown" else none)]|select|join(" · ") }}</span>
+      </div>
+      {% endif %}
+      {% set via = s.get("via") or [account.discovered_via] %}
+      {% set pages_n = s.get("pages", 1) %}
+      <ul class="checks">
+        {% set places %}{% for v in via %}{{ where.get(v, v) }}{{ ", " if not loop.last }}{% endfor %}{% endset %}
+        {{ ui.check(true, "Linked from " ~ places ~ ((" on " ~ pages_n ~ " pages") if pages_n > 1 else "")) }}
+        {{ ui.check(s.get("handle_similarity", 0) >= 0.8, "Handle looks like the company name: " ~ ui.strength(s.get("handle_similarity", 0))) }}
+        {% if s.get("multiple_candidates") %}{{ ui.check(false, "The site links several " ~ account.platform ~ " profiles: " ~ s.multiple_candidates|join(", ")) }}{% endif %}
+        {% if account.account_type == "personal" %}{{ ui.check(false, "Looks like a personal account") }}{% endif %}
+      </ul>
     </div>
     <div class="decide">
       <div class="row">
-        <form class="inline" method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="accept"><button class="btn">{{ ui.icon("check") }}Accept</button></form>
-        <form class="inline" method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><button class="btn quiet">Reject</button></form>
+        <form class="inline" method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="accept"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn" data-key="a">{{ ui.icon("check") }}Accept</button></form>
+        <form class="inline" method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn quiet" data-key="r">Reject</button></form>
       </div>
     </div>
   </article>
