@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.auth.service import AuthContext, resolve_session
 from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
-from app.models import Customer, Role, SocialAccount
+from app.models import Customer, Role, SocialAccount, Tenant
 from app.pii.crypto import PiiCipher, decode_key
 
 SESSION_COOKIE = "ci_session"
@@ -177,12 +177,29 @@ def review_waiting(tenant_id: uuid.UUID) -> int:
     return (websites or 0) + (profiles or 0)
 
 
+def budget_warning(tenant_id: uuid.UUID) -> dict[str, Any] | None:
+    """This month's spend once it passes the warning share of the budget, else None."""
+    from app.research.budget import month_spent
+
+    with tenant_session(tenant_id) as db:
+        tenant = db.get(Tenant, tenant_id)
+        if tenant is None or tenant.monthly_budget_inr <= 0:
+            return None
+        spent = month_spent(db, tenant_id)
+    if spent < tenant.monthly_budget_inr * get_settings().monthly_budget_warn_ratio:
+        return None
+    return {
+        "spent": spent,
+        "budget": tenant.monthly_budget_inr,
+        "pct": min(100, int(100 * spent / tenant.monthly_budget_inr)),
+        "stopped": spent >= tenant.monthly_budget_inr,
+    }
+
+
 def render(request: Request, name: str, ctx: AuthContext | None, **context: Any) -> Any:
-    waiting = (
-        review_waiting(ctx.tenant_id)
-        if ctx and not ctx.mfa_pending and ctx.role in ("admin", "lead")
-        else 0
-    )
-    return templates.TemplateResponse(
-        request, name, {"auth": ctx, "review_waiting": waiting, **context}
-    )
+    staff = ctx is not None and not ctx.mfa_pending and ctx.role in ("admin", "lead")
+    extras: dict[str, Any] = {
+        "review_waiting": review_waiting(ctx.tenant_id) if ctx and staff else 0,
+        "budget_alert": budget_warning(ctx.tenant_id) if ctx and staff else None,
+    }
+    return templates.TemplateResponse(request, name, {"auth": ctx, **extras, **context})

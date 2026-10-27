@@ -311,6 +311,10 @@ table.data .right { text-align: right; }
 table.data .sub { display: block; font-size: 13px; color: var(--ink-2); margin-top: 2px; }
 tr[hidden] { display: none; }
 
+.estimate { background: var(--fill); border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; }
+.estimate p { margin: 0; }
+.estimate p + p { margin-top: 4px; }
+
 /* ---------- Search, filter tabs, pager ---------- */
 .searchbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .searchbar input[type="search"] { width: 240px; max-width: 100%; }

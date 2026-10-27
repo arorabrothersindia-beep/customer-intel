@@ -5,6 +5,7 @@ A monthly budget of 0 means no limit is enforced.
 """
 
 import uuid
+from dataclasses import dataclass
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import audit
 from app.llm.router import month_start
-from app.models import LLMCall, ProviderCall, Tenant
+from app.models import LLMCall, ProviderCall, ResearchRun, Tenant
 
 
 def month_spent(db: Session, tenant_id: uuid.UUID) -> Decimal:
@@ -51,3 +52,32 @@ def check_month(db: Session, tenant: Tenant, warn_ratio: Decimal) -> bool:
             details={"spent_inr": str(spent), "budget_inr": str(tenant.monthly_budget_inr)},
         )
     return spent >= tenant.monthly_budget_inr
+
+
+@dataclass(frozen=True, slots=True)
+class Estimate:
+    customers: int
+    expected_inr: Decimal | None  # None until some customers have been researched
+    worst_inr: Decimal  # every customer hitting the per-customer cap
+    per_customer_inr: Decimal | None
+    based_on: int  # finished runs the average comes from
+
+
+def estimate(db: Session, *, customers: int, per_customer_cap: Decimal) -> Estimate:
+    """Expected cost of researching `customers`, from this workspace's recent runs."""
+    recent = (
+        select(ResearchRun.cost_inr)
+        .where(ResearchRun.status.in_(("done", "partial", "review")), ResearchRun.cost_inr > 0)
+        .order_by(ResearchRun.finished_at.desc().nulls_last())
+        .limit(100)
+        .subquery()
+    )
+    n, avg = db.execute(select(func.count(), func.avg(recent.c.cost_inr))).one()
+    per = Decimal(avg).quantize(Decimal("0.01")) if n else None
+    return Estimate(
+        customers=customers,
+        expected_inr=(per * customers).quantize(Decimal("1")) if per is not None else None,
+        worst_inr=(per_customer_cap * customers).quantize(Decimal("1")),
+        per_customer_inr=per,
+        based_on=n,
+    )

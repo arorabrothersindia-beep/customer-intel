@@ -101,7 +101,9 @@ def set_research_status(
     action: str,
     user_id: uuid.UUID,
     ip: str | None,
+    new_cap: Decimal | None = None,
 ) -> None:
+    """Pause, resume or cancel. Resuming may raise the list's spending limit at the same time."""
     allowed: dict[str, tuple[set[ResearchStatus], ResearchStatus]] = {
         "pause": ({"running"}, "paused"),
         "resume": ({"paused"}, "running"),
@@ -112,8 +114,22 @@ def set_research_status(
     sources, target = allowed[action]
     if batch.research_status not in sources:
         raise BatchControlError(f"Cannot {action} research that is {batch.research_status}")
+    if action == "resume" and new_cap is not None:
+        spent = batch_spent(db, batch)
+        if new_cap <= spent:
+            raise BatchControlError(f"Set a limit above the Rs {spent:.2f} already spent")
+        audit.record(
+            db,
+            tenant_id=batch.tenant_id,
+            user_id=user_id,
+            action="research.cap_raised",
+            target=str(batch.id),
+            ip=ip,
+            details={"from": str(batch.budget_cap_inr), "to": str(new_cap)},
+        )
+        batch.budget_cap_inr = new_cap
     if action == "resume" and _budget_exhausted(db, batch):
-        raise BatchControlError("Budget cap reached; raise the cap before resuming")
+        raise BatchControlError("The spending limit is reached; raise it to resume")
     batch.research_status = target
     batch.research_note = None
     if action == "cancel":
@@ -132,15 +148,19 @@ def set_research_status(
     )
 
 
-def _budget_exhausted(db: Session, batch: ImportBatch) -> bool:
-    if batch.budget_cap_inr is None:
-        return False
+def batch_spent(db: Session, batch: ImportBatch) -> Decimal:
     spent = db.scalar(
         select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
             ResearchRun.batch_id == batch.id
         )
     )
-    return Decimal(spent or 0) >= batch.budget_cap_inr
+    return Decimal(spent or 0)
+
+
+def _budget_exhausted(db: Session, batch: ImportBatch) -> bool:
+    if batch.budget_cap_inr is None:
+        return False
+    return batch_spent(db, batch) >= batch.budget_cap_inr
 
 
 def _rerun_from(
@@ -334,7 +354,9 @@ def _run_steps(
             db.commit()
             return
         if _budget_exhausted(db, batch):
-            _pause_for_budget(db, run, batch, f"Budget cap of Rs {batch.budget_cap_inr} reached")
+            _pause_for_budget(
+                db, run, batch, f"Spending limit of Rs {batch.budget_cap_inr} reached"
+            )
             return
         tenant = db.get(Tenant, run.tenant_id)
         if tenant is not None and check_month(db, tenant, settings.monthly_budget_warn_ratio):

@@ -61,21 +61,41 @@
       {% if batch.research_status in ("idle", "done", "cancelled") and not_yet_researched %}
       <form method="post" action="/batches/{{ batch.id }}/research" data-busy="Starting…">
         {{ ui.csrf() }}<input type="hidden" name="action" value="start">
+        {% set e = cost_estimate %}
+        <div class="estimate" aria-label="Cost estimate">
+          {% if e and e.expected_inr is not none %}
+          <p><b class="num">About Rs {{ "{:,.0f}".format(e.expected_inr) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
+          <p class="small muted">Rs {{ "%.2f"|format(e.per_customer_inr) }} each on average over your last {{ e.based_on }} researched. At most Rs {{ "{:,.0f}".format(e.worst_inr) }} (Rs {{ per_customer_cap }} cap per customer).</p>
+          {% elif e %}
+          <p><b class="num">At most Rs {{ "{:,.0f}".format(e.worst_inr) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
+          <p class="small muted">No cost history yet, so this is the cap of Rs {{ per_customer_cap }} per customer. Most cost far less.</p>
+          {% endif %}
+        </div>
         <label class="field"><span>Spending limit for this list</span>
-          <input id="cap" name="budget_cap_inr" inputmode="decimal" placeholder="No limit (Rs)">
-          <span class="hint">Research pauses when it reaches this amount.</span></label>
-        <button class="btn large" style="width:100%">{{ ui.icon("play") }}Start research on {{ not_yet_researched }} customer{{ "s" if not_yet_researched != 1 }}</button>
+          <input id="cap" name="budget_cap_inr" inputmode="decimal" placeholder="{% if e and e.expected_inr is not none %}Suggested: {{ "{:.0f}".format(e.expected_inr * 5 / 4) }}{% else %}No limit (Rs){% endif %}">
+          <span class="hint">Optional. Research pauses when it reaches this amount, and you can raise it then.</span></label>
+        <button class="btn large" style="width:100%">{{ ui.icon("play") }}Start research on {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</button>
       </form>
       {% elif batch.research_status in ("running", "paused") %}
       <div class="row" style="justify-content:flex-end">
         {% if batch.research_status == "running" %}
         <form class="inline" method="post" action="/batches/{{ batch.id }}/research">{{ ui.csrf() }}<input type="hidden" name="action" value="pause"><button class="btn quiet">{{ ui.icon("pause") }}Pause</button></form>
-        {% else %}
+        {% elif not limit_reached %}
         <form class="inline" method="post" action="/batches/{{ batch.id }}/research">{{ ui.csrf() }}<input type="hidden" name="action" value="resume"><button class="btn">{{ ui.icon("play") }}Resume</button></form>
         {% endif %}
         <form class="inline" method="post" action="/batches/{{ batch.id }}/research" data-confirm="Cancel research for the customers not done yet? Finished reports are kept.">{{ ui.csrf() }}<input type="hidden" name="action" value="cancel"><button class="btn danger-text">Cancel</button></form>
       </div>
       {% if batch.research_status == "running" %}<p class="tiny muted" style="text-align:right;margin-top:10px">Progress updates live.</p>{% endif %}
+      {% if limit_reached %}
+      <form method="post" action="/batches/{{ batch.id }}/research" style="margin-top:16px" data-busy="Resuming…">
+        {{ ui.csrf() }}<input type="hidden" name="action" value="resume">
+        <label class="field"><span>New spending limit (Rs)</span>
+          <input id="new-cap" name="budget_cap_inr" inputmode="decimal" required placeholder="More than {{ "%.0f"|format(spent) }}"
+                 value="{{ "%.0f"|format(batch.budget_cap_inr * 2) }}">
+          <span class="hint">Rs {{ "%.2f"|format(spent) }} spent so far. Research continues until the new limit.</span></label>
+        <button class="btn" style="width:100%">{{ ui.icon("play") }}Raise limit and resume</button>
+      </form>
+      {% endif %}
       {% endif %}
     </div>
     {% endif %}

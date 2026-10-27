@@ -82,6 +82,12 @@
 <div class="page {% block page_class %}{% endblock %}">
 {% set done = done_message(request.query_params.get("done")) if request else none %}
 {% if done %}{{ ui.notice(done, "success") }}{% endif %}
+{% if budget_alert %}
+<div class="notice {{ 'error' if budget_alert.stopped else 'warning' }}" role="status">{{ ui.icon("alert") }}
+  <p>{% if budget_alert.stopped %}This month's research budget is used up (Rs {{ "{:,.0f}".format(budget_alert.spent) }} of Rs {{ "{:,.0f}".format(budget_alert.budget) }}). Research is paused until next month or until the budget is raised.{% else %}Rs {{ "{:,.0f}".format(budget_alert.spent) }} of this month's Rs {{ "{:,.0f}".format(budget_alert.budget) }} research budget is used ({{ budget_alert.pct }}%). Research pauses at 100%.{% endif %}
+  {% if auth.role == "admin" %}<a href="/admin/settings">Adjust budget</a>{% endif %}</p>
+</div>
+{% endif %}
 {% block content %}{% endblock %}
 </div>
 {% endblock %}

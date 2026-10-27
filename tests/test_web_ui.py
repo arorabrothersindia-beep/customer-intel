@@ -261,3 +261,38 @@ def test_review_link_shows_how_much_is_waiting() -> None:
     assert '<span class="navcount" aria-hidden="true">3</span>' in page
     assert ", 3 waiting" in page
     assert 'class="navcount"' not in _signed_in("rep@a.test").get("/batches").text
+
+
+def test_cost_estimate_raise_limit_and_budget_banner() -> None:
+    from app.db.session import system_session
+    from app.models import ProviderCall, Tenant
+
+    seed = seed_tenant("A", "a@a.test")
+    first = make_batch(seed, 2)
+    client = _signed_in(seed.admin_email)
+    page = client.get(f"/batches/{first}").text
+    assert "At most Rs 30" in page  # 2 customers x Rs 15 default cap, no history yet
+
+    start_batch(seed, first)
+    drain_steps(counting_steps(Counter(), cost=Decimal("2")))  # Rs 4 per customer
+    second = make_batch(seed, 10)
+    page = client.get(f"/batches/{second}").text
+    assert "About Rs 40" in page
+    assert "Rs 4.00 each on average over your last 2 researched" in page
+
+    start_batch(seed, second, cap=Decimal("5"))
+    drain_steps(counting_steps(Counter(), cost=Decimal("2")))
+    page = client.get(f"/batches/{second}").text
+    assert "Raise limit and resume" in page
+
+    with system_session() as db:
+        tenant = db.get(Tenant, seed.tenant_id)
+        assert tenant is not None
+        tenant.monthly_budget_inr = Decimal(100)
+        db.add(ProviderCall(tenant_id=seed.tenant_id, platform="instagram", adapter="x",
+                            operation="posts", results=1, units=1, cost_inr=Decimal(85),
+                            latency_ms=1, status="ok"))  # fmt: skip
+        db.commit()
+    banner = client.get("/batches").text
+    assert "of this month's Rs 100 research budget is used (85%)" in banner
+    assert 'href="/admin/settings">Adjust budget' in banner

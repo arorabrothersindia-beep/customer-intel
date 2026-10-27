@@ -259,15 +259,28 @@ def test_budget_cap_pauses_batch_and_blocks_resume() -> None:
 
     status, note = _batch_status(batch_id)
     assert status == "paused"
-    assert note == "Budget cap of Rs 10.00 reached"
+    assert note == "Spending limit of Rs 10.00 reached"
     # The cap is checked before every step; a step already started finishes, so spend may
     # exceed the cap by at most one step's cost: Rs 9 before customer 2's last step -> Rs 12.
     assert _statuses(batch_id) == Counter({"done": 2, "queued": 3})
     with system_session() as db:
         spent = sum(r.cost_inr for r in db.scalars(select(ResearchRun)))
     assert spent == Decimal(12)
-    with pytest.raises(BatchControlError, match="Budget cap"):
+    with pytest.raises(BatchControlError, match="spending limit is reached"):
         _control(seed, batch_id, "resume")
+    # Raising the limit resumes in one step; it must clear what is already spent.
+    with tenant_session(seed.tenant_id) as db:
+        batch = db.get(ImportBatch, batch_id)
+        assert batch is not None
+        with pytest.raises(BatchControlError, match=r"above the Rs 12.00 already spent"):
+            set_research_status(db, batch=batch, action="resume", user_id=seed.admin_id,
+                                ip=None, new_cap=Decimal("11"))  # fmt: skip
+        set_research_status(db, batch=batch, action="resume", user_id=seed.admin_id,
+                            ip=None, new_cap=Decimal("40"))  # fmt: skip
+        db.commit()
+    assert _batch_status(batch_id) == ("running", None)
+    drain_steps(counting_steps(counter, cost=Decimal("3")))
+    assert _statuses(batch_id) == Counter({"done": 5})
 
 
 def test_suppressed_customer_is_cancelled() -> None:

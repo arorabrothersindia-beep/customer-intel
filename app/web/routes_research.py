@@ -36,9 +36,9 @@ def _parse_cap(value: str) -> Decimal | None:
     try:
         cap = Decimal(value)
     except InvalidOperation as exc:
-        raise BatchControlError("Budget cap must be a number of rupees") from exc
+        raise BatchControlError("Enter the spending limit as a number of rupees") from exc
     if cap <= 0:
-        raise BatchControlError("Budget cap must be positive")
+        raise BatchControlError("The spending limit must be more than zero")
     return cap
 
 
@@ -63,7 +63,12 @@ def research_control(
             )
         else:
             set_research_status(
-                db, batch=batch, action=action, user_id=ctx.user_id, ip=client_ip(request)
+                db,
+                batch=batch,
+                action=action,
+                user_id=ctx.user_id,
+                ip=client_ip(request),
+                new_cap=_parse_cap(budget_cap_inr) if action == "resume" else None,
             )
     except BatchControlError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

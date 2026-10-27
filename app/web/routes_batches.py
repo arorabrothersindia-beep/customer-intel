@@ -1,5 +1,6 @@
 import uuid
 from collections import Counter
+from decimal import Decimal
 from typing import Annotated, Literal
 from urllib.parse import quote, urlencode
 
@@ -8,6 +9,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import ColumnElement, exists, func, or_, select
 
 from app import audit
+from app.admin import settings as tenant_settings
 from app.auth.service import AuthContext
 from app.intake.mapping import MappingError, suggest_mapping, validate_mapping
 from app.intake.parse import IntakeError
@@ -32,6 +34,7 @@ from app.models import (
     SocialAccount,
 )
 from app.reports.profile import latest_profile
+from app.research.budget import estimate
 from app.research.queue import TERMINAL
 from app.web.deps import AppSettings, Auth, Cipher, Csrf, Db, client_ip, render, require_role
 
@@ -311,6 +314,7 @@ def batch_page(
     db: Db,
     ctx: Auth,
     batch_id: uuid.UUID,
+    settings: AppSettings,
     q: Annotated[str, Query(max_length=200)] = "",
     show: str = "all",
     sort: str = "name",
@@ -437,6 +441,17 @@ def batch_page(
             ResearchRun.batch_id == batch.id
         )
     )
+    cap = tenant_settings.customer_cap(db, batch.tenant_id, settings.per_customer_cap_inr)
+    cost_estimate = (
+        estimate(db, customers=not_yet_researched, per_customer_cap=cap)
+        if not_yet_researched
+        else None
+    )
+    limit_reached = (
+        batch.research_status == "paused"
+        and batch.budget_cap_inr is not None
+        and Decimal(spent or 0) >= batch.budget_cap_inr
+    )
     return render(
         request,
         "batch.html",
@@ -455,6 +470,9 @@ def batch_page(
         sorts=CUSTOMER_SORTS,
         link=link,
         duplicates_total=duplicates_total,
+        cost_estimate=cost_estimate,
+        per_customer_cap=cap,
+        limit_reached=limit_reached,
         status_counts=status_counts,
         avg_score=round(float(avg_score)) if avg_score is not None else None,
         issue_counts=issue_counts,
