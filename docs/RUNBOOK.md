@@ -104,6 +104,10 @@ The script refuses without `--replace-live-database`, and checks row counts afte
    `PII_ENCRYPTION_KEY`, `PII_INDEX_KEY`, `RESTIC_PASSWORD` and the backup settings.
 3. Deploy, then run the restore steps above with `latest`.
 
+## Local PC note
+
+On a Windows PC with Smart App Control, add `ANTHROPIC_API_KEY` and then run the worker in Docker (`docker compose up -d worker`), because Windows may block the AI library's compiled helper. Without a key the worker runs natively.
+
 ## Common problems
 
 | Symptom | Check |
