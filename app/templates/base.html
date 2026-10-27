@@ -8,6 +8,7 @@
   <title>{% block title %}Customer Intelligence{% endblock %}</title>
   <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ static_url('app.css') }}">
+  <link rel="stylesheet" href="{{ static_url('nav.css') }}">
   <script src="{{ static_url('app.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
@@ -20,12 +21,6 @@
   <nav class="bar" aria-label="Main">
     <a class="brand" href="/batches">{{ ui.mark() }}Customer Intelligence</a>
     <ul class="navlinks">
-      <li class="primary-link navsearch">
-        <form method="get" action="/customers" role="search">
-          <label class="visually-hidden" for="global-search">Search all customers</label>
-          <input id="global-search" type="search" name="q" placeholder="Search customers" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
-        </form>
-      </li>
       <li class="primary-link"><a class="navlink" href="/batches" {% if path.startswith('/batches') %}aria-current="page"{% endif %}>Lists</a></li>
       <li class="primary-link"><a class="navlink" href="/customers" {% if path.startswith('/customers') %}aria-current="page"{% endif %}>Customers</a></li>
       {% if auth.role in ("admin", "lead") %}
@@ -46,6 +41,15 @@
         </details>
       </li>
       {% endif %}
+    </ul>
+    <ul class="navtools">
+      <li class="navsearch">
+        <form method="get" action="/customers" role="search">
+          <label class="visually-hidden" for="global-search">Search all customers</label>
+          {{ ui.icon("search") }}
+          <input id="global-search" type="search" name="q" placeholder="Search customers" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
+        </form>
+      </li>
       <li class="navtoggle">
         <details class="menu">
           <summary aria-label="Menu">{{ ui.icon("menu") }}</summary>

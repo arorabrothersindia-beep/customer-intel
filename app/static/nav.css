@@ -1,0 +1,157 @@
+/* Hallmark · component: nav · genre: modern-minimal · theme: brand (project tokens, Apple blue kept as the one signal) · redesign: full · nav: wordmark and a short rule, destinations left with an accent bar under the current page, a bordered search field and the account at the far right · posture: restrained · states: 8 · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S3 R5 V3 · weakest: S, any tool could carry this bar; the current-page bar and the live review count are what tie it to this queue-driven product */
+/* Hallmark · answered F23 · the bar sits only on signed-in app pages, which link previews never reach, so a meta description has no reader */
+
+/* Global navigation. Utilitarian on purpose: larger, darker labels than the old bar, one accent
+   bar marking where you are, and search as a real field rather than a floating pill. */
+
+:root {
+  --nav-paper: oklch(99.4% 0.002 260);
+  --nav-ink: oklch(22% 0.006 260);
+  --nav-ink-2: oklch(40% 0.01 260);
+  --nav-ink-3: oklch(50% 0.01 260);
+  --nav-rule: oklch(90% 0.005 260);
+  --nav-hover: oklch(96.5% 0.004 260);
+  --nav-press: oklch(93.5% 0.005 260);
+  --nav-field: oklch(97.4% 0.003 260);
+  --nav-field-edge: oklch(62% 0.01 260);
+  --nav-accent: oklch(52% 0.19 256);
+  --nav-accent-ink: oklch(99% 0.003 256);
+  --nav-focus: oklch(54% 0.2 256);
+  --nav-font: var(--font);
+
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+
+  --nav-radius-field: 10px;
+  --nav-radius-pill: 999px;
+  --dur-micro: 120ms;
+  --dur-short: 180ms;
+}
+
+.globalnav {
+  position: sticky; top: 0; z-index: 50; height: var(--nav-h);
+  background: var(--nav-paper);
+  border-bottom: 1px solid var(--nav-rule);
+}
+.globalnav .bar {
+  max-width: var(--page-w); height: 100%; margin: 0 auto; padding: 0 var(--space-lg);
+  display: flex; align-items: center; gap: var(--space-md);
+}
+
+.globalnav .brand {
+  display: flex; align-items: center; gap: var(--space-xs); margin: 0;
+  color: var(--nav-ink); font: 600 15px/1 var(--nav-font); letter-spacing: -0.012em; white-space: nowrap;
+}
+.globalnav .brand svg { width: 24px; height: 24px; flex-shrink: 0; }
+.globalnav .brand:hover { text-decoration: none; color: var(--nav-ink); }
+
+/* Destinations: a short rule after the wordmark, then the links, full bar height. */
+.globalnav .navlinks {
+  display: flex; align-items: center; gap: var(--space-2xs); height: 100%;
+  list-style: none; margin: 0; padding: 0;
+}
+.globalnav .navlinks::before {
+  content: ""; width: 1px; height: var(--space-lg); margin-right: var(--space-xs); background: var(--nav-rule);
+}
+.globalnav .navlinks > li { display: flex; height: 100%; }
+.globalnav .navlinks details.menu { display: flex; height: 100%; }
+
+.globalnav .navlink,
+.globalnav .navlinks summary {
+  position: relative; display: flex; align-items: center; gap: var(--space-2xs);
+  height: 100%; padding: 0 var(--space-sm); border-radius: 0; background: none;
+  color: var(--nav-ink-2); font: 500 14px/1 var(--nav-font); letter-spacing: -0.006em;
+  white-space: nowrap; cursor: pointer; text-decoration: none;
+  transition: color var(--dur-short) var(--ease), background-color var(--dur-short) var(--ease);
+}
+.globalnav .navlinks summary .icon { width: 14px; height: 14px; }
+@media (hover: hover) {
+  .globalnav .navlink:hover,
+  .globalnav .navlinks summary:hover { color: var(--nav-ink); background: none; text-decoration: none; }
+}
+.globalnav .navlink:active,
+.globalnav .navlinks summary:active { background: var(--nav-hover); }
+.globalnav .navlink[aria-current="page"],
+.globalnav .navlinks summary[aria-current="page"] { color: var(--nav-ink); font-weight: 600; }
+.globalnav .navlink[aria-current="page"]::after,
+.globalnav .navlinks summary[aria-current="page"]::after {
+  content: ""; position: absolute; left: var(--space-sm); right: var(--space-sm); bottom: 0;
+  height: 2px; border-radius: 2px 2px 0 0; background: var(--nav-accent);
+}
+.globalnav .navlinks details[open] > summary { color: var(--nav-ink); }
+
+.globalnav .navcount {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: var(--space-2xs);
+  padding: 0 var(--space-2xs); border-radius: var(--nav-radius-pill);
+  background: var(--nav-accent); color: var(--nav-accent-ink);
+  font: 600 12px/1 var(--nav-font); font-variant-numeric: tabular-nums; letter-spacing: 0;
+}
+
+/* Tools: search and the account, pushed to the far edge. */
+.globalnav .navtools {
+  display: flex; align-items: center; gap: var(--space-xs); margin: 0 0 0 auto; padding: 0; list-style: none;
+}
+.globalnav .navtools > li { display: flex; align-items: center; }
+
+.globalnav .navsearch form { position: relative; display: flex; align-items: center; margin: 0; }
+.globalnav .navsearch .icon {
+  position: absolute; left: var(--space-sm); width: 16px; height: 16px; color: var(--nav-ink-3); pointer-events: none;
+}
+.globalnav .navsearch input {
+  width: 260px; height: 36px; min-height: 0; margin: 0; padding: 0 var(--space-sm) 0 36px;
+  border: 1px solid var(--nav-field-edge); border-radius: var(--nav-radius-field);
+  background: var(--nav-field); color: var(--nav-ink); font: 400 14px/1 var(--nav-font); letter-spacing: -0.006em;
+  box-shadow: none; transition: border-color var(--dur-short) var(--ease), background-color var(--dur-short) var(--ease);
+}
+.globalnav .navsearch input::placeholder { color: var(--nav-ink-3); opacity: 1; }
+@media (hover: hover) {
+  .globalnav .navsearch input:hover { border-color: var(--nav-ink-3); }
+}
+.globalnav .navsearch input:focus { background: var(--nav-paper); }
+.globalnav .navsearch input:focus-visible { outline: 2px solid var(--nav-focus); outline-offset: -1px; }
+.globalnav .navsearch input:active { background: var(--nav-paper); }
+.globalnav .navsearch input:disabled { opacity: 0.55; cursor: not-allowed; background: var(--nav-hover); }
+
+.globalnav .navtools summary {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border-radius: var(--nav-radius-pill); color: var(--nav-ink); cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease);
+}
+.globalnav .navtools summary .icon { width: 20px; height: 20px; }
+@media (hover: hover) {
+  .globalnav .navtools summary:hover { background: var(--nav-hover); }
+}
+.globalnav .navtools summary:active { background: var(--nav-press); }
+.globalnav .navtools details[open] > summary { background: var(--nav-hover); }
+.globalnav .avatar {
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--nav-radius-pill);
+  background: var(--nav-ink); color: var(--nav-paper); font: 600 13px/1 var(--nav-font); letter-spacing: 0;
+}
+
+/* Focus shows at once, inside the bar so it never clips against the edge. */
+.globalnav a:focus-visible,
+.globalnav summary:focus-visible { outline: 2px solid var(--nav-focus); outline-offset: -2px; border-radius: var(--space-xs); }
+
+.globalnav .navtools > .navtoggle { display: none; }
+
+@media (max-width: 1100px) {
+  .globalnav .navsearch input { width: 200px; }
+}
+@media (max-width: 940px) {
+  .globalnav .navtools > .navsearch { display: none; }
+}
+@media (max-width: 760px) {
+  .globalnav .bar { padding: 0 var(--space-md); }
+  .globalnav .navlinks { display: none; }
+  .globalnav .navtools > .navtoggle { display: flex; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .globalnav .navlink, .globalnav .navlinks summary, .globalnav .navsearch input, .globalnav .navtools summary {
+    transition: none;
+  }
+}

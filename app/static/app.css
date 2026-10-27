@@ -33,7 +33,7 @@
   --radius-tile: 18px;
   --radius-control: 12px;
   --shadow-overlay: 0 12px 40px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
-  --nav-h: 48px;
+  --nav-h: 56px;
   --page-w: 1180px;
   --read-w: 760px;
 }
@@ -83,33 +83,15 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--ink); margin: 0; }
 p { margin: 0 0 0.8em; }
 code, .mono { font-family: var(--mono); font-size: 0.88em; letter-spacing: 0; }
 
-/* ---------- Global nav ---------- */
-.globalnav {
-  position: sticky; top: 0; z-index: 50; height: var(--nav-h);
-  background: rgba(251, 251, 253, 0.8);
-  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-}
-.globalnav .bar { max-width: var(--page-w); height: 100%; margin: 0 auto; padding: 0 22px;
-                  display: flex; align-items: center; gap: 6px; }
+/* ---------- Brand and avatar (the global nav itself lives in nav.css) ---------- */
 .brand { display: flex; align-items: center; gap: 9px; min-height: 32px; color: var(--ink); font-size: 15px;
          font-weight: 600; letter-spacing: -0.016em; margin-right: auto; }
 .brand:hover { text-decoration: none; }
 .brand svg { width: 22px; height: 22px; }
-.navlinks { display: flex; align-items: center; gap: 2px; list-style: none; margin: 0; padding: 0; }
-.navlink, .navlinks summary {
-  display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 980px;
-  color: rgba(29, 29, 31, 0.82); font-size: 13px; letter-spacing: -0.01em; cursor: pointer;
-  transition: background-color 160ms var(--ease), color 160ms var(--ease);
-}
-.navlink:hover, .navlinks summary:hover { color: var(--ink); background: rgba(0, 0, 0, 0.05); text-decoration: none; }
-.navlink[aria-current="page"] { color: var(--ink); font-weight: 600; }
 .navcount { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--blue);
             color: #fff; font-size: 11px; font-weight: 600; display: inline-grid; place-items: center; }
 .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: #fff;
           display: grid; place-items: center; font-size: 12px; font-weight: 600; letter-spacing: 0; }
-.navlinks summary.avatar-button { padding: 0 4px; }
-.navtoggle { display: none; }
 
 /* ---------- Menus (details-based popovers) ---------- */
 details.menu { position: relative; }
@@ -315,11 +297,7 @@ tr[hidden] { display: none; }
 .estimate p { margin: 0; }
 .estimate p + p { margin-top: 4px; }
 
-/* ---------- Global search, bulk selection ---------- */
-.navsearch input { width: 190px; min-height: 30px; padding: 4px 12px; font-size: 13px; border-radius: 980px;
-                   background: rgba(0, 0, 0, 0.05); border-color: transparent; }
-.navsearch input:focus { background: var(--surface); width: 240px; }
-@media (max-width: 1000px) { .navsearch { display: none; } }
+/* ---------- Bulk selection ---------- */
 table.data th.pick, table.data td.pick { width: 44px; padding-right: 0; }
 table.data td.pick input, table.data th.pick input { width: 20px; height: 20px; accent-color: var(--blue); margin: 2px 0 0; }
 .js-only-inline { display: none; }
@@ -579,9 +557,7 @@ kbd { font: 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--hairli
 @media (max-width: 760px) {
   body { font-size: 16px; }
   .page { padding: 36px 16px 96px; }
-  .globalnav .bar, .localnav .bar { padding: 0 16px; }
-  .navtoggle { display: flex; }
-  .navlinks .primary-link { display: none; }
+  .localnav .bar { padding: 0 16px; }
   .localnav .bar { flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
   .localnav .tabs { order: 3; width: 100%; margin-left: -10px; }
   .tile { padding: 22px; }
