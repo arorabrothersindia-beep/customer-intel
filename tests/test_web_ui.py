@@ -126,12 +126,12 @@ def test_list_pages_and_searches_every_customer() -> None:
 
     first = client.get(f"/batches/{batch_id}")
     assert len(rows.findall(first.text)) == 100
-    assert "1–100 of 250" in first.text
+    assert "1–100 of 250" in first.text  # noqa: RUF001  (page text uses an en dash)
     assert "Page 1 of 3" in first.text
 
     last = client.get(f"/batches/{batch_id}?page=3")
     assert len(rows.findall(last.text)) == 50
-    assert "201–250 of 250" in last.text
+    assert "201–250 of 250" in last.text  # noqa: RUF001  (page text uses an en dash)
 
     found = client.get(f"/batches/{batch_id}?q=Co+249")
     assert ">Co 249<" in found.text
@@ -160,9 +160,9 @@ def test_review_queue_pages_and_filters_by_list() -> None:
     client = _signed_in(seed.admin_email)
 
     page1 = client.get("/review/websites")
-    assert "1–50 of 65" in page1.text
+    assert "1–50 of 65" in page1.text  # noqa: RUF001  (page text uses an en dash)
     page2 = client.get("/review/websites?page=2")
-    assert "51–65 of 65" in page2.text
+    assert "51–65 of 65" in page2.text  # noqa: RUF001  (page text uses an en dash)
     only_two = client.get(f"/review/websites?batch={two}")
-    assert "1–5 of 5" in only_two.text
+    assert "1–5 of 5" in only_two.text  # noqa: RUF001  (page text uses an en dash)
     assert str(one) in only_two.text  # still offered in the list filter
