@@ -413,3 +413,95 @@ def test_bulk_research_rewrite_export_and_retry() -> None:
         f"/batches/{batch_id}/research", data={"csrf_token": token.group(1), "action": "retry"}
     )
     assert retry.headers["location"] == f"/batches/{batch_id}?done=retry_queued&n=2"
+
+
+def test_lead_fixes_customer_details_in_the_app() -> None:
+    from sqlalchemy import select, update
+
+    from app.db.session import system_session
+    from app.models import AuditLog, Customer, DataQualityIssue
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 2)
+    client = _signed_in(seed.admin_email)
+    with system_session() as db:
+        first = db.scalars(select(Customer).order_by(Customer.source_row)).first()
+        assert first
+        cid = first.id
+        db.execute(
+            update(Customer)
+            .where(Customer.id == cid)
+            .values(company_name=None, status="needs_fix", website_status="confirmed")
+        )
+        db.add(
+            DataQualityIssue(
+                tenant_id=seed.tenant_id, customer_id=cid, code="missing_name",
+                field="company_name", severity="blocker", suggestion="Add a name",
+            )
+        )  # fmt: skip
+        db.commit()
+
+    table = client.get(f"/batches/{batch_id}").text
+    assert f"/customers/{cid}/edit?next=" in table
+    assert f"/batches/{batch_id}?issue=missing_name" in table.replace("&amp;", "&")
+    filtered = client.get(f"/batches/{batch_id}?issue=missing_name").text
+    assert "1–1 of 1" in filtered  # noqa: RUF001  only the affected row
+
+    page = client.get(f"/customers/{cid}/edit")
+    assert page.status_code == 200
+    assert "Add a name" in page.text
+    token = re.search(r'name="csrf_token" value="([^"]+)"', page.text)
+    assert token
+    form = {"csrf_token": token.group(1), "next": f"/batches/{batch_id}#row-{cid}"}
+    empty = client.post(f"/customers/{cid}/edit", data=form)
+    assert empty.status_code == 400
+    assert "at least a company name or a website" in empty.text
+
+    saved = client.post(
+        f"/customers/{cid}/edit",
+        data=form | {"company_name": "Acme Jewels", "website": "acme-jewels.test", "city": "Surat"},
+    )
+    assert saved.headers["location"] == f"/batches/{batch_id}?done=customer_saved#row-{cid}"
+    with system_session() as db:
+        c = db.get(Customer, cid)
+        assert c
+        assert (c.company_name, c.status, c.website_status) == (
+            "Acme Jewels",
+            "ready",
+            "unresolved",
+        )
+        assert not db.scalars(
+            select(DataQualityIssue).where(DataQualityIssue.code == "missing_name")
+        ).all()
+        log = db.scalars(select(AuditLog).where(AuditLog.action == "customer.edited")).one()
+        assert "Acme" not in str(log.details)  # field names only
+
+    same = client.post(
+        f"/customers/{cid}/edit",
+        data=form | {"company_name": "Acme Jewels", "website": c.website_url or "", "city": "Surat",
+                     "country": c.country or ""},
+    )  # fmt: skip
+    assert "done=no_changes" in same.headers["location"]
+    evil = client.post(
+        f"/customers/{cid}/edit", data=form | {"company_name": "X", "next": "//evil.test"}
+    )
+    assert evil.headers["location"].startswith("/customers?")
+
+
+def test_duplicates_compare_side_by_side() -> None:
+    from sqlalchemy import select
+
+    from app.db.session import system_session
+    from app.models import Customer, DuplicateCandidate
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 2)
+    with system_session() as db:
+        a, b = db.scalars(select(Customer).order_by(Customer.source_row)).all()
+        db.add(DuplicateCandidate(tenant_id=seed.tenant_id, batch_id=batch_id, customer_a_id=a.id,
+                                  customer_b_id=b.id, reasons="name", status="open"))  # fmt: skip
+        db.commit()
+    page = _signed_in(seed.admin_email).get(f"/batches/{batch_id}").text
+    assert 'class="dup-compare"' in page
+    assert "Keep row 2" in page
+    assert "Keep row 3" in page

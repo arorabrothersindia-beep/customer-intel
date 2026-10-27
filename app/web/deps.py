@@ -64,6 +64,8 @@ DONE_MESSAGES: dict[str, str] = {
     "rewrites_started": "Rewriting {n} report(s). Each takes a minute or two.",
     "erasures_requested": "Erasure requested for {n} customer(s). Complete them within 30 days.",
     "nothing_selected": "Select at least one customer first.",
+    "customer_saved": "Customer details saved. Data quality and issues were rechecked.",
+    "no_changes": "Nothing changed.",
 }
 
 

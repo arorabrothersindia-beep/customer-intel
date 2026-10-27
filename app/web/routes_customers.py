@@ -7,11 +7,21 @@ from sqlalchemy import select
 
 from app.admin import deletion
 from app.auth.service import AuthContext
-from app.models import Customer
+from app.intake.repair import repair_customer
+from app.models import Customer, DataQualityIssue, ImportBatch
 from app.reports.exports import BATCH_COLUMNS, batch_rows, to_xlsx
 from app.research.queue import queue_customers, regenerate_report
 from app.web import customer_table
-from app.web.deps import Auth, Csrf, Db, client_ip, download_name, render, require_role
+from app.web.deps import (
+    Auth,
+    Cipher,
+    Csrf,
+    Db,
+    client_ip,
+    download_name,
+    render,
+    require_role,
+)
 
 router = APIRouter()
 Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
@@ -100,3 +110,71 @@ def bulk_action(
             continue  # already requested; the Privacy page lists it
     db.commit()
     return RedirectResponse(_with_done("/admin/privacy", "erasures_requested", n), status_code=303)
+
+
+def _customer_or_404(db: Db, customer_id: uuid.UUID) -> Customer:
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(status_code=404)
+    return customer
+
+
+def _edit_page(
+    request: Request, db: Db, ctx: AuthContext, customer: Customer, back: str, error: str | None
+) -> Response:
+    issues = db.scalars(
+        select(DataQualityIssue).where(
+            DataQualityIssue.customer_id == customer.id, DataQualityIssue.resolved.is_(False)
+        )
+    ).all()
+    response = render(
+        request, "customer_edit.html", ctx, customer=customer, issues=issues, back=back,
+        batch=db.get(ImportBatch, customer.batch_id), error=error,
+    )  # fmt: skip
+    if error:
+        response.status_code = 400
+    return response
+
+
+def _back_to_row(customer: Customer, next_url: str) -> str:
+    return _safe_next(next_url) if next_url else f"/batches/{customer.batch_id}#row-{customer.id}"
+
+
+@router.get("/customers/{customer_id}/edit")
+def edit_customer_page(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    customer_id: uuid.UUID,
+    next: str = "",
+) -> Response:
+    customer = _customer_or_404(db, customer_id)
+    return _edit_page(request, db, ctx, customer, _back_to_row(customer, next), None)
+
+
+@router.post("/customers/{customer_id}/edit", dependencies=[Csrf])
+def edit_customer(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    cipher: Cipher,
+    customer_id: uuid.UUID,
+    company_name: Annotated[str, Form(max_length=300)] = "",
+    website: Annotated[str, Form(max_length=2048)] = "",
+    city: Annotated[str, Form(max_length=120)] = "",
+    country: Annotated[str, Form(max_length=60)] = "",
+    next: Annotated[str, Form(max_length=2000)] = "",
+) -> Response:
+    customer = _customer_or_404(db, customer_id)
+    back = _back_to_row(customer, next)
+    if not company_name.strip() and not website.strip():
+        return _edit_page(
+            request, db, ctx, customer, back, "Give at least a company name or a website."
+        )
+    values = {"company_name": company_name, "website": website, "city": city, "country": country}
+    changed = repair_customer(
+        db, cipher, customer=customer, values=values, user_id=ctx.user_id, ip=client_ip(request)
+    )
+    db.commit()
+    done = "customer_saved" if changed else "no_changes"
+    return RedirectResponse(_with_done(back, done), status_code=303)

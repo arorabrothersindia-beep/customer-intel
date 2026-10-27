@@ -2,6 +2,7 @@
 {% if run and run.status in ("failed", "cancelled") and c.status == "ready" %}
 <form method="post" action="/customers/bulk">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ bulk_next }}"><input type="hidden" name="customer_ids" value="{{ c.id }}"><button name="action" value="research">{{ ui.icon("refresh") }}Try again</button></form>
 {% endif %}
+<a href="/customers/{{ c.id }}/edit?next={{ (bulk_next.split('#')[0] ~ '#row-' ~ c.id)|urlencode }}">{{ ui.icon("doc") }}Edit details</a>
 {% if c.id in cp.reports and run and run.status not in ("queued", "running") %}
 <form method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Rewrite report (creates version {{ cp.reports[c.id] + 1 }})</button></form>
 {% endif %}

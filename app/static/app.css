@@ -330,6 +330,9 @@ table.data td.pick input, table.data th.pick input { width: 20px; height: 20px; 
                 transition: transform 220ms var(--ease), opacity 220ms var(--ease); }
 .js .bulk-bar:not(.is-active) { opacity: 0; transform: translateY(12px); pointer-events: none; height: 0; padding: 0; margin: 0; overflow: hidden; }
 
+.dup-compare { flex: 1 1 420px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; min-width: 0; }
+@media (max-width: 760px) { .dup-compare { grid-template-columns: 1fr; } }
+
 /* ---------- Search, filter tabs, pager ---------- */
 .searchbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .searchbar input[type="search"] { width: 240px; max-width: 100%; }

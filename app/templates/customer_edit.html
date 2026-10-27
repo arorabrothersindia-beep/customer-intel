@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Edit {{ customer.company_name or "customer" }} · Customer Intelligence{% endblock %}
+{% block page_class %}narrow{% endblock %}
+{% block content %}
+<header class="page-head intro">
+  <p class="small muted" style="margin:0 0 8px"><a href="{{ back }}">{{ batch.file_name if batch else "List" }}</a> · row {{ customer.source_row }}</p>
+  <h1 class="headline">Fix customer details</h1>
+  <p class="lede">Correct what's wrong here instead of re-uploading the spreadsheet. Data quality and issues are rechecked when you save.</p>
+</header>
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
+{% if issues %}
+<section class="tile compact" style="margin-bottom:20px" aria-labelledby="issues-title">
+  <h2 id="issues-title" class="subtitle" style="margin-bottom:8px">What needs fixing</h2>
+  <ul class="gaps">{% for i in issues %}<li>{{ ui.icon("alert" if i.severity == "blocker" else "info") }}<span>{{ i.suggestion }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<form class="tile" method="post" action="/customers/{{ customer.id }}/edit" data-busy="Saving…">
+  {{ ui.csrf() }}<input type="hidden" name="next" value="{{ back }}">
+  <label class="field"><span>Company name</span><input id="company_name" name="company_name" value="{{ customer.company_name or '' }}" maxlength="300"></label>
+  <label class="field"><span>Website</span><input id="website" name="website" value="{{ customer.website_url or '' }}" inputmode="url" placeholder="example.com">
+    <span class="hint">Changing it makes research look up the website again.</span></label>
+  <div class="grid-2">
+    <label class="field"><span>City</span><input id="city" name="city" value="{{ customer.city or '' }}" maxlength="120"></label>
+    <label class="field"><span>Country</span><input id="country" name="country" value="{{ customer.country or '' }}" placeholder="IN, US, United Kingdom…" maxlength="60"></label>
+  </div>
+  <p class="small muted">Contact details (name, email, phone, address) stay in the encrypted vault and aren't edited here.</p>
+  <div class="form-actions"><button class="btn large">Save details</button><a class="btn quiet" href="{{ back }}">Cancel</a></div>
+</form>
+{% endblock %}

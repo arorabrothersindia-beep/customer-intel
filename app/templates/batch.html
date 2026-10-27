@@ -142,13 +142,19 @@
           {% for d in duplicates %}
           {% set a = by_id[d.customer_a_id] %}{% set b = by_id[d.customer_b_id] %}
           <li style="flex-wrap:wrap">
-            <span class="grow" style="min-width:240px">
-              <span class="primary">{{ a.company_name or "(no company)" }}</span> <span class="muted">and</span> <span class="primary">{{ b.company_name or "(no company)" }}</span>
-              <span class="small muted" style="display:block">Same {{ d.reasons.replace(",", ", ") }} · rows {{ a.source_row }} and {{ b.source_row }}</span>
-            </span>
+            <div class="dup-compare">
+              {% for x in (a, b) %}
+              <div>
+                <span class="primary">{{ x.company_name or "(no company)" }}</span>
+                <span class="small muted" style="display:block">Row {{ x.source_row }} · {{ [x.city, x.country]|select|join(", ") or "no location" }}</span>
+                <span class="small muted" style="display:block">{{ x.business_domain or x.website_url or "no website" }} · quality {{ x.quality_score }}</span>
+              </div>
+              {% endfor %}
+              <p class="tiny muted" style="grid-column:1/-1;margin:0">Same {{ d.reasons.replace(",", ", ") }}</p>
+            </div>
             {% if can_edit %}
             <span class="row" style="gap:6px">
-              {% for keep, label in ((a.id, "Keep first"), (b.id, "Keep second")) %}
+              {% for keep, label in ((a.id, "Keep row " ~ a.source_row), (b.id, "Keep row " ~ b.source_row)) %}
               <form class="inline" method="post" action="/duplicates/{{ d.id }}" data-confirm="Merge these two records? The other one is skipped from research.">{{ ui.csrf() }}<input type="hidden" name="action" value="merge"><input type="hidden" name="keep" value="{{ keep }}"><button class="btn small secondary">{{ label }}</button></form>
               {% endfor %}
               <form class="inline" method="post" action="/duplicates/{{ d.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="dismiss"><button class="btn small quiet">Not a duplicate</button></form>
@@ -171,7 +177,7 @@
       <div class="sa-body">
         <ul class="list">
           {% for code, severity, count in issue_counts %}
-          <li><span class="grow">{{ ui.humanize(code) }}</span>
+          <li><a class="grow" href="{{ cp.link(issue=code, show='all', q='', page=1) }}">{{ ui.humanize(code) }}</a>
             {{ ui.badge({"blocker": "Blocks research", "warning": "Warning", "info": "Note"}.get(severity, severity), {"blocker": "red", "warning": "orange"}.get(severity, "")) }}
             <span class="num muted" style="min-width:40px;text-align:right">{{ count }}</span></li>
           {% endfor %}
