@@ -239,3 +239,25 @@ def test_actions_confirm_what_happened() -> None:
     page = client.get(started.headers["location"])
     assert "Research started. Progress updates live on this page." in page.text
     assert "unknown-code" not in client.get(f"/batches/{batch_id}?done=unknown-code").text
+
+
+def test_review_link_shows_how_much_is_waiting() -> None:
+    from sqlalchemy import update
+
+    from app.db.session import system_session
+    from app.models import Customer
+    from tests.factories import add_user
+
+    seed = seed_tenant("A", "a@a.test")
+    make_batch(seed, 3)
+    add_user(seed, "rep@a.test", "rep")
+    client = _signed_in(seed.admin_email)
+    assert 'class="navcount"' not in client.get("/batches").text
+
+    with system_session() as db:
+        db.execute(update(Customer).values(website_status="review"))
+        db.commit()
+    page = client.get("/batches").text
+    assert '<span class="navcount" aria-hidden="true">3</span>' in page
+    assert ", 3 waiting" in page
+    assert 'class="navcount"' not in _signed_in("rep@a.test").get("/batches").text

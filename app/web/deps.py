@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import uuid
 from collections.abc import Callable, Generator
 from functools import lru_cache
 from pathlib import Path
@@ -7,12 +8,13 @@ from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.service import AuthContext, resolve_session
 from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
-from app.models import Role
+from app.models import Customer, Role, SocialAccount
 from app.pii.crypto import PiiCipher, decode_key
 
 SESSION_COOKIE = "ci_session"
@@ -158,5 +160,29 @@ Csrf = Depends(verify_csrf)
 SessionCsrf = Depends(verify_session_csrf)
 
 
+def review_waiting(tenant_id: uuid.UUID) -> int:
+    """Websites and social profiles waiting for a person: the number on the Review link."""
+    with tenant_session(tenant_id) as db:
+        websites = db.scalar(
+            select(func.count())
+            .select_from(Customer)
+            .where(Customer.website_status.in_(("review", "missing")), Customer.status != "merged")
+        )
+        profiles = db.scalar(
+            select(func.count())
+            .select_from(SocialAccount)
+            .join(Customer, Customer.id == SocialAccount.customer_id)
+            .where(SocialAccount.status == "review", Customer.status != "merged")
+        )
+    return (websites or 0) + (profiles or 0)
+
+
 def render(request: Request, name: str, ctx: AuthContext | None, **context: Any) -> Any:
-    return templates.TemplateResponse(request, name, {"auth": ctx, **context})
+    waiting = (
+        review_waiting(ctx.tenant_id)
+        if ctx and not ctx.mfa_pending and ctx.role in ("admin", "lead")
+        else 0
+    )
+    return templates.TemplateResponse(
+        request, name, {"auth": ctx, "review_waiting": waiting, **context}
+    )

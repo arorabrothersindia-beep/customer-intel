@@ -22,7 +22,7 @@
     <ul class="navlinks">
       <li class="primary-link"><a class="navlink" href="/batches" {% if path.startswith('/batches') or path.startswith('/customers') %}aria-current="page"{% endif %}>Lists</a></li>
       {% if auth.role in ("admin", "lead") %}
-      <li class="primary-link"><a class="navlink" href="/review/websites" {% if path.startswith('/review') %}aria-current="page"{% endif %}>Review</a></li>
+      <li class="primary-link"><a class="navlink" href="/review/websites" {% if path.startswith('/review') %}aria-current="page"{% endif %}>Review{% if review_waiting %} <span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span><span class="visually-hidden">, {{ review_waiting }} waiting</span>{% endif %}</a></li>
       {% endif %}
       {% if auth.role == "admin" %}
       <li class="primary-link"><a class="navlink" href="/admin/product-profile" {% if path.startswith('/admin/product-profile') %}aria-current="page"{% endif %}>Products</a></li>
@@ -44,7 +44,7 @@
           <summary aria-label="Menu">{{ ui.icon("menu") }}</summary>
           <div class="menu-panel">
             <a href="/batches">{{ ui.icon("list") }}Lists</a>
-            {% if auth.role in ("admin", "lead") %}<a href="/review/websites">{{ ui.icon("inbox") }}Review</a>{% endif %}
+            {% if auth.role in ("admin", "lead") %}<a href="/review/websites">{{ ui.icon("inbox") }}Review{% if review_waiting %}<span class="navcount" style="margin-left:auto">{{ review_waiting }}</span>{% endif %}</a>{% endif %}
             {% if auth.role == "admin" %}
             <a href="/admin/product-profile">{{ ui.icon("box") }}Products</a>
             <hr>
