@@ -19,7 +19,7 @@ from app.reports.exports import (
     to_csv,
     to_xlsx,
 )
-from app.reports.view import build_view, latest_report
+from app.reports.view import build_view, latest_post, latest_report, report_neighbours
 from app.research.queue import regenerate_report
 from app.web.deps import (
     Auth,
@@ -72,7 +72,35 @@ def _report_page(
     request: Request, db: Db, ctx: AuthContext, customer: Customer, contact: Contact | None
 ) -> Response:
     return render(request, "report.html", ctx, v=_view(db, customer), contact=contact,
+                  around=report_neighbours(db, customer),
                   batch=db.get(ImportBatch, customer.batch_id))  # fmt: skip
+
+
+def _brief_page(
+    request: Request, db: Db, ctx: AuthContext, customer: Customer, contact: Contact | None
+) -> Response:
+    """Call prep: what a rep needs on one phone screen just before dialling."""
+    return render(request, "brief.html", ctx, v=_view(db, customer), contact=contact,
+                  post=latest_post(db, customer.id), around=report_neighbours(db, customer),
+                  batch=db.get(ImportBatch, customer.batch_id))  # fmt: skip
+
+
+@router.get("/customers/{customer_id}/brief")
+def brief_page(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
+    return _brief_page(request, db, ctx, _customer(db, customer_id), None)
+
+
+@router.post("/customers/{customer_id}/brief", dependencies=[Csrf])
+def brief_reveal_contact(
+    request: Request, db: Db, ctx: Auth, cipher: Cipher, customer_id: uuid.UUID
+) -> Response:
+    customer = _customer(db, customer_id)
+    contact = read_contact(
+        db, cipher, customer_id=customer.id, viewer_id=ctx.user_id, ip=client_ip(request),
+        purpose="call_prep",
+    )  # fmt: skip
+    db.commit()  # the PII view is audited even if rendering fails later
+    return _brief_page(request, db, ctx, customer, contact)
 
 
 @router.get("/customers/{customer_id}/report")

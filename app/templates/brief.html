@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{{ v.customer.company_name or "Customer" }} · Call brief{% endblock %}
+{% block page_class %}narrow{% endblock %}
+{% block content %}
+{% set opp = v.opportunities[0] if v.opportunities else none %}
+{% set points = v.talking_points[:3] %}
+<header class="page-head intro brief-head">
+  <p class="small muted" style="margin:0 0 8px"><a href="/batches/{{ v.customer.batch_id }}#customers">{{ batch.file_name if batch else "List" }}</a>{% if around.total %} · {{ around.position }} of {{ around.total }} with reports{% endif %}</p>
+  <h1 class="headline">{{ v.customer.company_name or "Customer" }}</h1>
+  <p class="small muted" style="margin:6px 0 0">
+    {% if v.customer.resolved_website %}<a href="{{ v.customer.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ v.customer.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
+    {{ [v.customer.city, v.customer.country]|select|join(", ") or "Location unknown" }}
+  </p>
+</header>
+
+<section class="tile compact brief-contact" aria-label="Contact">
+  {% if contact %}
+  <p class="primary" style="margin:0 0 10px">{{ contact.contact_name or "No contact name" }}</p>
+  <div class="row" style="gap:8px">
+    {% if contact.phone %}<a class="btn" href="tel:{{ contact.phone }}">{{ ui.icon("message") }}Call {{ contact.phone }}</a>{% endif %}
+    {% if contact.email %}<a class="btn secondary" href="mailto:{{ contact.email }}">Email {{ contact.email }}</a>{% endif %}
+    {% if not contact.phone and not contact.email %}<span class="small muted">No phone or email on file.</span>{% endif %}
+  </div>
+  <p class="tiny muted" style="margin:10px 0 0">This view was logged.</p>
+  {% else %}
+  <form method="post" action="/customers/{{ v.customer.id }}/brief" class="row" style="justify-content:space-between;gap:12px">
+    {{ ui.csrf() }}<span class="small muted">Contact details are encrypted. Showing them is logged.</span>
+    <button class="btn secondary">{{ ui.icon("eye") }}Show contact</button>
+  </form>
+  {% endif %}
+</section>
+
+{% if v.opener %}
+<section class="tile accent brief-block" aria-labelledby="open-title">
+  <h2 id="open-title" class="small muted" style="margin:0 0 10px;font-weight:500">Open with</h2>
+  <p class="pitch-opener" style="margin:0">{{ v.opener.text }}</p>
+</section>
+{% endif %}
+
+{% if points %}
+<section class="tile brief-block" aria-labelledby="points-title">
+  <h2 id="points-title" class="subtitle" style="margin-bottom:8px">Mention</h2>
+  <ol class="points">{% for p in points %}<li><span>{{ p.text }}</span></li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+{% if opp %}
+<section class="tile brief-block" aria-labelledby="opp-title">
+  <h2 id="opp-title" class="subtitle" style="margin-bottom:4px">Best opportunity</h2>
+  <p class="small muted" style="margin:0 0 6px">{{ opp.product_name }} · {{ opp.product_ref }}{% if opp.inferred %} · {{ ui.badge("Inferred", "orange") }}{% endif %}</p>
+  <p class="primary" style="margin:0 0 4px">{{ opp.title }}</p>
+  <p class="small" style="margin:0">{{ opp.rationale }}</p>
+</section>
+{% endif %}
+
+{% if post %}
+{% set lp, platform = post %}
+<section class="tile brief-block" aria-labelledby="post-title">
+  <h2 id="post-title" class="subtitle" style="margin-bottom:4px">Latest post</h2>
+  <p class="small muted" style="margin:0 0 6px">{{ platform|capitalize }} · {{ ui.when(lp.posted_at, time=false) }}</p>
+  <p class="small" style="margin:0 0 6px">{{ lp.caption_excerpt|truncate(240) }}</p>
+  <a class="textlink small" href="{{ lp.permalink }}" target="_blank" rel="noopener noreferrer nofollow">Open the post{{ ui.icon("external") }}</a>
+</section>
+{% endif %}
+
+{% if not (v.opener or points or opp) %}
+{{ ui.empty("message", "Not much to go on yet", "This report has no verified pitch. The full report says what is missing.") }}
+{% endif %}
+
+{% if v.opener or points %}
+<pre hidden id="email-text">Subject: {{ opp.title if opp else "A quick idea for " ~ (v.customer.company_name or "you") }}
+
+Hi{% if contact and contact.contact_name %} {{ contact.contact_name.split()[0] }}{% endif %},
+
+{% if v.opener %}{{ v.opener.text }}
+
+{% endif %}{% for p in points %}- {{ p.text }}
+{% endfor %}{% if opp %}
+{{ opp.rationale }}
+{% endif %}
+Would a short call this week work?
+</pre>
+{% endif %}
+<div class="row brief-actions">
+  {% if v.opener or points %}<button type="button" class="btn quiet js-only" data-copy="email-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy for email</span></button>{% endif %}
+  <a class="btn quiet" href="/customers/{{ v.customer.id }}/report">{{ ui.icon("doc") }}Full report</a>
+</div>
+
+{% if around.previous or around.next %}
+<nav class="brief-nav" aria-label="Other customers in this list">
+  {% if around.previous %}<a class="btn quiet" href="/customers/{{ around.previous }}/brief" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% else %}<span></span>{% endif %}
+  <span class="small muted num">{{ around.position }} / {{ around.total }}</span>
+  {% if around.next %}<a class="btn" href="/customers/{{ around.next }}/brief" rel="next">Next{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

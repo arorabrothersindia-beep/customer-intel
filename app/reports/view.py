@@ -272,3 +272,54 @@ def _evidence(db: Session, claim_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[E
             continue
         result.setdefault(row.claim_id, []).append(view)
     return result
+
+
+@dataclass
+class Neighbours:
+    """Where a customer sits among the reported customers of its list, for Previous / Next."""
+
+    previous: uuid.UUID | None
+    next: uuid.UUID | None
+    position: int
+    total: int
+
+
+def report_neighbours(db: Session, customer: Customer) -> Neighbours:
+    reported = select(Report.customer_id).distinct().scalar_subquery()
+    ids = list(
+        db.scalars(
+            select(Customer.id)
+            .where(
+                Customer.batch_id == customer.batch_id,
+                Customer.status != "merged",
+                Customer.id.in_(reported),
+            )
+            .order_by(Customer.source_row)
+        )
+    )
+    if customer.id not in ids:
+        return Neighbours(None, None, 0, len(ids))
+    at = ids.index(customer.id)
+    return Neighbours(
+        ids[at - 1] if at > 0 else None,
+        ids[at + 1] if at + 1 < len(ids) else None,
+        at + 1,
+        len(ids),
+    )
+
+
+def latest_post(db: Session, customer_id: uuid.UUID) -> tuple[SocialPost, str] | None:
+    """The newest public post still online from an accepted profile: (post, platform)."""
+    row = db.execute(
+        select(SocialPost, SocialAccount.platform)
+        .join(SocialAccount, SocialAccount.id == SocialPost.account_id)
+        .where(
+            SocialAccount.customer_id == customer_id,
+            SocialAccount.status == "accepted",
+            SocialPost.removed_at.is_(None),
+            SocialPost.caption_excerpt.is_not(None),
+        )
+        .order_by(SocialPost.posted_at.desc())
+        .limit(1)
+    ).first()
+    return (row[0], row[1]) if row else None

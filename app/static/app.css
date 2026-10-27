@@ -542,6 +542,15 @@ details.disclosure[open] > .disclosure-body { animation: rise 260ms var(--ease);
 .checks .caution .icon { color: var(--orange); }
 .profile-preview { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--fill); font-size: 14px; }
 .profile-preview p { margin: 4px 0; color: var(--ink-2); }
+/* Call brief: one phone screen, big targets, Previous / Next always in reach. */
+.brief-contact, .brief-block { margin-top: 14px; }
+.brief-contact .btn { flex: 1 1 auto; justify-content: center; }
+.brief-actions { gap: 8px; margin: 18px 0 88px; }
+.brief-nav { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;
+  margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--canvas) 88%, transparent);
+  backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px); border-top: 1px solid var(--hairline-soft); }
+.brief-nav > :last-child { justify-self: end; }
+.brief-nav.static { position: static; margin: 48px 0 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .kbd-hint { display: none; margin-left: 6px; }
 .js .kbd-hint { display: inline; }
 @media (hover: none) { .js .kbd-hint { display: none; } }

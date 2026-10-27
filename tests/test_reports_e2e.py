@@ -318,3 +318,55 @@ def test_reports_are_tenant_scoped(cipher: PiiCipher) -> None:
     )
     assert response.status_code == 404
     assert intruder.get("/admin/audit-sample.csv").text.count("\n") == 1  # header only
+
+
+def test_call_brief_fits_one_screen_and_steps_through_the_list(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_customer_with_claims(seed, cipher)
+    add_user(seed, "rep@lgd.test", "rep")
+    admin = _client("admin@lgd.test")
+    save_profile_via_ui(admin)
+    run_pipeline(PitchModel())
+
+    rep = _client("rep@lgd.test")
+    brief = rep.get(f"/customers/{customer_id}/brief")
+    assert brief.status_code == 200
+    assert "You design lab-grown engagement rings." in brief.text
+    assert "Solitaire supply for bridal line" in brief.text  # best opportunity
+    assert 'id="email-text"' in brief.text
+    assert "Owner Secretname" not in brief.text
+    assert 'rel="next"' not in brief.text  # the only reported customer in its list
+
+    revealed = rep.post(
+        f"/customers/{customer_id}/brief",
+        data={"csrf_token": _csrf(rep, f"/customers/{customer_id}/brief")},
+    )
+    assert 'href="tel:+14155552671"' in revealed.text
+    assert "Hi Owner," in revealed.text  # the email draft greets the contact
+    with system_session() as db:
+        view = db.scalars(select(AuditLog).where(AuditLog.action == "pii.viewed")).one()
+    assert view.details == {"purpose": "call_prep"}
+
+    # Two more reported customers in the same list: Previous / Next follow the row order.
+    with system_session() as db:
+        report = db.scalars(select(Report)).one()
+        original = db.get(Customer, customer_id)
+        assert original
+        later: list[uuid.UUID] = []
+        for row in (3, 4):
+            other = Customer(tenant_id=seed.tenant_id, batch_id=original.batch_id, source_row=row,
+                             kind="company", company_name=f"Other {row}", quality_score=80,
+                             status="ready")  # fmt: skip
+            db.add(other)
+            db.flush()
+            db.add(Report(tenant_id=seed.tenant_id, run_id=report.run_id, customer_id=other.id,
+                          version=1, pitch=report.pitch))  # fmt: skip
+            later.append(other.id)
+        db.commit()
+    middle = rep.get(f"/customers/{later[0]}/brief").text
+    assert f'href="/customers/{customer_id}/brief" rel="prev"' in middle
+    assert f'href="/customers/{later[1]}/brief" rel="next"' in middle
+    assert "2 / 3" in middle
+    report_page = rep.get(f"/customers/{customer_id}/report").text
+    assert f'href="/customers/{later[0]}/report" rel="next"' in report_page
+    assert f'href="/customers/{customer_id}/brief"' in report_page

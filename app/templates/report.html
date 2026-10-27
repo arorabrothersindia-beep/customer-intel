@@ -15,6 +15,7 @@
       {% if v.gaps %}<a href="#gaps">Gaps</a>{% endif %}
     </div>
     <div class="actions">
+      <a class="btn small quiet" href="/customers/{{ v.customer.id }}/brief">{{ ui.icon("message") }}<span class="hide-sm">Call brief</span></a>
       <details class="menu">
         <summary class="btn small">{{ ui.icon("download") }}Download</summary>
         <div class="menu-panel">
@@ -233,6 +234,14 @@ If they say:
     <ul class="disclosure-body small" style="margin:14px 0 0;padding-left:20px">{% for c in v.unverified %}<li style="margin-bottom:8px">{{ c.text }}{% for e in c.evidence %}<div class="muted">“{{ e.quote }}”{% if not e.quote_found %} (quote not found in the source){% endif %}</div>{% endfor %}</li>{% endfor %}</ul>
   </details>
 </section>
+{% endif %}
+
+{% if around and (around.previous or around.next) %}
+<nav class="brief-nav static" aria-label="Other reports in this list">
+  {% if around.previous %}<a class="btn quiet" href="/customers/{{ around.previous }}/report" rel="prev">{{ ui.icon("chevron-left") }}Previous report</a>{% else %}<span></span>{% endif %}
+  <span class="small muted num">{{ around.position }} / {{ around.total }}</span>
+  {% if around.next %}<a class="btn quiet" href="/customers/{{ around.next }}/report" rel="next">Next report{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
+</nav>
 {% endif %}
 
 {% if auth.role == "admin" %}
