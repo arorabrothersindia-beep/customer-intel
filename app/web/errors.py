@@ -3,11 +3,12 @@
 Machine callers (fetch from app.js, .json downloads) still get JSON.
 """
 
+import html
 import logging
 from typing import Any
 
 from fastapi import Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth.service import AuthContext, resolve_session
@@ -27,6 +28,13 @@ _COPY: dict[int, tuple[str, str]] = {
     503: ("Temporarily unavailable", "Try again in a few minutes."),
     500: ("Something went wrong on our side", "Try again. If it keeps happening, tell your admin."),
 }
+_FALLBACK = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title></head>
+<body style="font:17px/1.5 system-ui,sans-serif;color:#1d1d1f;background:#f5f5f7;margin:0">
+<main style="max-width:520px;margin:15vh auto;padding:0 20px;text-align:center">
+<h1 style="font-size:28px">{title}</h1><p style="color:#6e6e73">{hint}</p>
+<p><a href="/batches" style="color:#0066cc">Back to your lists</a></p></main></body></html>"""
+
 # Details worth rewording for people; others are shown as written.
 _DETAIL: dict[str, str] = {
     "Not allowed for your role": "This page is for admins and sales leads.",
@@ -64,13 +72,18 @@ def error_page(request: Request, status: int, detail: Any = None) -> Response:
     title, hint = _COPY.get(status, _COPY[500] if status >= 500 else _COPY[400])
     message = _DETAIL.get(str(detail), str(detail)) if detail else ""
     auth = _viewer(request)
-    response = templates.TemplateResponse(
-        request,
-        "error.html",
-        {"auth": auth, "status": status, "title": title, "message": message, "hint": hint},
-        status_code=status,
-    )
-    return response
+    try:
+        return templates.TemplateResponse(
+            request,
+            "error.html",
+            {"auth": auth, "status": status, "title": title, "message": message, "hint": hint},
+            status_code=status,
+        )
+    except Exception:  # the layout itself is broken: still answer with a readable page
+        log.exception("error page failed to render")
+        return HTMLResponse(
+            _FALLBACK.format(title=html.escape(title), hint=html.escape(hint)), status
+        )
 
 
 async def http_error(request: Request, exc: Exception) -> Response:

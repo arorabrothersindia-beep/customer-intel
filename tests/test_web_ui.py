@@ -333,3 +333,16 @@ def test_downloads_have_readable_names() -> None:
     assert f'filename="f-results-{today}.xlsx"' in export.headers["content-disposition"]
     fixes = client.get(f"/batches/{batch_id}/needs-fixing.csv")
     assert f'filename="f-rows-to-fix-{today}.csv"' in fixes.headers["content-disposition"]
+
+
+def test_error_page_survives_a_broken_layout(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.web import errors
+
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("template failed")
+
+    monkeypatch.setattr(errors.templates, "TemplateResponse", broken)
+    response = TestClient(create_app()).get("/no-such-page", headers={"accept": "text/html"})
+    assert response.status_code == 404
+    assert "find that" in response.text
+    assert 'href="/batches"' in response.text
