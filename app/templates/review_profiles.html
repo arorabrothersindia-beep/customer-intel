@@ -4,6 +4,7 @@
 {% block content %}
 {% set active = "profiles" %}{% include "_review_tabs.html" %}
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
+{% set base = "/review/profiles" %}{% if total or batch %}{% include "_review_paging.html" %}{% endif %}
 {% if rows %}
 <p class="small muted" style="margin-bottom:16px">Accept only if the profile clearly belongs to the customer's business. Personal accounts are never analysed.</p>
 <div class="stack">
@@ -15,7 +16,7 @@
   <article class="tile review-card" aria-label="{{ customer.company_name or 'Customer' }}, {{ account.platform }}">
     <div>
       <h2 class="subtitle">{{ customer.company_name or "(no company name)" }}</h2>
-      <p class="small muted" style="margin:4px 0 0">{{ (customer.resolved_website or "").replace("https://", "").replace("http://", "") }}</p>
+      <p class="small muted" style="margin:4px 0 0">{{ (customer.resolved_website or "").replace("https://", "").replace("http://", "") }}{% if customer.resolved_website %} · {% endif %}{{ list_names.get(customer.batch_id, "list") }}</p>
     </div>
     <div>
       <a class="candidate" href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ account.platform|capitalize }} · {{ account.handle }} {{ ui.icon("external") }}</a>

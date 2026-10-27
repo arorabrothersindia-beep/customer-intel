@@ -116,3 +116,53 @@ def test_unexpected_errors_get_a_friendly_page(monkeypatch: pytest.MonkeyPatch) 
     assert response.status_code == 500
     assert "Something went wrong on our side" in response.text
     assert "secret detail" not in response.text
+
+
+def test_list_pages_and_searches_every_customer() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 250)
+    client = _signed_in(seed.admin_email)
+    rows = re.compile(r'<tr>\s*<td>\s*<span style="font-weight:500">')
+
+    first = client.get(f"/batches/{batch_id}")
+    assert len(rows.findall(first.text)) == 100
+    assert "1–100 of 250" in first.text
+    assert "Page 1 of 3" in first.text
+
+    last = client.get(f"/batches/{batch_id}?page=3")
+    assert len(rows.findall(last.text)) == 50
+    assert "201–250 of 250" in last.text
+
+    found = client.get(f"/batches/{batch_id}?q=Co+249")
+    assert ">Co 249<" in found.text
+    assert len(rows.findall(found.text)) == 1
+    assert "1 match for" in found.text
+
+    start_batch(seed, batch_id)
+    drain_steps(counting_steps(Counter()))
+    ready = client.get(f"/batches/{batch_id}?show=reports")
+    assert "No customers match" in ready.text  # counting steps write no reports
+    not_started = client.get(f"/batches/{batch_id}?show=not_started")
+    assert "No customers match" in not_started.text
+
+
+def test_review_queue_pages_and_filters_by_list() -> None:
+    from sqlalchemy import update
+
+    from app.db.session import system_session
+    from app.models import Customer
+
+    seed = seed_tenant("A", "a@a.test")
+    one, two = make_batch(seed, 60), make_batch(seed, 5)
+    with system_session() as db:
+        db.execute(update(Customer).values(website_status="review"))
+        db.commit()
+    client = _signed_in(seed.admin_email)
+
+    page1 = client.get("/review/websites")
+    assert "1–50 of 65" in page1.text
+    page2 = client.get("/review/websites?page=2")
+    assert "51–65 of 65" in page2.text
+    only_two = client.get(f"/review/websites?batch={two}")
+    assert "1–5 of 5" in only_two.text
+    assert str(one) in only_two.text  # still offered in the list filter

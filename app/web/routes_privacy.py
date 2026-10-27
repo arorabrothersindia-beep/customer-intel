@@ -60,7 +60,9 @@ def _privacy_page(
         "privacy.html",
         ctx,
         entries=entries,
+        entries_total=db.scalar(select(func.count()).select_from(SuppressionEntry)) or 0,
         requests=requests,
+        requests_total=db.scalar(select(func.count()).select_from(DeletionRequest)) or 0,
         error=error,
         note=note,
         now=dt.datetime.now(dt.UTC),
@@ -326,4 +328,5 @@ def feedback_page(request: Request, db: Db, ctx: Admin) -> Response:
         .order_by(Feedback.created_at.desc())
         .limit(300)
     ).all()
-    return render(request, "feedback.html", ctx, rows=rows)
+    total = db.scalar(select(func.count()).select_from(Feedback)) or 0
+    return render(request, "feedback.html", ctx, rows=rows, total=total)

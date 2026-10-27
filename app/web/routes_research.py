@@ -2,9 +2,9 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 
 from app.auth.service import AuthContext
 from app.models import Customer, ImportBatch, SocialAccount
@@ -83,32 +83,121 @@ def _review_counts(db: Db) -> dict[str, int]:
     return {"websites": websites or 0, "profiles": profiles or 0}
 
 
-@router.get("/review/websites")
-def website_review_page(request: Request, db: Db, ctx: Lead, error: str | None = None) -> Response:
+REVIEW_PAGE_SIZE = 50
+_WEBSITE_PENDING = (Customer.website_status.in_(("review", "missing")), Customer.status != "merged")
+
+
+def _queue_lists(
+    db: Db, where: tuple[ColumnElement[bool], ...]
+) -> list[tuple[uuid.UUID, str, int]]:
+    """Lists that have items in a queue, for the list filter: (id, file name, items)."""
+    return [
+        (batch_id, name, n)
+        for batch_id, name, n in db.execute(
+            select(ImportBatch.id, ImportBatch.file_name, func.count())
+            .join(Customer, Customer.batch_id == ImportBatch.id)
+            .where(*where)
+            .group_by(ImportBatch.id, ImportBatch.file_name)
+            .order_by(ImportBatch.file_name)
+        ).all()
+    ]
+
+
+def _paging(total: int, page: int) -> tuple[int, int]:
+    pages = max(1, -(-total // REVIEW_PAGE_SIZE))
+    return min(max(page, 1), pages), pages
+
+
+def _websites_page(
+    request: Request,
+    db: Db,
+    ctx: AuthContext,
+    error: str | None,
+    page: int = 1,
+    batch: uuid.UUID | None = None,
+) -> Response:
+    where = (*_WEBSITE_PENDING, *((Customer.batch_id == batch,) if batch else ()))
+    total = db.scalar(select(func.count()).select_from(Customer).where(*where)) or 0
+    page, pages = _paging(total, page)
     customers = db.scalars(
         select(Customer)
-        .where(Customer.website_status.in_(("review", "missing")), Customer.status != "merged")
+        .where(*where)
         .order_by(Customer.website_confidence.desc().nulls_last(), Customer.company_name)
-        .limit(200)
+        .offset((page - 1) * REVIEW_PAGE_SIZE)
+        .limit(REVIEW_PAGE_SIZE)
     ).all()
-    return render(
+    lists = _queue_lists(db, _WEBSITE_PENDING)
+    response = render(
         request,
         "review_websites.html",
         ctx,
         customers=customers,
         error=error,
         counts=_review_counts(db),
+        total=total,
+        page=page,
+        pages=pages,
+        page_size=REVIEW_PAGE_SIZE,
+        lists=lists,
+        list_names={i: n for i, n, _ in lists},
+        batch=batch,
     )
+    if error:
+        response.status_code = 400
+    return response
 
 
-def _profiles_page(request: Request, db: Db, ctx: AuthContext, error: str | None) -> Response:
+@router.get("/review/websites")
+def website_review_page(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    error: str | None = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    batch: uuid.UUID | None = None,
+) -> Response:
+    return _websites_page(request, db, ctx, error, page, batch)
+
+
+def _profiles_page(
+    request: Request,
+    db: Db,
+    ctx: AuthContext,
+    error: str | None,
+    page: int = 1,
+    batch: uuid.UUID | None = None,
+) -> Response:
+    pending = (SocialAccount.status == "review", Customer.status != "merged")
+    where = (*pending, *((Customer.batch_id == batch,) if batch else ()))
+    total = (
+        db.scalar(
+            select(func.count())
+            .select_from(SocialAccount)
+            .join(Customer, Customer.id == SocialAccount.customer_id)
+            .where(*where)
+        )
+        or 0
+    )
+    page, pages = _paging(total, page)
     rows = db.execute(
         select(SocialAccount, Customer)
         .join(Customer, Customer.id == SocialAccount.customer_id)
-        .where(SocialAccount.status == "review", Customer.status != "merged")
+        .where(*where)
         .order_by(Customer.company_name, SocialAccount.platform, SocialAccount.match_score.desc())
-        .limit(300)
+        .offset((page - 1) * REVIEW_PAGE_SIZE)
+        .limit(REVIEW_PAGE_SIZE)
     ).all()
+    lists = [
+        (batch_id, name, n)
+        for batch_id, name, n in db.execute(
+            select(ImportBatch.id, ImportBatch.file_name, func.count())
+            .join(Customer, Customer.batch_id == ImportBatch.id)
+            .join(SocialAccount, SocialAccount.customer_id == Customer.id)
+            .where(*pending)
+            .group_by(ImportBatch.id, ImportBatch.file_name)
+            .order_by(ImportBatch.file_name)
+        ).all()
+    ]
     response = render(
         request,
         "review_profiles.html",
@@ -116,6 +205,13 @@ def _profiles_page(request: Request, db: Db, ctx: AuthContext, error: str | None
         rows=rows,
         error=error,
         counts=_review_counts(db),
+        total=total,
+        page=page,
+        pages=pages,
+        page_size=REVIEW_PAGE_SIZE,
+        lists=lists,
+        list_names={i: n for i, n, _ in lists},
+        batch=batch,
     )
     if error:
         response.status_code = 400
@@ -123,8 +219,14 @@ def _profiles_page(request: Request, db: Db, ctx: AuthContext, error: str | None
 
 
 @router.get("/review/profiles")
-def profile_review_page(request: Request, db: Db, ctx: Lead) -> Response:
-    return _profiles_page(request, db, ctx, None)
+def profile_review_page(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    page: Annotated[int, Query(ge=1)] = 1,
+    batch: uuid.UUID | None = None,
+) -> Response:
+    return _profiles_page(request, db, ctx, None, page, batch)
 
 
 @router.post("/review/profiles/{account_id}", dependencies=[Csrf])
@@ -203,11 +305,6 @@ def website_review_action(
         )
     except ReviewError as exc:
         db.rollback()
-        customers = db.scalars(
-            select(Customer).where(Customer.website_status.in_(("review", "missing"))).limit(200)
-        ).all()
-        response = render(request, "review_websites.html", ctx, customers=customers, error=str(exc))
-        response.status_code = 400
-        return response
+        return _websites_page(request, db, ctx, str(exc))
     db.commit()
     return RedirectResponse("/review/websites", status_code=303)

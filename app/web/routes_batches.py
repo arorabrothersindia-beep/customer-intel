@@ -1,11 +1,11 @@
 import uuid
 from collections import Counter
 from typing import Annotated, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, exists, func, or_, select
 
 from app import audit
 from app.auth.service import AuthContext
@@ -258,15 +258,107 @@ async def submit_mapping(
     return RedirectResponse(f"/batches/{batch.id}", status_code=303)
 
 
+CUSTOMER_PAGE_SIZE = 100
+CUSTOMER_FILTERS: dict[str, str] = {
+    "all": "All",
+    "reports": "Report ready",
+    "review": "Needs review",
+    "failed": "Failed",
+    "needs_fix": "Needs fixing",
+    "not_started": "Not started",
+}
+CUSTOMER_SORTS: dict[str, str] = {
+    "name": "Name",
+    "quality": "Needs attention first",
+    "row": "File order",
+}
+
+
+def _customer_filter(name: str) -> ColumnElement[bool] | None:
+    latest = (
+        select(ResearchRun.status)
+        .where(ResearchRun.customer_id == Customer.id)
+        .order_by(ResearchRun.created_at.desc())
+        .limit(1)
+        .correlate(Customer)
+        .scalar_subquery()
+    )
+    has_run = exists().where(ResearchRun.customer_id == Customer.id)
+    return {
+        "reports": exists().where(Report.customer_id == Customer.id),
+        "review": or_(latest == "review", Customer.website_status.in_(("review", "missing"))),
+        "failed": latest == "failed",
+        "needs_fix": Customer.status == "needs_fix",
+        "not_started": ~has_run,
+    }.get(name)
+
+
+def _customer_search(q: str) -> ColumnElement[bool]:
+    like = f"%{q.strip()}%"
+    return or_(
+        Customer.company_name.ilike(like),
+        Customer.city.ilike(like),
+        Customer.country.ilike(like),
+        Customer.business_domain.ilike(like),
+        Customer.resolved_website.ilike(like),
+        Customer.external_ref.ilike(like),
+    )
+
+
 @router.get("/batches/{batch_id}")
-def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Response:
+def batch_page(
+    request: Request,
+    db: Db,
+    ctx: Auth,
+    batch_id: uuid.UUID,
+    q: Annotated[str, Query(max_length=200)] = "",
+    show: str = "all",
+    sort: str = "name",
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> Response:
     batch = _batch_or_404(db, batch_id)
+    show = show if show in CUSTOMER_FILTERS else "all"
+    sort = sort if sort in CUSTOMER_SORTS else "name"
+    in_list = Customer.batch_id == batch.id
+    searched = [in_list] + ([_customer_search(q)] if q.strip() else [])
+    filter_counts = {
+        key: db.scalar(
+            select(func.count())
+            .select_from(Customer)
+            .where(*searched, *([cond] if (cond := _customer_filter(key)) is not None else []))
+        )
+        or 0
+        for key in CUSTOMER_FILTERS
+    }
+    chosen = _customer_filter(show)
+    where = searched + ([chosen] if chosen is not None else [])
+    total = filter_counts[show]
+    pages = max(1, -(-total // CUSTOMER_PAGE_SIZE))
+    page = min(page, pages)
+    order = {
+        "name": (
+            Customer.company_name.is_(None),
+            func.lower(Customer.company_name),
+            Customer.source_row,
+        ),
+        "quality": (Customer.quality_score, Customer.source_row),
+        "row": (Customer.source_row,),
+    }[sort]
     customers = db.scalars(
         select(Customer)
-        .where(Customer.batch_id == batch.id)
-        .order_by(Customer.quality_score, Customer.source_row)
-        .limit(500)
+        .where(*where)
+        .order_by(*order)
+        .offset((page - 1) * CUSTOMER_PAGE_SIZE)
+        .limit(CUSTOMER_PAGE_SIZE)
     ).all()
+    page_ids = [c.id for c in customers]
+
+    def link(**changes: object) -> str:
+        params = {"q": q, "show": show, "sort": sort, "page": page} | changes
+        defaults = {"q": "", "show": "all", "sort": "name", "page": 1}
+        query = urlencode({k: v for k, v in params.items() if v != defaults[k]})
+        return f"/batches/{batch.id}" + (f"?{query}" if query else "") + "#customers"
+
     status_counts = Counter(
         dict(
             db.execute(
@@ -286,11 +378,14 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
         .group_by(DataQualityIssue.code, DataQualityIssue.severity)
         .order_by(func.count().desc())
     ).all()
-    duplicates = db.scalars(
-        select(DuplicateCandidate)
-        .where(DuplicateCandidate.batch_id == batch.id, DuplicateCandidate.status == "open")
-        .limit(200)
-    ).all()
+    open_duplicates = (
+        DuplicateCandidate.batch_id == batch.id,
+        DuplicateCandidate.status == "open",
+    )
+    duplicates = db.scalars(select(DuplicateCandidate).where(*open_duplicates).limit(200)).all()
+    duplicates_total = (
+        db.scalar(select(func.count()).select_from(DuplicateCandidate).where(*open_duplicates)) or 0
+    )
     involved = {c.customer_a_id for c in duplicates} | {c.customer_b_id for c in duplicates}
     by_id = {c.id: c for c in db.scalars(select(Customer).where(Customer.id.in_(involved))).all()}
     run_counts = dict(
@@ -304,7 +399,7 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
         run.customer_id: run
         for run in db.scalars(
             select(ResearchRun)
-            .where(ResearchRun.batch_id == batch.id)
+            .where(ResearchRun.batch_id == batch.id, ResearchRun.customer_id.in_(page_ids))
             .order_by(ResearchRun.created_at)
         ).all()
     }
@@ -312,15 +407,14 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
     for account in db.scalars(
         select(SocialAccount)
         .join(Customer, Customer.id == SocialAccount.customer_id)
-        .where(Customer.batch_id == batch.id, SocialAccount.status != "rejected")
+        .where(SocialAccount.customer_id.in_(page_ids), SocialAccount.status != "rejected")
         .order_by(SocialAccount.platform)
     ):
         profiles.setdefault(account.customer_id, []).append(account)
     reports = dict(
         db.execute(
             select(Report.customer_id, func.max(Report.version))
-            .join(Customer, Customer.id == Report.customer_id)
-            .where(Customer.batch_id == batch.id)
+            .where(Report.customer_id.in_(page_ids))
             .group_by(Report.customer_id)
         ).all()
     )
@@ -349,6 +443,18 @@ def batch_page(request: Request, db: Db, ctx: Auth, batch_id: uuid.UUID) -> Resp
         ctx,
         batch=batch,
         customers=customers,
+        q=q,
+        show=show,
+        sort=sort,
+        page=page,
+        pages=pages,
+        total=total,
+        page_size=CUSTOMER_PAGE_SIZE,
+        filters=CUSTOMER_FILTERS,
+        filter_counts=filter_counts,
+        sorts=CUSTOMER_SORTS,
+        link=link,
+        duplicates_total=duplicates_total,
         status_counts=status_counts,
         avg_score=round(float(avg_score)) if avg_score is not None else None,
         issue_counts=issue_counts,

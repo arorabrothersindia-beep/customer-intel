@@ -7,6 +7,7 @@
   <p class="lede">What reps flagged on reports. Use it to correct wrong profile matches and to check accuracy.</p>
 </header>
 {% if rows %}
+{% if total > rows|length %}<p class="small muted">Newest {{ rows|length }} of {{ "{:,}".format(total) }} entries.</p>{% endif %}
 <ul class="list">
   {% for f, company in rows %}
   <li style="align-items:flex-start;flex-wrap:wrap">

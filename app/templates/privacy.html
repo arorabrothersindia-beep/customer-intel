@@ -15,6 +15,7 @@
     <div>
       <p class="small muted">Matching customers are never researched, now or in future uploads. Values are stored only as keyed hashes, so this list can't show contact details.</p>
       {% if entries %}
+      {% if entries_total > entries|length %}<p class="small muted">Newest {{ entries|length }} of {{ "{:,}".format(entries_total) }} opt-outs.</p>{% endif %}
       <ul class="list">
         {% for kind, reason, created in entries %}
         <li><span class="grow"><span class="primary">By {{ kind }}</span><span class="small muted" style="display:block">{{ reason }}</span></span><span class="small muted">{{ ui.when(created, time=false) }}</span></li>
@@ -42,6 +43,7 @@
   <div class="section-head"><h2 id="del-title" class="title">Erasure requests</h2></div>
   <p class="small muted">Erase within 30 days of the request: the customer, contact details, reports, facts, cached posts and pages. Start a request from the customer's report.</p>
   {% if requests %}
+  {% if requests_total > requests|length %}<p class="small muted">Newest {{ requests|length }} of {{ "{:,}".format(requests_total) }} requests.</p>{% endif %}
   <ul class="list">
     {% for r in requests %}
     <li style="flex-wrap:wrap;align-items:flex-start">

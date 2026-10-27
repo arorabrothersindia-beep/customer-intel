@@ -86,17 +86,33 @@
   <div class="stat"><b>{{ batch.row_count }}</b><span>Rows in the file</span></div>
   <div class="stat"><b>{{ status_counts.get("ready", 0) }}</b><span>Ready to research</span></div>
   <div class="stat {{ 'attention' if status_counts.get('needs_fix') }}"><b>{{ status_counts.get("needs_fix", 0) }}</b><span>Need fixing first</span></div>
-  <div class="stat {{ 'attention' if duplicates }}"><b>{{ duplicates|length }}</b><span>Possible duplicates</span></div>
+  <div class="stat {{ 'attention' if duplicates }}"><b>{{ "{:,}".format(duplicates_total) }}</b><span>Possible duplicates</span></div>
   <div class="stat"><b>{{ avg_score if avg_score is not none else "–" }}</b><span>Average data quality</span></div>
 </div>
 
 <section id="customers" class="section" aria-labelledby="customers-title">
   <div class="section-head">
     <h2 id="customers-title" class="title">Customers</h2>
-    <span class="small muted" data-filter-status="customer-table" aria-live="polite"></span>
-    <label class="visually-hidden" for="customer-search">Search customers</label>
-    <input id="customer-search" type="search" class="small-input" style="max-width:260px" placeholder="Search" data-filter="customer-table">
+    <form method="get" action="/batches/{{ batch.id }}#customers" class="searchbar" role="search">
+      {% if show != "all" %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+      <label class="visually-hidden" for="customer-search">Search customers in this list</label>
+      <input id="customer-search" type="search" name="q" value="{{ q }}" class="small-input" placeholder="Search name, city, website">
+      <label class="visually-hidden" for="customer-sort">Sort</label>
+      <select id="customer-sort" name="sort" class="small-input" data-autosubmit>
+        {% for key, label in sorts.items() %}<option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <button class="btn small quiet">Search</button>
+    </form>
   </div>
+  <nav class="filter-tabs" aria-label="Show customers">
+    {% for key, label in filters.items() %}{% if key == "all" or filter_counts[key] %}
+    <a href="{{ link(show=key, page=1) }}" {% if key == show %}aria-current="page"{% endif %}>{{ label }} <span class="count">{{ "{:,}".format(filter_counts[key]) }}</span></a>
+    {% endif %}{% endfor %}
+  </nav>
+  {% if q %}<p class="small muted" style="margin:0 0 12px">{{ "{:,}".format(total) }} match{{ "es" if total != 1 }} for “{{ q }}” · <a href="{{ link(q='', page=1) }}">Clear search</a></p>{% endif %}
+  {% if not customers %}
+  {{ ui.empty("search", "No customers match", "Try a different search or show all customers.") }}
+  {% else %}
   <div class="table-wrap">
     <table class="data" id="customer-table">
       <thead><tr>
@@ -164,7 +180,18 @@
       </tbody>
     </table>
   </div>
-  <p class="tiny muted" style="margin-top:10px">Lowest data quality first. Contact details stay in the encrypted vault and show only on a report, when asked for.</p>
+  <div class="pager">
+    <span class="small muted num">{{ "{:,}".format((page - 1) * page_size + 1) }}–{{ "{:,}".format((page - 1) * page_size + customers|length) }} of {{ "{:,}".format(total) }}</span>
+    {% if pages > 1 %}
+    <nav class="row" aria-label="Pages" style="gap:6px">
+      {% if page > 1 %}<a class="btn small quiet" href="{{ link(page=page - 1) }}" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% endif %}
+      <span class="small muted num">Page {{ page }} of {{ pages }}</span>
+      {% if page < pages %}<a class="btn small quiet" href="{{ link(page=page + 1) }}" rel="next">Next{{ ui.icon("chevron-right") }}</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+  {% endif %}
+  <p class="tiny muted" style="margin-top:10px">Contact details stay in the encrypted vault and show only on a report, when asked for.</p>
 </section>
 
 {% if duplicates or issue_counts or rejected %}
@@ -178,7 +205,7 @@
       <summary>
         <span class="sa-icon">{{ ui.icon("copy") }}</span>
         <span class="sa-title">Possible duplicates</span>
-        <span class="sa-meta">{{ duplicates|length }} pair{{ "s" if duplicates|length != 1 }}</span>
+        <span class="sa-meta">{{ "{:,}".format(duplicates_total) }} pair{{ "s" if duplicates_total != 1 }}{% if duplicates_total > duplicates|length %} · first {{ duplicates|length }} shown{% endif %}</span>
         <span class="sa-chev">{{ ui.icon("chevron-down") }}</span>
       </summary>
       <div class="sa-body">

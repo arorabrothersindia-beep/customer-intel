@@ -1,0 +1,19 @@
+{# Expects: total, page, pages, page_size, lists, batch, base (queue path). #}
+{% set qs = ("&batch=" ~ batch) if batch else "" %}
+<div class="pager" style="margin:0 0 16px">
+  <form method="get" action="{{ base }}" class="row" style="gap:8px">
+    <label class="small muted" for="queue-list">List</label>
+    <select id="queue-list" name="batch" class="small-input" style="width:auto" data-autosubmit>
+      <option value="">All lists</option>
+      {% for list_id, name, n in lists %}<option value="{{ list_id }}" {% if list_id == batch %}selected{% endif %}>{{ name }} ({{ n }})</option>{% endfor %}
+    </select>
+    <noscript><button class="btn small quiet">Show</button></noscript>
+  </form>
+  {% if total %}
+  <nav class="row" aria-label="Pages" style="gap:6px">
+    <span class="small muted num">{{ "{:,}".format((page - 1) * page_size + 1) }}–{{ "{:,}".format([page * page_size, total]|min) }} of {{ "{:,}".format(total) }}</span>
+    {% if page > 1 %}<a class="btn small quiet" href="{{ base }}?page={{ page - 1 }}{{ qs }}" rel="prev">Previous</a>{% endif %}
+    {% if page < pages %}<a class="btn small quiet" href="{{ base }}?page={{ page + 1 }}{{ qs }}" rel="next">Next</a>{% endif %}
+  </nav>
+  {% endif %}
+</div>

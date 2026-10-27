@@ -304,6 +304,19 @@ table.data .right { text-align: right; }
 table.data .sub { display: block; font-size: 13px; color: var(--ink-2); margin-top: 2px; }
 tr[hidden] { display: none; }
 
+/* ---------- Search, filter tabs, pager ---------- */
+.searchbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.searchbar input[type="search"] { width: 240px; max-width: 100%; }
+.searchbar select { width: auto; }
+.filter-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 14px; }
+.filter-tabs a { font-size: 14px; color: var(--ink); padding: 6px 12px; border-radius: 980px; min-height: 32px;
+                 display: inline-flex; align-items: center; gap: 6px; }
+.filter-tabs a:hover { background: rgba(0, 0, 0, 0.05); text-decoration: none; }
+.filter-tabs a[aria-current="page"] { background: var(--ink); color: #fff; }
+.filter-tabs .count { color: inherit; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+@media (max-width: 760px) { .searchbar { width: 100%; } .searchbar input[type="search"] { flex: 1 1 160px; width: auto; } }
+
 /* ---------- Meters and progress ---------- */
 .meter { height: 6px; border-radius: 3px; background: var(--hairline-soft); overflow: hidden; }
 .meter > i { display: block; height: 100%; border-radius: 3px; background: var(--blue);

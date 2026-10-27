@@ -4,6 +4,7 @@
 {% block content %}
 {% set active = "websites" %}{% include "_review_tabs.html" %}
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
+{% set base = "/review/websites" %}{% if total or batch %}{% include "_review_paging.html" %}{% endif %}
 {% if customers %}
 <p class="small muted" style="margin-bottom:16px">Is this the customer's own website? Confirm it, reject it, or enter the right address.</p>
 <div class="stack">
@@ -12,7 +13,7 @@
   <article class="tile review-card" aria-label="{{ c.company_name or 'Customer' }}">
     <div>
       <h2 class="subtitle">{{ c.company_name or "(no company name)" }}</h2>
-      <p class="small muted" style="margin:4px 0 0">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }} · row {{ c.source_row }}</p>
+      <p class="small muted" style="margin:4px 0 0">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }} · {{ list_names.get(c.batch_id, "list") }}, row {{ c.source_row }}</p>
     </div>
     <div>
       {% if c.resolved_website %}
