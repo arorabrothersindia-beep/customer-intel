@@ -13,6 +13,7 @@ from app.web import (
     routes_admin,
     routes_auth,
     routes_batches,
+    routes_customers,
     routes_ops,
     routes_privacy,
     routes_reports,
@@ -131,6 +132,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_auth.router, include_in_schema=False)
     app.include_router(routes_admin.router, include_in_schema=False)
     app.include_router(routes_batches.router, include_in_schema=False)
+    app.include_router(routes_customers.router, include_in_schema=False)
     app.include_router(routes_research.router, include_in_schema=False)
     app.include_router(routes_reports.router, include_in_schema=False)
     app.include_router(routes_privacy.router, include_in_schema=False)

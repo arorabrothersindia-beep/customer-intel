@@ -2,11 +2,11 @@ import uuid
 from collections import Counter
 from decimal import Decimal
 from typing import Annotated, Literal
-from urllib.parse import quote, urlencode
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy import func, select
 
 from app import audit
 from app.admin import settings as tenant_settings
@@ -31,11 +31,11 @@ from app.models import (
     MappingTemplate,
     Report,
     ResearchRun,
-    SocialAccount,
 )
 from app.reports.profile import latest_profile
 from app.research.budget import estimate
-from app.research.queue import TERMINAL
+from app.research.queue import TERMINAL, failed_customers
+from app.web import customer_table
 from app.web.deps import (
     AppSettings,
     Auth,
@@ -271,53 +271,6 @@ async def submit_mapping(
     return RedirectResponse(f"/batches/{batch.id}?done=imported", status_code=303)
 
 
-CUSTOMER_PAGE_SIZE = 100
-CUSTOMER_FILTERS: dict[str, str] = {
-    "all": "All",
-    "reports": "Report ready",
-    "review": "Needs review",
-    "failed": "Failed",
-    "needs_fix": "Needs fixing",
-    "not_started": "Not started",
-}
-CUSTOMER_SORTS: dict[str, str] = {
-    "name": "Name",
-    "quality": "Needs attention first",
-    "row": "File order",
-}
-
-
-def _customer_filter(name: str) -> ColumnElement[bool] | None:
-    latest = (
-        select(ResearchRun.status)
-        .where(ResearchRun.customer_id == Customer.id)
-        .order_by(ResearchRun.created_at.desc())
-        .limit(1)
-        .correlate(Customer)
-        .scalar_subquery()
-    )
-    has_run = exists().where(ResearchRun.customer_id == Customer.id)
-    return {
-        "reports": exists().where(Report.customer_id == Customer.id),
-        "review": or_(latest == "review", Customer.website_status.in_(("review", "missing"))),
-        "failed": latest == "failed",
-        "needs_fix": Customer.status == "needs_fix",
-        "not_started": ~has_run,
-    }.get(name)
-
-
-def _customer_search(q: str) -> ColumnElement[bool]:
-    like = f"%{q.strip()}%"
-    return or_(
-        Customer.company_name.ilike(like),
-        Customer.city.ilike(like),
-        Customer.country.ilike(like),
-        Customer.business_domain.ilike(like),
-        Customer.resolved_website.ilike(like),
-        Customer.external_ref.ilike(like),
-    )
-
-
 @router.get("/batches/{batch_id}")
 def batch_page(
     request: Request,
@@ -329,50 +282,13 @@ def batch_page(
     show: str = "all",
     sort: str = "name",
     page: Annotated[int, Query(ge=1)] = 1,
+    issue: Annotated[str, Query(max_length=40)] = "",
 ) -> Response:
     batch = _batch_or_404(db, batch_id)
-    show = show if show in CUSTOMER_FILTERS else "all"
-    sort = sort if sort in CUSTOMER_SORTS else "name"
-    in_list = Customer.batch_id == batch.id
-    searched = [in_list] + ([_customer_search(q)] if q.strip() else [])
-    filter_counts = {
-        key: db.scalar(
-            select(func.count())
-            .select_from(Customer)
-            .where(*searched, *([cond] if (cond := _customer_filter(key)) is not None else []))
-        )
-        or 0
-        for key in CUSTOMER_FILTERS
-    }
-    chosen = _customer_filter(show)
-    where = searched + ([chosen] if chosen is not None else [])
-    total = filter_counts[show]
-    pages = max(1, -(-total // CUSTOMER_PAGE_SIZE))
-    page = min(page, pages)
-    order = {
-        "name": (
-            Customer.company_name.is_(None),
-            func.lower(Customer.company_name),
-            Customer.source_row,
-        ),
-        "quality": (Customer.quality_score, Customer.source_row),
-        "row": (Customer.source_row,),
-    }[sort]
-    customers = db.scalars(
-        select(Customer)
-        .where(*where)
-        .order_by(*order)
-        .offset((page - 1) * CUSTOMER_PAGE_SIZE)
-        .limit(CUSTOMER_PAGE_SIZE)
-    ).all()
-    page_ids = [c.id for c in customers]
-
-    def link(**changes: object) -> str:
-        params = {"q": q, "show": show, "sort": sort, "page": page} | changes
-        defaults = {"q": "", "show": "all", "sort": "name", "page": 1}
-        query = urlencode({k: v for k, v in params.items() if v != defaults[k]})
-        return f"/batches/{batch.id}" + (f"?{query}" if query else "") + "#customers"
-
+    cp = customer_table.load_page(
+        db, scope=[Customer.batch_id == batch.id], base_url=f"/batches/{batch.id}",
+        q=q, show=show, sort=sort, page=page, issue=issue,
+    )  # fmt: skip
     status_counts = Counter(
         dict(
             db.execute(
@@ -407,29 +323,6 @@ def batch_page(
             select(ResearchRun.status, func.count())
             .where(ResearchRun.batch_id == batch.id)
             .group_by(ResearchRun.status)
-        ).all()
-    )
-    latest_runs = {
-        run.customer_id: run
-        for run in db.scalars(
-            select(ResearchRun)
-            .where(ResearchRun.batch_id == batch.id, ResearchRun.customer_id.in_(page_ids))
-            .order_by(ResearchRun.created_at)
-        ).all()
-    }
-    profiles: dict[uuid.UUID, list[SocialAccount]] = {}
-    for account in db.scalars(
-        select(SocialAccount)
-        .join(Customer, Customer.id == SocialAccount.customer_id)
-        .where(SocialAccount.customer_id.in_(page_ids), SocialAccount.status != "rejected")
-        .order_by(SocialAccount.platform)
-    ):
-        profiles.setdefault(account.customer_id, []).append(account)
-    reports = dict(
-        db.execute(
-            select(Report.customer_id, func.max(Report.version))
-            .where(Report.customer_id.in_(page_ids))
-            .group_by(Report.customer_id)
         ).all()
     )
     not_yet_researched = db.scalar(
@@ -467,22 +360,12 @@ def batch_page(
         "batch.html",
         ctx,
         batch=batch,
-        customers=customers,
-        q=q,
-        show=show,
-        sort=sort,
-        page=page,
-        pages=pages,
-        total=total,
-        page_size=CUSTOMER_PAGE_SIZE,
-        filters=CUSTOMER_FILTERS,
-        filter_counts=filter_counts,
-        sorts=CUSTOMER_SORTS,
-        link=link,
+        cp=cp,
         duplicates_total=duplicates_total,
         cost_estimate=cost_estimate,
         per_customer_cap=cap,
         limit_reached=limit_reached,
+        failed_count=len(failed_customers(db, batch)),
         status_counts=status_counts,
         avg_score=round(float(avg_score)) if avg_score is not None else None,
         issue_counts=issue_counts,
@@ -491,11 +374,8 @@ def batch_page(
         rejected=batch.rejected_rows.get("rows", []),
         can_edit=ctx.role in ("admin", "lead"),
         run_counts=run_counts,
-        latest_runs=latest_runs,
         spent=spent,
         not_yet_researched=not_yet_researched or 0,
-        profiles=profiles,
-        reports=reports,
     )
 
 

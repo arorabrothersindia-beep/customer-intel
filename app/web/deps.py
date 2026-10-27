@@ -59,6 +59,11 @@ DONE_MESSAGES: dict[str, str] = {
     "user_updated": "User updated.",
     "twostep_reset": "Two-step sign-in reset. They set it up again at next sign-in.",
     "password_changed": "Password changed. Other devices were signed out.",
+    "queued": "{n} customer(s) queued for research. Progress shows on each list.",
+    "retry_queued": "{n} failed customer(s) queued to try again.",
+    "rewrites_started": "Rewriting {n} report(s). Each takes a minute or two.",
+    "erasures_requested": "Erasure requested for {n} customer(s). Complete them within 30 days.",
+    "nothing_selected": "Select at least one customer first.",
 }
 
 
@@ -75,8 +80,12 @@ def download_name(subject: str | None, what: str, extension: str) -> str:
     return f"{slugify(stem, 'export')}-{what}-{today}.{extension}"
 
 
-def done_message(code: str | None) -> str | None:
-    return DONE_MESSAGES.get(code or "")
+def done_message(code: str | None, n: str | None = None) -> str | None:
+    message = DONE_MESSAGES.get(code or "")
+    if message is None:
+        return None
+    count = int(n) if n and n.isdigit() else 0
+    return message.replace("{n}", f"{count:,}").replace("(s)", "" if count == 1 else "s")
 
 
 templates.env.globals["done_message"] = done_message  # pyright: ignore[reportArgumentType]

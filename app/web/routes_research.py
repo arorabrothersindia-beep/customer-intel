@@ -10,6 +10,8 @@ from app.auth.service import AuthContext
 from app.models import Customer, ImportBatch, SocialAccount
 from app.research.queue import (
     BatchControlError,
+    failed_customers,
+    queue_customers,
     refresh_social,
     set_research_status,
     start_research,
@@ -48,10 +50,16 @@ def research_control(
     db: Db,
     ctx: Lead,
     batch_id: uuid.UUID,
-    action: Annotated[Literal["start", "pause", "resume", "cancel"], Form()],
+    action: Annotated[Literal["start", "pause", "resume", "cancel", "retry"], Form()],
     budget_cap_inr: Annotated[str, Form(max_length=20)] = "",
 ) -> Response:
     batch = _batch_or_404(db, batch_id)
+    if action == "retry":
+        n = queue_customers(
+            db, customers=failed_customers(db, batch), user_id=ctx.user_id, ip=client_ip(request)
+        )
+        db.commit()
+        return RedirectResponse(f"/batches/{batch.id}?done=retry_queued&n={n}", status_code=303)
     try:
         if action == "start":
             start_research(

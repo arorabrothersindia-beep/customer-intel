@@ -315,6 +315,21 @@ tr[hidden] { display: none; }
 .estimate p { margin: 0; }
 .estimate p + p { margin-top: 4px; }
 
+/* ---------- Global search, bulk selection ---------- */
+.navsearch input { width: 190px; min-height: 30px; padding: 4px 12px; font-size: 13px; border-radius: 980px;
+                   background: rgba(0, 0, 0, 0.05); border-color: transparent; }
+.navsearch input:focus { background: var(--surface); width: 240px; }
+@media (max-width: 1000px) { .navsearch { display: none; } }
+table.data th.pick, table.data td.pick { width: 44px; padding-right: 0; }
+table.data td.pick input, table.data th.pick input { width: 20px; height: 20px; accent-color: var(--blue); margin: 2px 0 0; }
+.js-only-inline { display: none; }
+.js .js-only-inline { display: inline-block; }
+.bulk-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+            margin-top: 12px; padding: 12px 16px; border-radius: 14px; background: var(--surface); }
+.js .bulk-bar { position: sticky; bottom: 16px; z-index: 30; box-shadow: var(--shadow-overlay);
+                transition: transform 220ms var(--ease), opacity 220ms var(--ease); }
+.js .bulk-bar:not(.is-active) { opacity: 0; transform: translateY(12px); pointer-events: none; height: 0; padding: 0; margin: 0; overflow: hidden; }
+
 /* ---------- Search, filter tabs, pager ---------- */
 .searchbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .searchbar input[type="search"] { width: 240px; max-width: 100%; }

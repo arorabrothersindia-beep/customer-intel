@@ -94,6 +94,65 @@ def start_research(
     return len(customers)
 
 
+def queue_customers(
+    db: Session, *, customers: Sequence[Customer], user_id: uuid.UUID, ip: str | None
+) -> int:
+    """Research these customers again from the start (retry, or "Research selected").
+
+    Skips customers that can't be researched or already have a run in progress. Lists they
+    belong to switch to running so the worker picks them up.
+    """
+    ids = [c.id for c in customers]
+    busy = set(
+        db.scalars(
+            select(ResearchRun.customer_id).where(
+                ResearchRun.customer_id.in_(ids), ResearchRun.status.in_(("queued", "running"))
+            )
+        )
+    )
+    eligible = [
+        c for c in customers if c.status == "ready" and not c.suppressed and c.id not in busy
+    ]
+    for c in eligible:
+        db.add(ResearchRun(tenant_id=c.tenant_id, customer_id=c.id, batch_id=c.batch_id))
+    for batch_id in {c.batch_id for c in eligible}:
+        batch = db.get(ImportBatch, batch_id)
+        if batch is not None and batch.research_status != "paused":
+            batch.research_status = "running"
+            batch.research_note = None
+    if eligible:
+        audit.record(
+            db,
+            tenant_id=eligible[0].tenant_id,
+            user_id=user_id,
+            action="research.queued_selected",
+            ip=ip,
+            details={"queued": len(eligible), "skipped": len(customers) - len(eligible)},
+        )
+    return len(eligible)
+
+
+def failed_customers(db: Session, batch: ImportBatch) -> list[Customer]:
+    """Customers in a list whose most recent research run failed."""
+    latest = (
+        select(ResearchRun.customer_id, func.max(ResearchRun.created_at).label("at"))
+        .where(ResearchRun.batch_id == batch.id)
+        .group_by(ResearchRun.customer_id)
+        .subquery()
+    )
+    return list(
+        db.scalars(
+            select(Customer)
+            .join(latest, latest.c.customer_id == Customer.id)
+            .join(
+                ResearchRun,
+                (ResearchRun.customer_id == Customer.id) & (ResearchRun.created_at == latest.c.at),
+            )
+            .where(ResearchRun.status == "failed")
+        )
+    )
+
+
 def set_research_status(
     db: Session,
     *,

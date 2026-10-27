@@ -51,6 +51,12 @@
       <p class="muted" style="margin-top:12px">{{ "{:,}".format(not_yet_researched) }} customer{{ "s are" if not_yet_researched != 1 else " is" }} ready. Research finds each website and social profile, reads recent posts, and writes a briefing.</p>
       {% endif %}
       {% if batch.research_note %}{{ ui.notice(batch.research_note, "warning") }}{% endif %}
+      {% if failed_count and can_edit and batch.research_status != "running" %}
+      <form method="post" action="/batches/{{ batch.id }}/research" style="margin-top:14px" data-busy="Queuing…">
+        {{ ui.csrf() }}<input type="hidden" name="action" value="retry">
+        <button class="btn small quiet">{{ ui.icon("refresh") }}Try {{ failed_count }} failed customer{{ "s" if failed_count != 1 }} again</button>
+      </form>
+      {% endif %}
       {% if needs_review and can_edit %}
       <p style="margin-top:14px"><a class="textlink" href="/review/websites">{{ needs_review }} customer{{ "s need" if needs_review != 1 else " needs" }} your review{{ ui.icon("chevron-right") }}</a></p>
       {% endif %}
@@ -111,104 +117,8 @@
 </div>
 
 <section id="customers" class="section" aria-labelledby="customers-title">
-  <div class="section-head">
-    <h2 id="customers-title" class="title">Customers</h2>
-    <form method="get" action="/batches/{{ batch.id }}#customers" class="searchbar" role="search">
-      {% if show != "all" %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
-      <label class="visually-hidden" for="customer-search">Search customers in this list</label>
-      <input id="customer-search" type="search" name="q" value="{{ q }}" class="small-input" placeholder="Search name, city, website">
-      <label class="visually-hidden" for="customer-sort">Sort</label>
-      <select id="customer-sort" name="sort" class="small-input" data-autosubmit>
-        {% for key, label in sorts.items() %}<option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select>
-      <button class="btn small quiet">Search</button>
-    </form>
-  </div>
-  <nav class="filter-tabs" aria-label="Show customers">
-    {% for key, label in filters.items() %}{% if key == "all" or filter_counts[key] %}
-    <a href="{{ link(show=key, page=1) }}" {% if key == show %}aria-current="page"{% endif %}>{{ label }} <span class="count">{{ "{:,}".format(filter_counts[key]) }}</span></a>
-    {% endif %}{% endfor %}
-  </nav>
-  {% if q %}<p class="small muted" style="margin:0 0 12px">{{ "{:,}".format(total) }} match{{ "es" if total != 1 }} for “{{ q }}” · <a href="{{ link(q='', page=1) }}">Clear search</a></p>{% endif %}
-  {% if not customers %}
-  {{ ui.empty("search", "No customers match", "Try a different search or show all customers.") }}
-  {% else %}
-  <div class="table-wrap">
-    <table class="data" id="customer-table">
-      <thead><tr>
-        <th>Company</th><th class="hide-md">Website</th><th class="hide-sm">Social</th><th>Research</th><th class="hide-md">Quality</th><th><span class="visually-hidden">Actions</span></th>
-      </tr></thead>
-      <tbody>
-      {% for c in customers %}
-      {% set run = latest_runs.get(c.id) %}
-      <tr>
-        <td>
-          <span style="font-weight:500">{{ c.company_name or "(no company name)" }}</span>
-          <span class="sub">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.kind == "individual" %} · individual{% endif %} · row {{ c.source_row }}</span>
-          {% if c.status != "ready" %}<span style="display:block;margin-top:6px">{{ ui.customer_badge(c.status) }}</span>{% endif %}
-        </td>
-        <td class="hide-md">
-          {% set site = c.resolved_website or c.website_url or c.business_domain %}
-          {% if site %}<span class="truncate small" style="display:block;max-width:220px">{{ site.replace("https://", "").replace("http://", "") }}</span>{% else %}<span class="faint">–</span>{% endif %}
-          {% if c.website_status != "unresolved" %}<span class="sub">{{ ui.humanize("website_" ~ c.website_status) }}{% if c.website_confidence is not none and c.website_source != "manual" %} · {{ (100 * c.website_confidence)|round|int }}% match{% endif %}</span>{% endif %}
-        </td>
-        <td class="hide-sm">
-          {% for a in profiles.get(c.id, []) %}
-          <div class="small">{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.platform|capitalize }}</a>{% if a.activity %} <span class="muted">{{ a.activity }}</span>{% endif %}
-            {% else %}<span class="muted">{{ a.platform|capitalize }}, in review</span>{% endif %}</div>
-          {% else %}<span class="faint">–</span>{% endfor %}
-        </td>
-        <td>
-          {% if run %}
-          {{ ui.run_badge(run.status) }}
-          {% set gaps = run.gaps.get("items", []) %}
-          {% if gaps %}
-          <details class="disclosure small" style="margin-top:6px">
-            <summary class="muted">{{ ui.icon("chevron-right") }}{{ gaps|length }} gap{{ "s" if gaps|length != 1 }}</summary>
-            <ul class="disclosure-body small muted" style="margin:6px 0 0;padding-left:18px">{% for gap in gaps %}<li>{{ gap }}</li>{% endfor %}</ul>
-          </details>
-          {% endif %}
-          {% else %}<span class="faint small">Not started</span>{% endif %}
-        </td>
-        <td class="hide-md">{{ ui.quality(c.quality_score) }}</td>
-        <td class="right" style="white-space:nowrap">
-          {% if c.id in reports %}<a class="btn small" href="/customers/{{ c.id }}/report">View report</a>{% endif %}
-          {% if can_edit %}
-          <button type="button" class="btn small quiet" popovertarget="row-menu-{{ c.id }}" aria-label="More for {{ c.company_name or 'customer' }}">{{ ui.icon("more") }}</button>
-            <div class="menu-panel" popover id="row-menu-{{ c.id }}" style="min-width:280px">
-              {% if c.id in reports and run and run.status not in ("queued", "running") %}
-              <form method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Rewrite report (creates version {{ reports[c.id] + 1 }})</button></form>
-              {% endif %}
-              {% if profiles.get(c.id) and run and run.status not in ("queued", "running") %}
-              <form method="post" action="/customers/{{ c.id }}/refresh-social">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Fetch new social posts</button></form>
-              {% endif %}
-              <form method="post" action="/customers/{{ c.id }}/profiles" style="padding:8px 12px">
-                {{ ui.csrf() }}
-                <label class="tiny muted" for="p-{{ c.id }}">Add a social profile by URL</label>
-                <div class="row" style="margin-top:6px;flex-wrap:nowrap">
-                  <input id="p-{{ c.id }}" name="url" class="small-input" placeholder="instagram.com/…" required>
-                  <button class="btn small" style="width:auto">Add</button>
-                </div>
-              </form>
-            </div>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  <div class="pager">
-    <span class="small muted num">{{ "{:,}".format((page - 1) * page_size + 1) }}–{{ "{:,}".format((page - 1) * page_size + customers|length) }} of {{ "{:,}".format(total) }}</span>
-    {% if pages > 1 %}
-    <nav class="row" aria-label="Pages" style="gap:6px">
-      {% if page > 1 %}<a class="btn small quiet" href="{{ link(page=page - 1) }}" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% endif %}
-      <span class="small muted num">Page {{ page }} of {{ pages }}</span>
-      {% if page < pages %}<a class="btn small quiet" href="{{ link(page=page + 1) }}" rel="next">Next{{ ui.icon("chevron-right") }}</a>{% endif %}
-    </nav>
-    {% endif %}
-  </div>
-  {% endif %}
+  {% set search_action = "/batches/" ~ batch.id ~ "#customers" %}{% set show_list = false %}{% set bulk_next = cp.link() %}
+  {% include "_customer_table.html" %}
   <p class="tiny muted" style="margin-top:10px">Contact details stay in the encrypted vault and show only on a report, when asked for.</p>
 </section>
 

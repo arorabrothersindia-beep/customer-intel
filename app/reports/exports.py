@@ -5,6 +5,7 @@ import importlib
 import io
 import random
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from docx import Document
@@ -133,11 +134,20 @@ BATCH_COLUMNS = [
 ]  # fmt: skip
 
 
-def batch_rows(db: Session, batch_id: uuid.UUID, base_url: str) -> list[list[Any]]:
+def batch_rows(
+    db: Session,
+    batch_id: uuid.UUID | None,
+    base_url: str,
+    customer_ids: Sequence[uuid.UUID] | None = None,
+) -> list[list[Any]]:
+    """Export rows for a whole list, or for chosen customers (any list) when ids are given."""
+    scope = (
+        Customer.id.in_(customer_ids) if customer_ids is not None else Customer.batch_id == batch_id
+    )
     customers = db.scalars(
         select(Customer)
-        .where(Customer.batch_id == batch_id, Customer.status != "merged")
-        .order_by(Customer.source_row)
+        .where(scope, Customer.status != "merged")
+        .order_by(Customer.batch_id, Customer.source_row)
     ).all()
     rows: list[list[Any]] = []
     for c in customers:

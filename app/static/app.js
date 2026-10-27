@@ -51,7 +51,7 @@
       event.preventDefault();
       return;
     }
-    const question = form.getAttribute("data-confirm");
+    const question = form.getAttribute("data-confirm") || event.submitter?.getAttribute("data-confirm-form");
     if (question && !window.confirm(question)) {
       event.preventDefault();
       return;
@@ -193,6 +193,28 @@
   };
   window.addEventListener("hashchange", revealTarget);
   revealTarget();
+
+  // Bulk selection: count what's ticked, show the action bar, select all on the page.
+  const bulkBar = document.querySelector("[data-bulk-bar]");
+  if (bulkBar) {
+    const boxes = () => Array.from(document.querySelectorAll('input[name="customer_ids"][form="bulk-form"]'));
+    const counter = bulkBar.querySelector("[data-bulk-count]");
+    const all = document.querySelector("[data-pick-all]");
+    const update = () => {
+      const n = boxes().filter((b) => b.checked).length;
+      bulkBar.classList.toggle("is-active", n > 0);
+      counter.textContent = n + " selected";
+      if (all) {
+        all.checked = n > 0 && n === boxes().length;
+        all.indeterminate = n > 0 && n < boxes().length;
+      }
+    };
+    document.addEventListener("change", (event) => {
+      if (event.target === all) boxes().forEach((b) => { b.checked = all.checked; });
+      if (event.target === all || event.target.matches('input[name="customer_ids"]')) update();
+    });
+    update();
+  }
 
   // Choosing a saved mapping applies it at once.
   document.querySelectorAll("select[data-autosubmit]").forEach((select) => {

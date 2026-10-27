@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Customers · Customer Intelligence{% endblock %}
+{% block content %}
+<header class="page-head intro">
+  <h1 class="display">Customers</h1>
+  <p class="lede">Every customer across all your lists. Search by name, city or website, or filter by where research stands.</p>
+</header>
+<section id="customers" aria-labelledby="customers-title">
+  {% set search_action = "/customers" %}{% set show_list = true %}{% set bulk_next = cp.link() %}{% set table_title = "All customers" %}
+  {% include "_customer_table.html" %}
+</section>
+{% endblock %}

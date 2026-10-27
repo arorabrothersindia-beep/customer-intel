@@ -20,7 +20,14 @@
   <nav class="bar" aria-label="Main">
     <a class="brand" href="/batches">{{ ui.mark() }}Customer Intelligence</a>
     <ul class="navlinks">
-      <li class="primary-link"><a class="navlink" href="/batches" {% if path.startswith('/batches') or path.startswith('/customers') %}aria-current="page"{% endif %}>Lists</a></li>
+      <li class="primary-link navsearch">
+        <form method="get" action="/customers" role="search">
+          <label class="visually-hidden" for="global-search">Search all customers</label>
+          <input id="global-search" type="search" name="q" placeholder="Search customers" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
+        </form>
+      </li>
+      <li class="primary-link"><a class="navlink" href="/batches" {% if path.startswith('/batches') %}aria-current="page"{% endif %}>Lists</a></li>
+      <li class="primary-link"><a class="navlink" href="/customers" {% if path.startswith('/customers') %}aria-current="page"{% endif %}>Customers</a></li>
       {% if auth.role in ("admin", "lead") %}
       <li class="primary-link"><a class="navlink" href="/review/websites" {% if path.startswith('/review') %}aria-current="page"{% endif %}>Review{% if review_waiting %} <span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span><span class="visually-hidden">, {{ review_waiting }} waiting</span>{% endif %}</a></li>
       {% endif %}
@@ -44,6 +51,7 @@
           <summary aria-label="Menu">{{ ui.icon("menu") }}</summary>
           <div class="menu-panel">
             <a href="/batches">{{ ui.icon("list") }}Lists</a>
+            <a href="/customers">{{ ui.icon("search") }}Customers</a>
             {% if auth.role in ("admin", "lead") %}<a href="/review/websites">{{ ui.icon("inbox") }}Review{% if review_waiting %}<span class="navcount" style="margin-left:auto">{{ review_waiting }}</span>{% endif %}</a>{% endif %}
             {% if auth.role == "admin" %}
             <a href="/admin/product-profile">{{ ui.icon("box") }}Products</a>
@@ -80,7 +88,7 @@
 <main id="main">
 {% block main %}
 <div class="page {% block page_class %}{% endblock %}">
-{% set done = done_message(request.query_params.get("done")) if request else none %}
+{% set done = done_message(request.query_params.get("done"), request.query_params.get("n")) if request else none %}
 {% if done %}{{ ui.notice(done, "success") }}{% endif %}
 {% if budget_alert %}
 <div class="notice {{ 'error' if budget_alert.stopped else 'warning' }}" role="status">{{ ui.icon("alert") }}

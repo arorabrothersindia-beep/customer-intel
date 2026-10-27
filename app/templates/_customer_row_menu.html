@@ -1,0 +1,18 @@
+{# One customer's actions. Expects: c, run, cp. Forms are separate (popover is outside the bulk form). #}
+{% if run and run.status in ("failed", "cancelled") and c.status == "ready" %}
+<form method="post" action="/customers/bulk">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ bulk_next }}"><input type="hidden" name="customer_ids" value="{{ c.id }}"><button name="action" value="research">{{ ui.icon("refresh") }}Try again</button></form>
+{% endif %}
+{% if c.id in cp.reports and run and run.status not in ("queued", "running") %}
+<form method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Rewrite report (creates version {{ cp.reports[c.id] + 1 }})</button></form>
+{% endif %}
+{% if cp.profiles.get(c.id) and run and run.status not in ("queued", "running") %}
+<form method="post" action="/customers/{{ c.id }}/refresh-social">{{ ui.csrf() }}<button>{{ ui.icon("refresh") }}Fetch new social posts</button></form>
+{% endif %}
+<form method="post" action="/customers/{{ c.id }}/profiles" style="padding:8px 12px">
+  {{ ui.csrf() }}
+  <label class="tiny muted" for="p-{{ c.id }}">Add a social profile by URL</label>
+  <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+    <input id="p-{{ c.id }}" name="url" class="small-input" placeholder="instagram.com/…" required>
+    <button class="btn small" style="width:auto">Add</button>
+  </div>
+</form>

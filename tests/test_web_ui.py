@@ -122,7 +122,7 @@ def test_list_pages_and_searches_every_customer() -> None:
     seed = seed_tenant("A", "a@a.test")
     batch_id = make_batch(seed, 250)
     client = _signed_in(seed.admin_email)
-    rows = re.compile(r'<tr>\s*<td>\s*<span style="font-weight:500">')
+    rows = re.compile(r'<tr id="row-')
 
     first = client.get(f"/batches/{batch_id}")
     assert len(rows.findall(first.text)) == 100
@@ -136,7 +136,8 @@ def test_list_pages_and_searches_every_customer() -> None:
     found = client.get(f"/batches/{batch_id}?q=Co+249")
     assert ">Co 249<" in found.text
     assert len(rows.findall(found.text)) == 1
-    assert "1 match for" in found.text
+    assert "1 customer" in found.text
+    assert "matching" in found.text
 
     start_batch(seed, batch_id)
     drain_steps(counting_steps(Counter()))
@@ -346,3 +347,69 @@ def test_error_page_survives_a_broken_layout(monkeypatch: pytest.MonkeyPatch) ->
     assert response.status_code == 404
     assert "find that" in response.text
     assert 'href="/batches"' in response.text
+
+
+def test_customers_index_searches_across_lists() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    make_batch(seed, 3)
+    make_batch(seed, 2)
+    other = seed_tenant("B", "b@b.test")
+    make_batch(other, 4)
+    client = _signed_in(seed.admin_email)
+
+    page = client.get("/customers").text
+    assert "1–5 of 5" in page  # noqa: RUF001  both lists, not the other workspace
+    assert page.count('href="/batches/') >= 5  # list column links back
+    found = client.get("/customers?q=Co+1").text
+    assert "1–2 of 2" in found  # noqa: RUF001  "Co 1" in each list
+    assert 'id="global-search"' in found
+
+
+def test_bulk_research_rewrite_export_and_retry() -> None:
+    from sqlalchemy import select, update
+
+    from app.db.session import system_session
+    from app.models import Customer, ResearchRun
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 4)
+    client = _signed_in(seed.admin_email)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/customers").text)
+    assert token
+    with system_session() as db:
+        ids = [str(i) for i in db.scalars(select(Customer.id).order_by(Customer.source_row))]
+
+    form = {"csrf_token": token.group(1), "next": f"/batches/{batch_id}#customers"}
+    queued = client.post(
+        "/customers/bulk", data=form | {"action": "research", "customer_ids": ids[:2]}
+    )
+    assert queued.headers["location"] == f"/batches/{batch_id}?done=queued&n=2#customers"
+    assert "2 customers queued for research" in client.get(queued.headers["location"]).text
+    again = client.post(
+        "/customers/bulk", data=form | {"action": "research", "customer_ids": ids[:2]}
+    )
+    assert "n=0" in again.headers["location"]  # already queued: skipped
+
+    export = client.post(
+        "/customers/bulk", data=form | {"action": "export", "customer_ids": ids[:3]}
+    )
+    assert export.headers["content-type"].startswith("application/vnd.openxmlformats")
+
+    nothing = client.post("/customers/bulk", data=form | {"action": "research"})
+    assert "done=nothing_selected" in nothing.headers["location"]
+    evil = client.post(
+        "/customers/bulk",
+        data=form | {"action": "research", "customer_ids": ids[:1], "next": "https://evil.test/"},
+    )
+    assert evil.headers["location"].startswith("/customers?")
+
+    drain_steps(counting_steps(Counter()))
+    with system_session() as db:
+        db.execute(update(ResearchRun).values(status="failed"))
+        db.commit()
+    page = client.get(f"/batches/{batch_id}").text
+    assert "Try 2 failed customers again" in page
+    retry = client.post(
+        f"/batches/{batch_id}/research", data={"csrf_token": token.group(1), "action": "retry"}
+    )
+    assert retry.headers["location"] == f"/batches/{batch_id}?done=retry_queued&n=2"
