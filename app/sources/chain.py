@@ -31,7 +31,9 @@ from app.sources.youtube import YouTubeAdapter
 
 log = logging.getLogger(__name__)
 
-Activity = Literal["active", "inactive", "empty", "private", "personal", "not_found", "failed"]
+Activity = Literal[
+    "active", "inactive", "empty", "private", "personal", "not_found", "failed", "no_source"
+]
 
 
 def build_chains(
@@ -60,7 +62,13 @@ def build_chains(
     }
     chains: dict[str, list[Adapter]] = {}
     for platform, order in orders.items():
-        chain = [available[name] for name in order if name in available]
+        # An adapter that isn't ready (no approval or credentials yet) is the same as off: it
+        # must not turn "not set up" into "all sources failed, try again later".
+        chain = [
+            available[name]
+            for name in order
+            if name in available and getattr(available[name], "ready", True)
+        ]
         chains[platform] = [
             a for a in chain if not isinstance(a, ProviderAdapter) or a.supports(platform)
         ]
@@ -92,7 +100,9 @@ def collect(
 ) -> CollectResult:
     label = target.platform.capitalize()
     if not chain:
-        return CollectResult("failed", gap=f"{label}: no data source is switched on")
+        return CollectResult(
+            "no_source", gap=f"{label}: no data source is set up yet, so posts were not collected"
+        )
     result = CollectResult("failed")
     profile_from: Adapter | None = None
     for adapter in chain:

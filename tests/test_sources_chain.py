@@ -170,8 +170,20 @@ def test_budget_cap_stops_paid_calls() -> None:
 def test_no_sources_switched_on_is_a_gap() -> None:
     result = _collect()
 
-    assert result.activity == "failed"
-    assert result.gap == "Instagram: no data source is switched on"
+    assert result.activity == "no_source"
+    assert result.gap == "Instagram: no data source is set up yet, so posts were not collected"
+
+
+def test_unapproved_official_sources_count_as_not_set_up() -> None:
+    from app.config import get_settings
+    from app.sources.chain import build_chains
+
+    settings = get_settings().model_copy(
+        update={"provider_primary": None, "provider_fallback": None}
+    )
+    chains = build_chains(settings)
+    assert chains["instagram"] == []  # official adapter pending, no provider configured
+    assert chains["facebook"] == []
 
 
 def test_all_sources_failing_is_a_gap_not_an_error() -> None:

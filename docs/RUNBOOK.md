@@ -41,6 +41,7 @@ alias dc='docker compose -p customer-intel -f compose.prod.yml'
    - Recommended: `BACKUP_PING_URL` (a healthchecks.io check, daily) and `ALERT_WEBHOOK_URL`
      (Slack incoming webhook).
    - Add `ANTHROPIC_API_KEY`, `YOUTUBE_API_KEY`, `PROVIDER_PRIMARY`, `PROVIDER_FALLBACK` when ready.
+   - Add `SEARCH_API_KEY` (Brave Search API, or `SEARCH_PROVIDER=google` with `SEARCH_GOOGLE_CX`) so customers with no website or business email get one looked up.
 5. Deploy: `.\deploy\deploy.ps1 -Server root@<vps-ip>`
 6. Create the first tenant and admin (password prompted, not echoed):
    ```bash
@@ -114,6 +115,8 @@ On a Windows PC with Smart App Control, add `ANTHROPIC_API_KEY` and then run the
 |---|---|
 | Alert "Source … failing" | Provider status page and quota; Admin → Settings can switch the source off; the fallback takes over meanwhile |
 | Alert "Model … failing" | Anthropic status, API key, monthly budget |
+| Gap "Instagram: no data source is set up yet" | No provider configured and the official API isn't approved: add `PROVIDER_PRIMARY` (Apify) and restart the worker |
+| Many customers stop at "No website or business email domain" | Add a website column to the file, or set `SEARCH_API_KEY` and research them again |
 | Alert "Second-source audit disagrees" | Health → Source integrity; compare the account's posts in both providers before trusting new reports from that source |
 | `/healthz/worker` 503 | `dc ps`, `dc logs worker`; `dc restart worker` |
 | Runs stuck in "running" | Leases expire after 5 min and another worker resumes them; Health shows "stalled" |

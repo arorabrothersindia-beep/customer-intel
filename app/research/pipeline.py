@@ -15,8 +15,9 @@ from app.config import Settings
 from app.crawl.extract import PageFacts, extract
 from app.crawl.fetcher import FetchError, FetchResult, PageFetcher, decode_body
 from app.llm.router import Router
-from app.models import Customer, ResearchRun, RunStatus, SocialAccount, Source
+from app.models import Customer, ProviderCall, ResearchRun, RunStatus, SocialAccount, Source
 from app.research.inputs import ResearchInput
+from app.research.search import get_search
 from app.research.website import resolve_website
 from app.social.discovery import contact_pages, score_candidates, sightings_from_page
 from app.sources.base import Adapter
@@ -55,7 +56,17 @@ def website_step(ctx: StepContext) -> StepResult:
         ResearchInput.from_customer(customer),
         ctx.fetcher,
         confirm_threshold=ctx.settings.website_confirm_threshold,
+        search=get_search(ctx.settings),
     )
+    for call in result.searches:  # billable like any source call, and counted in the budget
+        ctx.db.add(
+            ProviderCall(
+                tenant_id=customer.tenant_id, run_id=ctx.run.id, customer_id=customer.id,
+                platform="web", adapter=call.adapter, operation="search", results=call.results,
+                units=1, cost_inr=call.cost_inr, latency_ms=call.latency_ms, status=call.status,
+                error_kind=call.error_kind,
+            )
+        )  # fmt: skip
     if result.page is not None:
         _capture(
             ctx, result.page, result.facts or extract(result.page.text(), result.page.final_url)
@@ -66,11 +77,12 @@ def website_step(ctx: StepContext) -> StepResult:
     customer.website_source = result.source
     customer.website_signals = {**result.signals, "attempts": result.attempts}
     gaps = [result.gap] if result.gap else []
+    cost = sum((c.cost_inr for c in result.searches), Decimal(0))
     if result.outcome in ("review", "missing"):
-        return StepResult(stop_with="review", gaps=gaps)
+        return StepResult(stop_with="review", cost_inr=cost, gaps=gaps)
     if result.outcome == "rejected":
-        return StepResult(stop_with="partial", gaps=gaps or ["No website confirmed"])
-    return StepResult(gaps=gaps)
+        return StepResult(stop_with="partial", cost_inr=cost, gaps=gaps or ["No website confirmed"])
+    return StepResult(cost_inr=cost, gaps=gaps)
 
 
 def _capture(ctx: StepContext, page: FetchResult, facts: PageFacts) -> Source:

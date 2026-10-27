@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -11,6 +12,7 @@ from app.crawl.extract import PageFacts, extract
 from app.crawl.fetcher import FetchError, FetchResult, PageFetcher
 from app.intake.normalize import company_key
 from app.research.inputs import ResearchInput
+from app.research.search import SearchCall, SearchError, WebSearch, query_for, website_candidates
 
 Outcome = Literal["confirmed", "review", "rejected", "missing"]
 
@@ -44,6 +46,7 @@ class WebsiteResult:
     facts: PageFacts | None = None
     gap: str | None = None
     attempts: list[dict[str, str]] = field(default_factory=list[dict[str, str]])
+    searches: list[SearchCall] = field(default_factory=list[SearchCall])
 
 
 def candidates(data: ResearchInput) -> list[tuple[str, str]]:
@@ -64,14 +67,57 @@ def candidates(data: ResearchInput) -> list[tuple[str, str]]:
     return list(found.items())
 
 
+def _search_candidates(
+    data: ResearchInput, search: WebSearch
+) -> tuple[list[tuple[str, str]], list[SearchCall], str | None]:
+    """Addresses a web search proposes for the company name and city, with the call made."""
+    if not data.company_name:
+        return [], [], "No website, business email or company name to search for"
+    try:
+        hits, call = search.search(
+            query_for(data.company_name, data.city, data.country), country=data.country
+        )
+    except SearchError:
+        failed = SearchCall(search.name, 0, Decimal(0), 0, "error", "unavailable")
+        return [], [failed], "Website search failed; add the website in Review"
+    urls = website_candidates(hits)
+    if not urls:
+        return [], [call], "Website search found no site of its own for this company"
+    return [(url, "search") for url in urls], [call], None
+
+
 def resolve_website(
-    data: ResearchInput, fetcher: PageFetcher, *, confirm_threshold: float
+    data: ResearchInput,
+    fetcher: PageFetcher,
+    *,
+    confirm_threshold: float,
+    search: WebSearch | None = None,
 ) -> WebsiteResult:
     options = candidates(data)
+    searches: list[SearchCall] = []
+    if not options and search is not None:
+        options, searches, gap = _search_candidates(data, search)
+        if not options:
+            return WebsiteResult("missing", None, 0.0, None, gap=gap, searches=searches)
     if not options:
         return WebsiteResult(
             "missing", None, 0.0, None, gap="No website or business email domain to start from"
         )
+    found = _resolve(data, fetcher, options, confirm_threshold)
+    found.searches = searches
+    if found.source == "search" and (found.outcome == "rejected" or found.url is None):
+        # Nothing usable among the search results: a person adds the website in Review.
+        found.outcome, found.url = "missing", None
+        found.gap = found.gap or "Website search found no matching site; add it in Review"
+    return found
+
+
+def _resolve(
+    data: ResearchInput,
+    fetcher: PageFetcher,
+    options: list[tuple[str, str]],
+    confirm_threshold: float,
+) -> WebsiteResult:
 
     attempts: list[dict[str, str]] = []
     best: WebsiteResult | None = None
@@ -88,7 +134,10 @@ def resolve_website(
         result.attempts = attempts
         if best is None or result.confidence > best.confidence:
             best = result
-        if result.confidence >= confirm_threshold or result.outcome == "rejected":
+        # A parked supplied or email domain settles it; a parked search result is just skipped.
+        if result.confidence >= confirm_threshold or (
+            result.outcome == "rejected" and source != "search"
+        ):
             break
 
     if best is None:

@@ -7,7 +7,7 @@ from app.research.website import candidates, resolve_website, score_page
 THRESHOLD = 0.8
 
 
-def _input(**overrides: str | None) -> ResearchInput:
+def research_input(**overrides: str | None) -> ResearchInput:
     values: dict[str, str | None] = {
         "company_name": "Shree Ganesh Jewellers Pvt Ltd",
         "company_key": "shree ganesh jewellers",
@@ -20,7 +20,7 @@ def _input(**overrides: str | None) -> ResearchInput:
     return ResearchInput(**values)  # pyright: ignore[reportArgumentType]
 
 
-def _page(
+def html_page(
     url: str, html: str, *, final_url: str | None = None, redirects: tuple[str, ...] = ()
 ) -> FetchResult:
     return FetchResult(
@@ -53,9 +53,9 @@ MATCHING = """<title>Shree Ganesh Jewellers | Surat</title>
 
 
 def test_matching_site_from_email_domain_is_confirmed() -> None:
-    fetcher = StubFetcher({"https://shreeganesh.in": _page("https://shreeganesh.in", MATCHING)})
+    fetcher = StubFetcher({"https://shreeganesh.in": html_page("https://shreeganesh.in", MATCHING)})
 
-    result = resolve_website(_input(), fetcher, confirm_threshold=THRESHOLD)
+    result = resolve_website(research_input(), fetcher, confirm_threshold=THRESHOLD)
 
     assert result.outcome == "confirmed"
     assert result.url == "https://shreeganesh.in"
@@ -66,10 +66,12 @@ def test_matching_site_from_email_domain_is_confirmed() -> None:
 
 def test_generic_name_only_match_goes_to_review() -> None:
     other = "<title>Ganesh Jewellers Mumbai</title><p>Ganesh Jewellers, gold since 1990.</p>"
-    fetcher = StubFetcher({"https://example.in": _page("https://example.in", other)})
+    fetcher = StubFetcher({"https://example.in": html_page("https://example.in", other)})
 
     result = resolve_website(
-        _input(business_domain="example.in", city="Delhi"), fetcher, confirm_threshold=THRESHOLD
+        research_input(business_domain="example.in", city="Delhi"),
+        fetcher,
+        confirm_threshold=THRESHOLD,
     )
 
     assert result.outcome == "review"
@@ -77,9 +79,9 @@ def test_generic_name_only_match_goes_to_review() -> None:
 
 
 def test_unrelated_site_scores_low() -> None:
-    page = _page("https://acme.example", "<title>Cloud hosting</title><p>Servers and VPS.</p>")
+    page = html_page("https://acme.example", "<title>Cloud hosting</title><p>Servers and VPS.</p>")
 
-    result = score_page(_input(business_domain="acme.example"), page, "email")
+    result = score_page(research_input(business_domain="acme.example"), page, "email")
 
     assert result.confidence < 0.5
 
@@ -92,33 +94,33 @@ def test_unrelated_site_scores_low() -> None:
     ],
 )
 def test_parked_domain_rejected(html: str) -> None:
-    fetcher = StubFetcher({"https://shreeganesh.in": _page("https://shreeganesh.in", html)})
+    fetcher = StubFetcher({"https://shreeganesh.in": html_page("https://shreeganesh.in", html)})
 
-    result = resolve_website(_input(), fetcher, confirm_threshold=THRESHOLD)
+    result = resolve_website(research_input(), fetcher, confirm_threshold=THRESHOLD)
 
     assert result.outcome == "rejected"
     assert result.gap == "Domain is parked or for sale"
 
 
 def test_redirect_to_parking_host_rejected() -> None:
-    page = _page(
+    page = html_page(
         "https://shreeganesh.in",
         "<p>Make an offer</p>",
         final_url="https://www.sedo.com/search/details/?domain=shreeganesh.in",
         redirects=("https://shreeganesh.in",),
     )
     result = resolve_website(
-        _input(), StubFetcher({"https://shreeganesh.in": page}), confirm_threshold=THRESHOLD
+        research_input(), StubFetcher({"https://shreeganesh.in": page}), confirm_threshold=THRESHOLD
     )
 
     assert result.outcome == "rejected"
 
 
 def test_no_company_name_caps_confidence_for_review() -> None:
-    fetcher = StubFetcher({"https://shreeganesh.in": _page("https://shreeganesh.in", MATCHING)})
+    fetcher = StubFetcher({"https://shreeganesh.in": html_page("https://shreeganesh.in", MATCHING)})
 
     result = resolve_website(
-        _input(company_name=None, company_key=None), fetcher, confirm_threshold=THRESHOLD
+        research_input(company_name=None, company_key=None), fetcher, confirm_threshold=THRESHOLD
     )
 
     assert result.outcome == "review"
@@ -127,7 +129,7 @@ def test_no_company_name_caps_confidence_for_review() -> None:
 
 def test_unreachable_supplied_site_goes_to_review_with_gap() -> None:
     result = resolve_website(
-        _input(supplied_url="https://shreeganesh.in", business_domain="shreeganesh.in"),
+        research_input(supplied_url="https://shreeganesh.in", business_domain="shreeganesh.in"),
         StubFetcher({}),
         confirm_threshold=THRESHOLD,
     )
@@ -139,7 +141,7 @@ def test_unreachable_supplied_site_goes_to_review_with_gap() -> None:
 
 
 def test_unreachable_email_domain_rejected() -> None:
-    result = resolve_website(_input(), StubFetcher({}), confirm_threshold=THRESHOLD)
+    result = resolve_website(research_input(), StubFetcher({}), confirm_threshold=THRESHOLD)
 
     assert result.outcome == "rejected"
     assert result.url is None
@@ -148,14 +150,16 @@ def test_unreachable_email_domain_rejected() -> None:
 def test_missing_when_nothing_to_start_from() -> None:
     fetcher = StubFetcher({})
 
-    result = resolve_website(_input(business_domain=None), fetcher, confirm_threshold=THRESHOLD)
+    result = resolve_website(
+        research_input(business_domain=None), fetcher, confirm_threshold=THRESHOLD
+    )
 
     assert result.outcome == "missing"
     assert fetcher.calls == []
 
 
 def test_candidates_order_and_fallbacks() -> None:
-    urls = candidates(_input(supplied_url="https://shreeganesh.in/shop"))
+    urls = candidates(research_input(supplied_url="https://shreeganesh.in/shop"))
 
     assert urls == [
         ("https://shreeganesh.in/shop", "supplied"),
@@ -171,10 +175,10 @@ def test_candidates_order_and_fallbacks() -> None:
 
 def test_falls_back_to_www_when_apex_fails() -> None:
     fetcher = StubFetcher(
-        {"https://www.shreeganesh.in": _page("https://www.shreeganesh.in", MATCHING)}
+        {"https://www.shreeganesh.in": html_page("https://www.shreeganesh.in", MATCHING)}
     )
 
-    result = resolve_website(_input(), fetcher, confirm_threshold=THRESHOLD)
+    result = resolve_website(research_input(), fetcher, confirm_threshold=THRESHOLD)
 
     assert result.outcome == "confirmed"
     assert fetcher.calls[:2] == ["https://shreeganesh.in", "https://www.shreeganesh.in"]

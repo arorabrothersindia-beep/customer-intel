@@ -229,7 +229,7 @@ If they say:
     <li>
       <span class="grow"><span class="primary">{{ a.platform|capitalize }}</span>
         <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow" style="margin-left:6px">{{ a.handle }}</a>
-        {% if a.activity %}<span class="small muted"> · {{ a.activity }}</span>{% endif %}</span>
+        {% if a.activity %}<span class="small muted"> · {{ {"no_source": "posts not collected: no data source set up", "failed": "posts could not be collected", "not_found": "profile not found"}.get(a.activity, a.activity) }}</span>{% endif %}</span>
       <form class="inline" method="post" action="/feedback">{{ ui.csrf() }}<input type="hidden" name="account_id" value="{{ a.id }}"><button class="chip" name="verdict" value="wrong_profile">Wrong profile</button></form>
     </li>
     {% endfor %}

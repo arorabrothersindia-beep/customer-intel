@@ -12,6 +12,8 @@ from app.sources.base import CallRecord, Post, ProfileMeta, ProfileTarget, Sourc
 
 
 class PendingOfficialAdapter:
+    ready = False  # left out of the chains until Meta approves the app (no credentials yet)
+
     def __init__(self, name: str) -> None:
         self.name = name
 

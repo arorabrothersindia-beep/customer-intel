@@ -1,0 +1,208 @@
+"""Website lookup by company name and city, for customers with no website or business email."""
+
+import json
+from decimal import Decimal
+
+import httpx
+import pytest
+
+from app.config import get_settings
+from app.research.inputs import ResearchInput
+from app.research.search import (
+    BraveSearch,
+    GoogleSearch,
+    SearchCall,
+    SearchError,
+    SearchHit,
+    query_for,
+    website_candidates,
+)
+from app.research.website import resolve_website
+from tests.test_website_resolution import (
+    MATCHING,
+    THRESHOLD,
+    StubFetcher,
+    html_page,
+    research_input,
+)
+
+PARKED = "<title>harbourluxe.com</title><p>This domain is for sale. Buy this domain today.</p>"
+
+
+class FakeSearch:
+    name = "search:fake"
+
+    def __init__(self, urls: list[str], *, fail: bool = False) -> None:
+        self.urls = urls
+        self.fail = fail
+        self.queries: list[str] = []
+
+    def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
+        self.queries.append(query)
+        if self.fail:
+            raise SearchError("search:fake: HTTP 429 (rate_limited)")
+        hits = [SearchHit(u, "") for u in self.urls]
+        return hits, SearchCall(self.name, len(hits), Decimal("0.45"), 12, "ok")
+
+
+def _no_website(**overrides: str | None) -> ResearchInput:
+    return research_input(business_domain=None, supplied_url=None, **overrides)
+
+
+def test_candidates_skip_directories_and_social_and_keep_homepages() -> None:
+    hits = [
+        SearchHit("https://www.yelp.com/biz/shree-ganesh-surat", ""),
+        SearchHit("https://www.facebook.com/shreeganesh", ""),
+        SearchHit("https://shreeganesh.in/about-us?ref=x", ""),
+        SearchHit("https://www.shreeganesh.in/contact", ""),  # same site again
+        SearchHit("https://maps.google.com/?q=x", ""),
+        SearchHit("ftp://files.example.org/x", ""),
+        SearchHit("https://ganeshgems.co.in/", ""),
+    ]
+    assert website_candidates(hits) == ["https://shreeganesh.in/", "https://ganeshgems.co.in/"]
+    assert query_for("Shree Ganesh Jewellers", "Surat", "IN") == "Shree Ganesh Jewellers Surat IN"
+
+
+def test_search_finds_and_confirms_the_matching_site() -> None:
+    search = FakeSearch(["https://www.yelp.com/biz/x", "https://shreeganesh.in/products"])
+    fetcher = StubFetcher(
+        {"https://shreeganesh.in/": html_page("https://shreeganesh.in/", MATCHING)}
+    )
+
+    result = resolve_website(_no_website(), fetcher, confirm_threshold=THRESHOLD, search=search)
+
+    assert search.queries == ["Shree Ganesh Jewellers Pvt Ltd Surat IN"]
+    assert (result.outcome, result.url, result.source) == (
+        "confirmed",
+        "https://shreeganesh.in/",
+        "search",
+    )
+    assert [c.cost_inr for c in result.searches] == [Decimal("0.45")]
+
+
+def test_a_weak_search_match_goes_to_review_and_parked_results_are_skipped() -> None:
+    search = FakeSearch(["https://harbourluxe.com/", "https://otherjewels.com/"])
+    other = "<title>Other Jewels | Mumbai</title><p>Rings and bangles.</p>"
+    fetcher = StubFetcher({
+        "https://harbourluxe.com/": html_page("https://harbourluxe.com/", PARKED),
+        "https://otherjewels.com/": html_page("https://otherjewels.com/", other),
+    })  # fmt: skip
+
+    result = resolve_website(_no_website(), fetcher, confirm_threshold=THRESHOLD, search=search)
+
+    assert result.outcome == "review"  # a person decides, as with any unsure match
+    assert result.url == "https://otherjewels.com/"
+
+
+def test_nothing_usable_from_search_waits_in_review_without_a_url() -> None:
+    parked_only = FakeSearch(["https://harbourluxe.com/"])
+    fetcher = StubFetcher(
+        {"https://harbourluxe.com/": html_page("https://harbourluxe.com/", PARKED)}
+    )
+    parked = resolve_website(
+        _no_website(), fetcher, confirm_threshold=THRESHOLD, search=parked_only
+    )
+    assert (parked.outcome, parked.url) == ("missing", None)
+
+    empty = resolve_website(
+        _no_website(), StubFetcher({}), confirm_threshold=THRESHOLD, search=FakeSearch([])
+    )
+    assert (empty.outcome, empty.gap) == (
+        "missing",
+        "Website search found no site of its own for this company",
+    )
+    failed = resolve_website(
+        _no_website(),
+        StubFetcher({}),
+        confirm_threshold=THRESHOLD,
+        search=FakeSearch([], fail=True),
+    )
+    assert (failed.outcome, failed.gap) == (
+        "missing",
+        "Website search failed; add the website in Review",
+    )
+    assert [c.status for c in failed.searches] == ["error"]
+
+
+def test_search_is_not_used_when_the_file_gives_a_starting_point() -> None:
+    search = FakeSearch(["https://elsewhere.com/"])
+    fetcher = StubFetcher({"https://shreeganesh.in": html_page("https://shreeganesh.in", MATCHING)})
+
+    result = resolve_website(research_input(), fetcher, confirm_threshold=THRESHOLD, search=search)
+
+    assert result.outcome == "confirmed"
+    assert search.queries == []  # the email domain was enough; no paid search
+
+
+def _client(
+    payload: dict[str, object], status: int = 200
+) -> tuple[httpx.Client, list[httpx.Request]]:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(status, content=json.dumps(payload))
+
+    return httpx.Client(transport=httpx.MockTransport(handler)), seen
+
+
+def test_brave_and_google_responses_are_read() -> None:
+    settings = get_settings()
+    brave_client, brave_seen = _client(
+        {"web": {"results": [{"url": "https://a.com/", "title": "A"}, {"title": "no url"}]}}
+    )
+    hits, call = BraveSearch(settings, "k1", brave_client).search("A Co NYC US", country="US")
+    assert [h.url for h in hits] == ["https://a.com/"]
+    assert (call.adapter, call.results, call.status) == ("search:brave", 1, "ok")
+    assert brave_seen[0].headers["X-Subscription-Token"] == "k1"
+    assert "country" not in brave_seen[0].url.params  # the country rides in the query
+
+    google_client, google_seen = _client({"items": [{"link": "https://b.com/x", "title": "B"}]})
+    hits, call = GoogleSearch(settings, "k2", "cx9", google_client).search("B", country="GB")
+    assert [h.url for h in hits] == ["https://b.com/x"]
+    assert google_seen[0].url.params["cx"] == "cx9"
+    assert google_seen[0].url.params["gl"] == "gb"
+
+    denied, _ = _client({"error": "bad key"}, status=401)
+    with pytest.raises(SearchError, match="auth"):
+        BraveSearch(settings, "bad", denied).search("x", country=None)
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_the_website_step_records_the_search_and_its_cost(monkeypatch: pytest.MonkeyPatch) -> None:
+    from sqlalchemy import select, update
+
+    from app.db.session import system_session
+    from app.models import Customer, ProviderCall, ResearchRun
+    from app.research import pipeline
+    from app.worker import drain
+    from tests.factories import seed_tenant
+    from tests.test_research_queue import make_batch, start_batch
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 1)
+    with system_session() as db:  # "Co 0" with no website and no email, like most of the export
+        db.execute(
+            update(Customer).values(
+                company_name="Shree Ganesh Jewellers", city="Surat",
+                company_key="shree ganesh jewellers", country="IN",
+            )
+        )  # fmt: skip
+        db.commit()
+    start_batch(seed, batch_id)
+    search = FakeSearch(["https://shreeganesh.in/"])
+    monkeypatch.setattr(pipeline, "get_search", lambda _settings: search)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    fetcher = StubFetcher(
+        {"https://shreeganesh.in/": html_page("https://shreeganesh.in/", MATCHING)}
+    )
+
+    drain(worker_id="w1", fetcher=fetcher, settings=get_settings(),  # pyright: ignore[reportArgumentType]
+          steps=[("website", pipeline.website_step)])  # fmt: skip
+
+    with system_session() as db:
+        customer = db.scalars(select(Customer)).one()
+        call = db.scalars(select(ProviderCall)).one()
+        run = db.scalars(select(ResearchRun)).one()
+    assert (customer.website_status, customer.website_source) == ("confirmed", "search")
+    assert (call.platform, call.adapter, call.operation) == ("web", "search:fake", "search")
+    assert run.cost_inr == Decimal("0.45")

@@ -125,6 +125,14 @@ class Settings(BaseSettings):
     per_customer_cap_inr: Decimal = Decimal(15)
     source_timeout_seconds: float = 120.0
 
+    # Website search: finds a customer's website from company name and city when the file has
+    # neither a website nor a business email. Without a key nothing is searched.
+    search_provider: Literal["brave", "google"] = "brave"
+    search_api_key: SecretStr | None = None
+    search_google_cx: str | None = None  # Programmable Search Engine id, Google only
+    search_inr_per_query: Decimal = Decimal("0.45")  # about USD 5 per 1,000 queries
+    search_results: int = Field(default=5, ge=1, le=10)
+
     # LLM router (M5). Without a key the analysis step records a gap instead of failing.
     anthropic_api_key: SecretStr | None = None
     llm_routes: dict[str, LLMRoute] = {
