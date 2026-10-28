@@ -26,6 +26,8 @@ from typing import Any, Literal
 from sqlalchemy import delete, select
 
 from app.admin import settings as tenant_settings
+from app.crawl.site import normalize as normalize_url
+from app.crawl.site import priority as crawl_priority
 from app.db.session import system_session
 from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableError, Router
 from app.models import Claim, Evidence, LLMCall, SocialAccount, SocialPost, Source, Tenant
@@ -35,7 +37,7 @@ from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult, same
 
 log = logging.getLogger(__name__)
 
-MAX_PAGES = 6
+MAX_PAGES = 10  # of up to 30 crawled; the input-size cap still applies
 PAGE_CHARS = 15_000
 POSTS_PER_ACCOUNT = 30
 MAX_CLAIMS = 40
@@ -96,6 +98,12 @@ def load_docs(ctx: StepContext) -> list[Doc]:
     # Only pages of the confirmed website count: a page stored while trying a guessed or later
     # rejected address must never become a fact about this customer.
     site = customer.resolved_website if customer.website_status == "confirmed" else None
+    home = normalize_url(site) if site else None
+    # The homepage first, then the pages most likely to say what the company sells and to whom
+    # (newest copy wins within the same priority, as the query is newest first).
+    pages = sorted(
+        pages, key=lambda p: (normalize_url(p.final_url) != home, -crawl_priority(p.final_url))
+    )
     seen_urls: set[str] = set()
     for page in pages:
         if page.final_url in seen_urls or not page.text or page.http_status >= 400:

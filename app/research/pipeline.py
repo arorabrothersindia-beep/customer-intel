@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.crawl.extract import PageFacts, extract
 from app.crawl.fetcher import FetchError, FetchResult, PageFetcher, decode_body
+from app.crawl.site import Crawl4AIFetcher, crawl_site, normalize
 from app.llm.router import Router
 from app.models import Customer, ProviderCall, ResearchRun, RunStatus, SocialAccount, Source
 from app.research.inputs import ResearchInput
@@ -115,15 +116,30 @@ def _capture(ctx: StepContext, page: FetchResult, facts: PageFacts) -> Source:
     return source
 
 
-def _homepage(ctx: StepContext) -> tuple[str, PageFacts] | None:
-    """The confirmed homepage: reuse this run's capture, else fetch it (manual confirmations)."""
-    customer = ctx.customer
-    source = ctx.db.scalar(
+def _stored(ctx: StepContext, url: str) -> Source | None:
+    """The newest stored copy of exactly this page (any run), if there is one."""
+    key = normalize(url)
+    for source in ctx.db.scalars(
         select(Source)
-        .where(Source.customer_id == customer.id, Source.adapter == WEBSITE_ADAPTER)
+        .where(Source.customer_id == ctx.customer.id, Source.adapter == WEBSITE_ADAPTER)
         .order_by(Source.fetched_at.desc())
-        .limit(1)
-    )
+    ):
+        if normalize(source.final_url) == key or normalize(source.url) == key:
+            return source
+    return None
+
+
+def _as_fetched(source: Source) -> FetchResult:
+    return FetchResult(
+        url=source.url, final_url=source.final_url, status=source.http_status,
+        content_type=source.content_type, body=source.raw, truncated=False,
+    )  # fmt: skip
+
+
+def _homepage(ctx: StepContext) -> tuple[str, PageFacts] | None:
+    """The confirmed homepage: reuse a stored copy, else fetch it (manual confirmations)."""
+    customer = ctx.customer
+    source = _stored(ctx, customer.resolved_website) if customer.resolved_website else None
     if source is not None and same_site(source.final_url, customer.resolved_website):
         html = decode_body(source.raw, source.content_type)
         return source.final_url, extract(html, source.final_url)
@@ -147,6 +163,39 @@ def same_site(a: str, b: str | None) -> bool:
     return b is not None and host(a) == host(b)
 
 
+_crawl4ai: dict[str, Crawl4AIFetcher] = {}
+
+
+def _crawl_fetcher(ctx: StepContext) -> PageFetcher:
+    if ctx.settings.crawler_backend != "crawl4ai":
+        return ctx.fetcher
+    url = ctx.settings.crawl4ai_url
+    if url not in _crawl4ai:
+        _crawl4ai[url] = Crawl4AIFetcher(url)
+    return _crawl4ai[url]
+
+
+def crawl_step(ctx: StepContext) -> StepResult:
+    """Up to 30 pages of the confirmed site, about/products/services/contact first."""
+    customer = ctx.customer
+    if customer.website_status != "confirmed" or not customer.resolved_website:
+        return StepResult()  # the website step already says why there is nothing to crawl
+    home = _stored(ctx, customer.resolved_website)
+    pages = crawl_site(
+        _crawl_fetcher(ctx),
+        customer.resolved_website,
+        max_pages=ctx.settings.crawl_max_pages,
+        first=_as_fetched(home) if home is not None else None,
+    )
+    for crawled in pages:
+        if _stored(ctx, crawled.page.final_url) is None:
+            _capture(ctx, crawled.page, crawled.facts)
+            ctx.db.flush()
+    if not pages:
+        return StepResult(gaps=["Website pages could not be crawled"])
+    return StepResult()
+
+
 def social_step(ctx: StepContext) -> StepResult:
     customer = ctx.customer
     if customer.website_status != "confirmed":
@@ -158,14 +207,19 @@ def social_step(ctx: StepContext) -> StepResult:
 
     sightings = sightings_from_page(home_facts, home_url, "home")
     for url in contact_pages(home_facts, home_url):
-        try:
-            page = ctx.fetcher.fetch(url)
-        except FetchError:
-            continue  # a missing contact page is not worth a gap
+        stored = _stored(ctx, url)  # the crawl usually has it already
+        if stored is not None:
+            page = _as_fetched(stored)
+        else:
+            try:
+                page = ctx.fetcher.fetch(url)
+            except FetchError:
+                continue  # a missing contact page is not worth a gap
         if page.status >= 400:
             continue
         facts = extract(page.text(), page.final_url)
-        _capture(ctx, page, facts)
+        if stored is None:
+            _capture(ctx, page, facts)
         sightings += sightings_from_page(facts, page.final_url, "contact")
 
     candidates = score_candidates(

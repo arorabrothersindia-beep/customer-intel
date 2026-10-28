@@ -46,6 +46,7 @@ _VOID = {
 _REGION_TAGS = {"header": "header", "footer": "footer", "nav": "nav"}
 _REGION_HINT = re.compile(r"\b(footer|header|social|socials|follow|nav)\b|social", re.I)
 MAX_TEXT_CHARS = 100_000
+_HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 CONTEXT_CHARS = 60
 
 Region = str  # "header" | "footer" | "nav" | "social" | "body"
@@ -67,6 +68,9 @@ class PageFacts:
     json_ld: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     links: list[Link] = field(default_factory=list[Link])
     text: str = ""
+    # The same visible text with headings (#) and list items (-) kept, for reading and for
+    # crawl output. `text` stays plain: quotes are checked against it.
+    markdown: str = ""
 
     @property
     def site_names(self) -> list[str]:
@@ -127,6 +131,7 @@ class _Parser(HTMLParser):
         self._title_parts: list[str] = []
         self._text: list[str] = []
         self._text_len = 0
+        self._md: list[str] = []
         self._ld: list[str] | None = None
         self._link: tuple[str, list[str], str] | None = None
         # Open elements as (tag, region-or-None), to know whether a link is in a footer etc.
@@ -177,6 +182,10 @@ class _Parser(HTMLParser):
             self.facts.links.append(Link(urljoin(self.base_url, a["href"].strip()), "", "header"))
         if tag in _BLOCK:
             self._emit("\n")
+        if tag in _HEADINGS:
+            self._md.append("\n\n" + "#" * int(tag[1]) + " ")
+        elif tag == "li":
+            self._md.append("\n- ")
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "script" and self._ld is not None:
@@ -217,6 +226,7 @@ class _Parser(HTMLParser):
     def _emit(self, text: str) -> None:
         if self._text_len < MAX_TEXT_CHARS:
             self._text.append(text)
+            self._md.append(text)
             self._text_len += len(text)
 
     def _parse_ld(self, raw: str) -> None:
@@ -234,6 +244,9 @@ class _Parser(HTMLParser):
         text = "".join(self._text)
         lines = (" ".join(line.split()) for line in text.splitlines())
         self.facts.text = "\n".join(line for line in lines if line)[:MAX_TEXT_CHARS]
+        md_lines = (" ".join(line.split()) for line in "".join(self._md).splitlines())
+        kept = [line for line in md_lines if line and line.strip("#- ")]
+        self.facts.markdown = "\n".join(kept)[: MAX_TEXT_CHARS * 2]
         return self.facts
 
 

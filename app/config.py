@@ -125,6 +125,11 @@ class Settings(BaseSettings):
     per_customer_cap_inr: Decimal = Decimal(15)
     source_timeout_seconds: float = 120.0
 
+    # Website crawl: same site only, best pages first (about, products, services, contact).
+    crawl_max_pages: int = Field(default=30, ge=1, le=30)
+    crawler_backend: Literal["http", "crawl4ai"] = "http"  # crawl4ai renders JavaScript
+    crawl4ai_url: str = "http://127.0.0.1:11235"  # its Docker image, reached over HTTP
+
     # Website search: finds a customer's website from company name and city when the file has
     # neither a website nor a business email. Without a key nothing is searched.
     search_provider: Literal["brave", "google", "serper", "exa", "firecrawl"] = "brave"

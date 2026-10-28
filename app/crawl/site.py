@@ -1,0 +1,164 @@
+"""Crawl a customer's own website: same site only, up to 30 pages, the useful pages first.
+
+Pages about the company, its products, services, catalogue and contact details are fetched
+before anything else; logins, carts, legal pages and files are skipped. Every fetch goes through
+a `PageFetcher`, so robots.txt, timeouts, size limits and per-domain pacing apply as for any
+other fetch, and the backend (the app's own fetcher or crawl4ai) is swappable.
+"""
+
+import hashlib
+import heapq
+import re
+from dataclasses import dataclass
+from typing import Any, cast
+from urllib.parse import urlsplit, urlunsplit
+
+import httpx
+
+from app.crawl.extract import PageFacts, extract
+from app.crawl.fetcher import TEXT_TYPES, FetchError, FetchResult, PageFetcher
+
+MAX_PAGES = 30
+MAX_DEPTH = 3
+
+# (pattern in the path or link text, priority): higher is fetched sooner.
+_PRIORITY: tuple[tuple[str, int], ...] = (
+    ("about", 9), ("who-we-are", 9), ("our-story", 8), ("company", 7),
+    ("product", 9), ("service", 9), ("catalog", 8), ("catalogue", 8), ("collection", 7),
+    ("wholesale", 7), ("shop", 5), ("brand", 5), ("solution", 6), ("what-we-do", 8),
+    ("contact", 8), ("location", 6), ("store", 5), ("showroom", 6),
+)  # fmt: skip
+_SKIP = re.compile(
+    r"(login|log-in|signin|sign-in|register|account|cart|basket|checkout|wishlist|privacy|terms|"
+    r"cookie|policy|wp-admin|wp-json|/feed|/tag/|/author/|\?add-to-cart|"
+    r"\.(pdf|jpe?g|png|gif|webp|svg|ico|zip|mp4|mp3|mov|css|js|xml|json|txt)$)",
+    re.I,
+)
+
+
+@dataclass
+class CrawledPage:
+    url: str
+    page: FetchResult
+    facts: PageFacts
+    priority: int
+
+    @property
+    def markdown(self) -> str:
+        return self.facts.markdown
+
+
+def _host(url: str) -> str:
+    return (urlsplit(url).hostname or "").lower().removeprefix("www.")
+
+
+def normalize(url: str) -> str:
+    """One spelling per page: no fragment or query, lower-case host, no trailing slash."""
+    parts = urlsplit(url)
+    path = parts.path.rstrip("/") or "/"
+    return urlunsplit((parts.scheme.lower(), (parts.hostname or "").lower(), path, "", ""))
+
+
+def priority(url: str, text: str = "") -> int:
+    """How useful a page is likely to be for a sales briefing (0 = ordinary page)."""
+    haystack = f"{urlsplit(url).path} {text}".lower()
+    return max((score for word, score in _PRIORITY if word in haystack), default=0)
+
+
+def crawl_site(
+    fetcher: PageFetcher,
+    start_url: str,
+    *,
+    max_pages: int = MAX_PAGES,
+    first: FetchResult | None = None,
+) -> list[CrawledPage]:
+    """Fetch up to `max_pages` pages of the site at `start_url`, best pages first.
+
+    `first` is the already-fetched homepage, so it isn't fetched twice. Failures are skipped:
+    a page that won't load is a smaller report, never an error.
+    """
+    max_pages = max(1, min(max_pages, MAX_PAGES))
+    site = _host(start_url)
+    seen: set[str] = {normalize(start_url)}
+    bodies: set[str] = set()
+    pages: list[CrawledPage] = []
+    # Frontier ordered by (-priority, depth, discovery order).
+    frontier: list[tuple[int, int, int, str]] = []
+    order = 0
+
+    def visit(url: str, page: FetchResult, depth: int) -> None:
+        nonlocal order
+        digest = hashlib.sha256(page.body).hexdigest()
+        if digest in bodies or page.status >= 400 or _host(page.final_url) != site:
+            return  # duplicate content, an error page, or a redirect off the site
+        bodies.add(digest)
+        facts = extract(page.text(), page.final_url)
+        pages.append(CrawledPage(url, page, facts, priority(url)))
+        if depth >= MAX_DEPTH:
+            return
+        for link in facts.links:
+            if link.embed or _host(link.url) != site or _SKIP.search(link.url):
+                continue
+            key = normalize(link.url)
+            if key in seen or urlsplit(key).scheme not in ("http", "https"):
+                continue
+            seen.add(key)
+            order += 1
+            heapq.heappush(frontier, (-priority(link.url, link.text), depth + 1, order, key))
+
+    if first is not None:
+        visit(start_url, first, 0)
+    else:
+        try:
+            visit(start_url, fetcher.fetch(start_url), 0)
+        except FetchError:
+            return []
+    while frontier and len(pages) < max_pages:
+        _neg, depth, _order, url = heapq.heappop(frontier)
+        try:
+            visit(url, fetcher.fetch(url), depth)
+        except FetchError:
+            continue
+    return pages
+
+
+class Crawl4AIFetcher:
+    """A `PageFetcher` backed by a crawl4ai server (its Docker image, reached over HTTP), so
+    pages built by JavaScript can be read. Nothing from crawl4ai is installed in the app."""
+
+    def __init__(self, base_url: str, *, timeout: float = 60.0, client: httpx.Client | None = None):
+        self._client = client or httpx.Client(base_url=base_url, timeout=timeout)
+
+    def fetch(self, url: str, *, accept: tuple[str, ...] = TEXT_TYPES) -> FetchResult:
+        payload = {
+            "urls": [url],
+            "crawler_config": {
+                "type": "CrawlerRunConfig",
+                "params": {"cache_mode": "bypass", "check_robots_txt": True},
+            },
+        }
+        try:
+            response = self._client.post("/crawl", json=payload)
+        except httpx.HTTPError as exc:
+            raise FetchError("crawler unavailable", url) from exc
+        if response.status_code >= 400:
+            raise FetchError(f"crawler HTTP {response.status_code}", url)
+        body: object = response.json()
+        results: object = (
+            cast(dict[str, Any], body).get("results") if isinstance(body, dict) else None
+        )
+        item: object = (
+            cast(list[object], results)[0] if isinstance(results, list) and results else None
+        )
+        first: dict[str, Any] = cast(dict[str, Any], item) if isinstance(item, dict) else {}
+        if not first.get("success"):
+            raise FetchError(str(first.get("error_message") or "crawl failed")[:80], url)
+        html = str(first.get("html") or "")
+        return FetchResult(
+            url=url,
+            final_url=str(first.get("redirected_url") or first.get("url") or url),
+            status=int(first.get("status_code") or 200),
+            content_type="text/html; charset=utf-8",
+            body=html.encode(),
+            truncated=False,
+        )
