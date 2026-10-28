@@ -175,11 +175,14 @@ def test_profiles_discovered_scored_and_never_queried_by_contact_data(cipher: Pi
     assert star[("instagram", "sd_ldn_official")].status == "review"  # footer, weak name match
     assert _accounts(ids["noweb"]) == {}
 
-    # FR-7: profiles come only from the customer's own site; no platform is ever queried,
-    # and no contact detail appears in any outbound request.
+    # FR-7: profiles come only from the customer's own site. A platform is contacted only to
+    # check that a profile URL found there still resolves (never a search), and no contact
+    # detail appears in any outbound request.
     assert recorder.urls
+    found = {a.url for accounts in (acme, star) for a in accounts.values()}
     for url in recorder.urls:
-        assert not any(host in url for host in PLATFORM_HOSTS), url
+        if any(host in url for host in PLATFORM_HOSTS):
+            assert url in found, url  # only the exact profile links taken from the site
         for value in (*CONTACT.values(), "Secretname", "Hidden Lane", "4155552671"):
             assert value not in url, url
     assert "http://acme-jewels.test/contact" in recorder.urls

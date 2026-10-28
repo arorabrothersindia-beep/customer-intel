@@ -145,3 +145,45 @@ def test_crawl_step_stores_pages_once_and_social_reuses_them() -> None:
         stored = [normalize(s.final_url) for s in db.scalars(select(Source))]
     assert len(stored) == 5 == len(set(stored))  # home, about, products, contact, blog
     assert max(Counter(fetcher.calls).values()) == 1  # nothing fetched twice
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_social_links_are_checked_and_a_dead_one_goes_to_review() -> None:
+    from sqlalchemy import select, update
+
+    from app.config import get_settings
+    from app.db.session import system_session
+    from app.models import Customer, SocialAccount
+    from app.research.pipeline import social_step
+    from app.worker import drain
+    from tests.factories import seed_tenant
+    from tests.test_research_queue import make_batch, start_batch
+
+    footer = """<footer class="social"><a href="https://www.instagram.com/co0/">Instagram</a>
+    <a href="https://www.facebook.com/co0gone">Facebook</a>
+    <a href="https://www.youtube.com/@co0">YouTube</a></footer><h1>Co 0</h1>"""
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 1)
+    with system_session() as db:
+        db.execute(update(Customer).values(website_status="confirmed", website_source="email",
+                                           resolved_website="https://co0.com/"))  # fmt: skip
+        db.commit()
+    start_batch(seed, batch_id)
+    gone = _page("https://www.facebook.com/co0gone", "<p>Not found</p>", status=404)
+    insta = _page("https://www.instagram.com/co0/", "<p>ok</p>")
+    fetcher = SiteFetcher({
+        "https://co0.com/": _page("https://co0.com/", footer),
+        normalize("https://www.instagram.com/co0/"): insta,
+        normalize("https://www.facebook.com/co0gone"): gone,
+        # YouTube not listed: the fetch fails, as when robots.txt or a login wall blocks it
+    })  # fmt: skip
+
+    drain(worker_id="w1", fetcher=fetcher, settings=get_settings(),  # pyright: ignore[reportArgumentType]
+          steps=[("social", social_step)])  # fmt: skip
+
+    with system_session() as db:
+        accounts = {a.platform: a for a in db.scalars(select(SocialAccount))}
+    assert accounts["instagram"].match_signals["resolves"] is True
+    assert accounts["facebook"].match_signals["resolves"] is False
+    assert accounts["facebook"].status == "review"  # never used without a person's say
+    assert accounts["youtube"].match_signals["resolves"] is None  # couldn't check: not a failure

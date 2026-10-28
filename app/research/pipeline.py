@@ -163,6 +163,21 @@ def same_site(a: str, b: str | None) -> bool:
     return b is not None and host(a) == host(b)
 
 
+MAX_LINK_CHECKS = 8
+
+
+def check_profile_url(fetcher: PageFetcher, url: str) -> bool | None:
+    """Whether a social profile URL still resolves: False only for a definite 404/410; None
+    when the platform blocks automated checks (robots.txt, login walls, rate limits)."""
+    try:
+        page = fetcher.fetch(url)
+    except FetchError:
+        return None
+    if page.status in (404, 410):
+        return False
+    return True if page.status < 400 else None
+
+
 _crawl4ai: dict[str, Crawl4AIFetcher] = {}
 
 
@@ -225,6 +240,7 @@ def social_step(ctx: StepContext) -> StepResult:
     candidates = score_candidates(
         sightings, company_key=customer.company_key, domain=customer.business_domain
     )
+    checked, broken = 0, list[str]()
     existing = {
         (a.platform, a.handle): a
         for a in ctx.db.scalars(
@@ -251,12 +267,22 @@ def social_step(ctx: StepContext) -> StepResult:
         account.run_id = ctx.run.id
         account.match_score = candidate.score
         account.status = candidate.status
-        account.match_signals = candidate.signals
+        account.match_signals = dict(candidate.signals)
         account.discovered_via = candidate.discovered_via
         if ref.personal:
             account.account_type = "personal"  # skipped and logged (FR-9)
+            continue
+        if checked < MAX_LINK_CHECKS and account.status != "rejected":
+            checked += 1
+            resolves = check_profile_url(ctx.fetcher, account.url)
+            account.match_signals = {**account.match_signals, "resolves": resolves}
+            if resolves is False:
+                account.status = "review"  # a dead link is never used without a person's say
+                broken.append(
+                    f"{ref.platform.capitalize()} link on the website is broken ({ref.handle})"
+                )
 
-    gaps: list[str] = []
+    gaps: list[str] = list(broken)
     if not candidates:
         gaps.append("No social profiles are linked from the website")
     waiting = sum(1 for c in candidates if c.status == "review")
