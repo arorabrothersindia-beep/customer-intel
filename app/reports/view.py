@@ -121,7 +121,7 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
         raise LookupError("Report has no research run")
     claims = db.scalars(select(Claim).where(Claim.run_id == run.id)).all()
     by_uuid = {str(c.id): c for c in claims}
-    evidence = _evidence(db, [c.id for c in claims])
+    evidence = evidence_for(db, [c.id for c in claims])
 
     numbers: dict[str, int] = {}
 
@@ -231,7 +231,7 @@ def _claim_view(claim: Claim, number: int, evidence: list[EvidenceView]) -> Clai
     )
 
 
-def _evidence(db: Session, claim_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[EvidenceView]]:
+def evidence_for(db: Session, claim_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[EvidenceView]]:
     if not claim_ids:
         return {}
     rows = db.scalars(select(Evidence).where(Evidence.claim_id.in_(claim_ids))).all()
