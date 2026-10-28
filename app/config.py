@@ -176,10 +176,39 @@ class Settings(BaseSettings):
                                        long_threshold=100_000),
         "claude-sonnet-5-5": ModelPrice(input=Decimal("2"), output=Decimal("10")),
     }  # fmt: skip
+    # Local model (Ollama, free) for extraction and checking; the pitch stays on the paid
+    # model and falls back to the local one. Empty LLM_LOCAL_MODEL sends every task to the
+    # routes above ("off" works too); LLM_PITCH_MODEL=ollama/qwen2.5:3b makes it all local.
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_num_ctx: int = 16_384
+    llm_local_model: str = "ollama/qwen2.5:3b"
+    llm_local_vision_model: str = ""  # e.g. ollama/qwen2.5vl:3b; empty: images use the route
+    llm_pitch_model: str = ""  # empty: the "pitch" route's model
     inr_per_usd: Decimal = Decimal(90)
     llm_max_input_chars: int = 240_000  # about 60-80K tokens: stays under the 100K price step
     llm_images_per_customer: int = 6
     monthly_budget_warn_ratio: Decimal = Decimal("0.8")
+
+    @property
+    def local_model(self) -> str | None:
+        model = self.llm_local_model.strip()
+        return None if model.casefold() in ("", "off", "none") else model
+
+    def llm_route(self, task: str) -> LLMRoute:
+        """The route for a task after the local-model switches above."""
+        route = self.llm_routes[task]
+        local = self.local_model
+        if task in ("extract", "verify") and local:
+            return route.model_copy(update={"model": local, "fallback_model": None})
+        if task == "images" and self.llm_local_vision_model:
+            return route.model_copy(
+                update={"model": self.llm_local_vision_model, "fallback_model": None}
+            )
+        if task == "pitch":
+            model = self.llm_pitch_model or route.model
+            fallback = local if local and local != model else route.fallback_model
+            return route.model_copy(update={"model": model, "fallback_model": fallback})
+        return route
 
     @property
     def secure_cookies(self) -> bool:

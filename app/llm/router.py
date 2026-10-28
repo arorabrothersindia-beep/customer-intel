@@ -9,7 +9,7 @@ import datetime as dt
 import json
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal, Protocol
@@ -122,22 +122,51 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
     return schema
 
 
+LOCAL_PREFIX = "ollama/"  # LiteLLM-style: "ollama/qwen2.5:3b" runs on the local Ollama
+FREE = ModelPrice(input=Decimal(0), output=Decimal(0))
+
+
+def provider_for(model: str) -> str:
+    return "ollama" if model.startswith(LOCAL_PREFIX) else "anthropic"
+
+
 class Router:
-    def __init__(self, provider: LLMProvider, settings: Settings) -> None:
-        self.provider = provider
+    """`providers` maps a provider name to its client. A single provider serves every model
+    (tests); a mapping picks by model name, and a model whose provider is missing is skipped."""
+
+    def __init__(
+        self, providers: LLMProvider | Mapping[str, LLMProvider], settings: Settings
+    ) -> None:
+        self.providers: Mapping[str, LLMProvider] | None = (
+            providers if isinstance(providers, Mapping) else None
+        )
+        self.provider: LLMProvider | None = None if isinstance(providers, Mapping) else providers
         self.settings = settings
 
-    def cost_inr(self, model: str, completion: Completion) -> Decimal:
+    def _provider(self, model: str) -> LLMProvider | None:
+        if self.providers is None:
+            return self.provider
+        return self.providers.get(provider_for(model))
+
+    def available(self, task: str) -> bool:
+        route = self.settings.llm_route(task)
+        return any(self._provider(m) for m in (route.model, route.fallback_model) if m)
+
+    def _price(self, model: str) -> ModelPrice:
         price = self.settings.llm_prices_usd.get(model)
+        if price is None and model.startswith(LOCAL_PREFIX):
+            return FREE  # runs on this machine
         if price is None:
             raise LLMUnavailableError(f"No price configured for {model}")
-        return _cost(price, completion, self.settings.inr_per_usd)
+        return price
+
+    def cost_inr(self, model: str, completion: Completion) -> Decimal:
+        return _cost(self._price(model), completion, self.settings.inr_per_usd)
 
     def estimate_inr(self, model: str, input_chars: int, max_tokens: int) -> Decimal:
         """Upper-bound estimate before a call: ~3 chars per token, full output budget."""
-        price = self.settings.llm_prices_usd[model]
         guess = Completion("", None, input_tokens=input_chars // 3 + 1, output_tokens=max_tokens)
-        return _cost(price, guess, self.settings.inr_per_usd)
+        return _cost(self._price(model), guess, self.settings.inr_per_usd)
 
     def run[T: BaseModel](
         self,
@@ -150,12 +179,17 @@ class Router:
         budget: Budget,
         sink: Callable[[CallLog], None],
     ) -> T:
-        route: LLMRoute = self.settings.llm_routes[task]
+        route: LLMRoute = self.settings.llm_route(task)
         models: Sequence[str] = [m for m in (route.model, route.fallback_model) if m]
+        failed_providers: set[str] = set()
         schema = strict_schema(output)
         input_chars = len(system) + sum(len(json.dumps(c)) for c in content)
         last_error = "no model tried"
         for model in models:
+            provider = self._provider(model)
+            if provider is None or provider.name in failed_providers:
+                last_error = f"{model}: provider not available"
+                continue
             estimate = self.estimate_inr(model, input_chars, route.max_tokens)
             if budget.month_left_inr is not None and estimate > budget.month_left_inr:
                 raise BudgetExhaustedError("Monthly budget reached")
@@ -163,7 +197,7 @@ class Router:
                 raise CustomerCapError("Per-customer cost cap reached")
             started = time.monotonic()
             try:
-                completion = self.provider.complete(
+                completion = provider.complete(
                     model=model,
                     system=system,
                     content=content,
@@ -172,12 +206,16 @@ class Router:
                     effort=route.effort,
                 )
             except ProviderError as exc:
-                call = self._log(task, model, prompt_version, None, started, "error", str(exc))
+                call = self._log(
+                    task, provider, model, prompt_version, None, started, "error", str(exc)
+                )
                 budget.charge(call)
                 sink(call)
                 last_error = str(exc)
                 if exc.kind == "fatal":
-                    break
+                    # A revoked key or missing model will not recover; another provider
+                    # (the local model, say) still may.
+                    failed_providers.add(provider.name)
                 continue
             status: Literal["ok", "invalid", "refused"] = "ok"
             parsed: T | None = None
@@ -188,7 +226,9 @@ class Router:
                     parsed = output.model_validate_json(completion.text)
                 except ValidationError:
                     status = "invalid"  # includes truncation at max_tokens
-            call = self._log(task, model, prompt_version, completion, started, status, None)
+            call = self._log(
+                task, provider, model, prompt_version, completion, started, status, None
+            )
             budget.charge(call)
             sink(call)
             if parsed is not None:
@@ -199,6 +239,7 @@ class Router:
     def _log(
         self,
         task: str,
+        provider: LLMProvider,
         model: str,
         prompt_version: str,
         completion: Completion | None,
@@ -208,7 +249,7 @@ class Router:
     ) -> CallLog:
         return CallLog(
             task=task,
-            provider=self.provider.name,
+            provider=provider.name,
             model=model,
             prompt_version=prompt_version,
             input_tokens=completion.input_tokens if completion else 0,

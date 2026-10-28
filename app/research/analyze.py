@@ -368,7 +368,7 @@ def _store(ctx: StepContext, claims: list[_Checked], by_id: dict[str, Doc]) -> N
 
 
 def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> None:
-    if ctx.llm is None:
+    if ctx.llm is None or not ctx.llm.available("images"):
         return
     with_images = [d for d in docs if d.kind == "post" and d.thumbnail_url]
     with_images = with_images[: ctx.settings.llm_images_per_customer]

@@ -21,6 +21,8 @@ os.environ.setdefault("PII_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
 os.environ.setdefault("PII_INDEX_KEY", TEST_INDEX_KEY)
 # Most tests sign admins in with a password only; test_two_factor turns enforcement on.
 os.environ["REQUIRE_ADMIN_2FA"] = "false"
+# Router tests script the routes as written; test_llm_local covers the local-model switch.
+os.environ["LLM_LOCAL_MODEL"] = "off"
 
 from app.config import get_settings  # noqa: E402
 from app.pii.crypto import PiiCipher  # noqa: E402

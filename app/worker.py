@@ -19,7 +19,8 @@ from app.admin.retention import run_retention
 from app.config import Settings, get_settings
 from app.crawl.fetcher import Fetcher, PageFetcher
 from app.db.session import system_session
-from app.llm.router import Router
+from app.llm.ollama_provider import OllamaProvider
+from app.llm.router import LLMProvider, Router
 from app.ops import alerts, health
 from app.research.pipeline import Step
 from app.research.queue import claim_next, process_run
@@ -46,21 +47,32 @@ def make_fetcher(settings: Settings) -> Fetcher:
 
 
 def make_router(settings: Settings) -> Router | None:
-    if settings.anthropic_api_key is None:
-        return None
-    # Imported only when a key is set: the SDK ships a compiled helper (jiter) that Windows
-    # Smart App Control may block, and the rest of the worker must still run without it.
-    try:
-        from app.llm.anthropic_provider import AnthropicProvider
-    except ImportError as exc:
-        log.error(
-            "language model library could not load (%s); analysis is skipped. On Windows "
-            "with Smart App Control, run the worker in Docker: docker compose up -d worker",
-            exc,
-        )
-        return None
-    provider = AnthropicProvider(settings.anthropic_api_key.get_secret_value())
-    return Router(provider, settings)
+    """The local model (Ollama) when one is configured, plus Anthropic when a key is set.
+    Each task runs on whichever of its models has a provider here."""
+    providers: dict[str, LLMProvider] = {}
+    if (
+        settings.local_model
+        or settings.llm_local_vision_model
+        or (settings.llm_pitch_model.startswith("ollama/"))
+    ):
+        providers["ollama"] = OllamaProvider(settings.ollama_url, num_ctx=settings.ollama_num_ctx)
+    if settings.anthropic_api_key is not None:
+        # Imported only when a key is set: the SDK ships a compiled helper (jiter) that
+        # Windows Smart App Control may block, and the rest of the worker must still run.
+        try:
+            from app.llm.anthropic_provider import AnthropicProvider
+
+            providers["anthropic"] = AnthropicProvider(
+                settings.anthropic_api_key.get_secret_value()
+            )
+        except ImportError as exc:
+            log.error(
+                "Anthropic library could not load (%s); paid-model tasks are skipped. On "
+                "Windows with Smart App Control, run the worker in Docker: "
+                "docker compose up -d worker",
+                exc,
+            )
+    return Router(providers, settings) if providers else None
 
 
 def drain(
