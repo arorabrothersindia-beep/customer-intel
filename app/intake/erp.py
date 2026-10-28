@@ -96,6 +96,19 @@ def parse_date(value: str | None) -> dt.date | None:
     return None
 
 
+# "..., NY, 10036" / "..., ON, M5V 3L9": a 2-letter state or province just before the postcode.
+_REGION = re.compile(
+    r",\s*([A-Za-z]{2})\s*,?\s*(?:\d{4,5}(?:-\d{4})?|[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d)[\s,.]*$"
+)
+
+
+def region_of(address: str | None, country: str | None) -> str | None:
+    """US state or Canadian province code from a joined address (State is joined before ZIP)."""
+    if not address or country not in ("US", "CA") or not (match := _REGION.search(address)):
+        return None
+    return match.group(1).upper()
+
+
 def split_emails(value: str | None) -> list[str]:
     """'a@x.com; b@y.com ,a@x.com' -> ['a@x.com', 'b@y.com'] (raw, still to be validated)."""
     text = clean_text(value)

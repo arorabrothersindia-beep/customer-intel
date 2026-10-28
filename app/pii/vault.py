@@ -5,9 +5,11 @@ import uuid
 from dataclasses import dataclass
 from typing import cast
 
+import phonenumbers
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.intake.quality import postcode_of
 from app.intake.records import CleanRecord
 from app.models import CustomerPii
 from app.pii.crypto import PiiCipher, field_context
@@ -71,6 +73,52 @@ def fill_pii_row(
     row.email_bidx = cipher.blind_index("email", record.email) if record.email else None
     row.phone_bidx = cipher.blind_index("phone", record.phone_e164) if record.phone_e164 else None
     row.source = source
+
+
+@dataclass(frozen=True, slots=True)
+class MatchHints:
+    """Contact details used only to recognise the customer's own website on this server.
+
+    Never sent to search engines, crawlers or language models, and never stored in signals:
+    only whether each one was found on the page is kept."""
+
+    phone_digits: str | None  # national number, e.g. "2122214400"
+    postcode: str | None
+
+
+def matching_hints(
+    db: Session, cipher: PiiCipher, *, customer_id: uuid.UUID, country: str | None
+) -> MatchHints:
+    """Phone and postcode for website matching. Audited like any other vault read."""
+    row = db.get(CustomerPii, customer_id)
+    if row is None:
+        return MatchHints(None, None)
+    phone = _decrypt(cipher, row, "phone")
+    address = _decrypt(cipher, row, "address")
+    audit.record(
+        db,
+        tenant_id=row.tenant_id,
+        user_id=None,
+        action="pii.used_for_matching",
+        target=str(customer_id),
+        details={"purpose": "website verification", "fields": ["phone", "address"]},
+    )
+    digits = None
+    if phone:
+        try:
+            digits = str(phonenumbers.parse(phone).national_number)
+        except phonenumbers.NumberParseException:
+            digits = None
+    return MatchHints(digits, postcode_of(address, country))
+
+
+def _decrypt(cipher: PiiCipher, row: CustomerPii, field: str) -> str | None:
+    token: bytes | None = getattr(row, f"{field}_enc")
+    if token is None:
+        return None
+    return cipher.decrypt(
+        token, context=field_context(str(row.tenant_id), str(row.customer_id), field)
+    )
 
 
 def read_raw_row(cipher: PiiCipher, row: CustomerPii) -> dict[str, str]:

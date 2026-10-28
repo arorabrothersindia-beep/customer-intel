@@ -303,8 +303,17 @@ def _main_search(settings: Settings) -> WebSearch | None:
     return _cache[ident]
 
 
-def query_for(company_name: str, city: str | None, country: str | None) -> str:
-    return " ".join(part for part in (company_name, city, country) if part)
+def query_for(
+    company_name: str,
+    city: str | None,
+    country: str | None,
+    *,
+    region: str | None = None,
+    terms: str | None = None,
+) -> str:
+    """'{name} {city} {state} {trade terms}'; the country only when there is no state."""
+    place = (city, region) if region else (city, country)
+    return " ".join(part for part in (company_name, *place, terms) if part)
 
 
 def _host(url: str) -> str:

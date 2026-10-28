@@ -18,14 +18,17 @@ class ResearchInput:
     country: str | None
     supplied_url: str | None
     business_domain: str | None
+    region: str | None = None  # state/province: as coarse as city, so it may be searched
 
     @classmethod
     def from_customer(cls, customer: Customer) -> "ResearchInput":
         return cls(
-            company_name=customer.company_name,
+            # The name customers know: "3808 QUEBEC INC. DBA SIGNATURE 801" -> "SIGNATURE 801".
+            company_name=customer.trading_name or customer.company_name,
             company_key=customer.company_key,
             city=customer.city,
             country=customer.country,
             supplied_url=customer.website_url,
             business_domain=customer.business_domain,
+            region=customer.region,
         )

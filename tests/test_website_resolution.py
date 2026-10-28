@@ -1,8 +1,9 @@
 import pytest
 
 from app.crawl.fetcher import FetchError, FetchResult
+from app.pii.vault import MatchHints
 from app.research.inputs import ResearchInput
-from app.research.website import candidates, resolve_website, score_page
+from app.research.website import _phone_on_page, candidates, resolve_website, score_page  # pyright: ignore[reportPrivateUsage]
 
 THRESHOLD = 0.8
 
@@ -116,15 +117,50 @@ def test_redirect_to_parking_host_rejected() -> None:
     assert result.outcome == "rejected"
 
 
-def test_no_company_name_caps_confidence_for_review() -> None:
+def test_no_company_name_cannot_verify_the_email_domain() -> None:
     fetcher = StubFetcher({"https://shreeganesh.in": html_page("https://shreeganesh.in", MATCHING)})
 
     result = resolve_website(
         research_input(company_name=None, company_key=None), fetcher, confirm_threshold=THRESHOLD
     )
 
-    assert result.outcome == "review"
-    assert result.confidence <= 0.6
+    # Nothing to match the page against: below the floor, so the brief uses ERP facts only,
+    # and the unverified candidate is kept for a person to look at.
+    assert (result.outcome, result.url) == ("missing", None)
+    assert result.signals["below_floor"]["url"] == "https://shreeganesh.in"
+
+
+BARE = """<title>Welcome | Shop</title>
+<p>Visit our showroom. Call (212) 221-4400. 48 West 47th Street, New York, NY 10036.</p>"""
+
+
+def test_phone_and_zip_on_file_lift_a_bare_page_into_review() -> None:
+    data = research_input(
+        company_name="Brightstone Gems", company_key="brightstone gems", city=None,
+        country="US", business_domain="bsg-nyc.com",
+    )  # fmt: skip
+    page: dict[str, FetchResult | FetchError] = {
+        "https://bsg-nyc.com": html_page("https://bsg-nyc.com", BARE)
+    }
+
+    without = resolve_website(data, StubFetcher(page), confirm_threshold=THRESHOLD)
+    hints = MatchHints(phone_digits="2122214400", postcode="10036")
+    with_hints = resolve_website(data, StubFetcher(page), confirm_threshold=THRESHOLD, hints=hints)
+
+    assert without.outcome == "missing"
+    assert with_hints.outcome == "review"
+    assert with_hints.signals["phone_on_page"] is True
+    assert with_hints.signals["postcode_on_page"] is True
+    assert "phone number on file appears on the site" in with_hints.signals["evidence"]
+    assert "2122214400" not in str(with_hints.signals)  # only whether, never the number
+    assert with_hints.signals["method"] == "email"
+
+
+def test_phone_match_needs_the_whole_number() -> None:
+    assert _phone_on_page("2122214400", "tel:+1-212-221-4400")
+    assert _phone_on_page("2122214400", "212.221.4400")
+    assert not _phone_on_page("2122214400", "212-221-44001")
+    assert not _phone_on_page("2122214400", "212 221 4401")
 
 
 def test_unreachable_supplied_site_goes_to_review_with_gap() -> None:

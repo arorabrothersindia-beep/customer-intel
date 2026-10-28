@@ -215,6 +215,7 @@ class Customer(UUIDPk, Timestamped, TenantScoped, Base):
     company_name: Mapped[str | None] = mapped_column(String(300))
     company_key: Mapped[str | None] = mapped_column(String(300))
     city: Mapped[str | None] = mapped_column(String(120))
+    region: Mapped[str | None] = mapped_column(String(60))  # state/province, from the address
     country: Mapped[str | None] = mapped_column(String(2))
     website_url: Mapped[str | None] = mapped_column(String(2048))
     business_domain: Mapped[str | None] = mapped_column(String(253))

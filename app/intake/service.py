@@ -152,6 +152,7 @@ def _apply_record(customer: Customer, record: CleanRecord, batch: ImportBatch) -
     customer.legal_name = record.legal_name
     customer.trading_name = record.trading_name
     customer.city = record.city
+    customer.region = record.region
     customer.country = record.country
     customer.website_url = record.website
     customer.business_domain = record.business_domain

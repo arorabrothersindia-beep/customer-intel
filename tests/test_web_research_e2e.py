@@ -133,8 +133,11 @@ def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
     # Website confirmed; the site links no social profiles, which is recorded as a gap.
     assert _run_status(ids["acme"]) == "partial"
     assert "No social profiles are linked from the website" in _run_gaps(ids["acme"])
-    assert _customer(ids["plumber"]).website_status == "review"
-    assert _run_status(ids["plumber"]) == "review"
+    # The email domain is someone else's site (below 0.5): no website, and the run carries on
+    # from ERP facts alone. The customer still waits in Review for a person to add the site.
+    assert _customer(ids["plumber"]).website_status == "missing"
+    assert _run_status(ids["plumber"]) == "partial"
+    assert any("ERP facts only" in gap for gap in _run_gaps(ids["plumber"]))
     assert _customer(ids["parked"]).website_status == "rejected"
     assert _run_status(ids["parked"]) == "partial"
     assert _customer(ids["nothing"]).website_status == "missing"

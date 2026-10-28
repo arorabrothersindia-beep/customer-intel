@@ -52,7 +52,7 @@ def keys_for_record(record: CleanRecord, cipher: PiiCipher, ref: str | None = No
         city_key=city_key(record.city),
         country=record.country,
         account_ref=record.external_ref,
-        postcode=postcode_of(record.address),
+        postcode=postcode_of(record.address, record.country),
     )
 
 

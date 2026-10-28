@@ -78,6 +78,7 @@ class CleanRecord:
     is_free_mail: bool = False
     address: str | None = None
     city: str | None = None
+    region: str | None = None  # state/province: a coarse place like city, not contact data
     country: str | None = None
     website: str | None = None
     website_host: str | None = None

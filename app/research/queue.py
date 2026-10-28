@@ -316,6 +316,9 @@ def requeue_after_review(db: Session, *, customer: Customer) -> None:
     if run is None:
         return
     run.status = "queued"
+    # Everything after the website step uses the site: a run that finished from ERP facts
+    # alone redoes crawl, social, analysis and the report with the confirmed site.
+    run.step = "website"
     run.next_attempt_at = _now()
     run.finished_at = None
     batch = db.get(ImportBatch, run.batch_id)

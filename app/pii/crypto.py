@@ -13,10 +13,13 @@ import base64
 import hashlib
 import hmac
 import os
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+if TYPE_CHECKING:
+    from app.config import Settings
 
 _VERSION = 1
 _NONCE_LEN = 12
@@ -74,3 +77,17 @@ class PiiCipher:
     def blind_index(self, kind: IndexKind, normalized_value: str) -> str:
         message = f"{kind}\x1f{normalized_value}".encode()
         return hmac.new(self._index_key, message, hashlib.sha256).hexdigest()
+
+
+_ciphers: dict[tuple[str, str], "PiiCipher"] = {}
+
+
+def cipher_for(settings: "Settings") -> "PiiCipher":
+    """The cipher for the configured keys (one instance per key pair)."""
+    keys = (
+        settings.pii_encryption_key.get_secret_value(),
+        settings.pii_index_key.get_secret_value(),
+    )
+    if keys not in _ciphers:
+        _ciphers[keys] = PiiCipher(decode_key(keys[0]), decode_key(keys[1]))
+    return _ciphers[keys]

@@ -17,6 +17,8 @@ from app.crawl.fetcher import FetchError, FetchResult, PageFetcher, decode_body
 from app.crawl.site import Crawl4AIFetcher, crawl_site, normalize
 from app.llm.router import Router
 from app.models import Customer, ProviderCall, ResearchRun, RunStatus, SocialAccount, Source
+from app.pii.crypto import cipher_for
+from app.pii.vault import matching_hints
 from app.research.inputs import ResearchInput
 from app.research.search import get_search
 from app.research.website import resolve_website
@@ -62,11 +64,17 @@ def website_step(ctx: StepContext) -> StepResult:
                 ],
             )
         return StepResult()
+    hints = matching_hints(
+        ctx.db, cipher_for(ctx.settings), customer_id=customer.id, country=customer.country
+    )
     result = resolve_website(
         ResearchInput.from_customer(customer),
         ctx.fetcher,
         confirm_threshold=ctx.settings.website_confirm_threshold,
+        review_floor=ctx.settings.website_review_floor,
         search=get_search(ctx.settings),
+        hints=hints,  # matched on this server only; never sent anywhere
+        terms=ctx.settings.search_trade_terms,
     )
     for call in result.searches:  # billable like any source call, and counted in the budget
         ctx.db.add(
@@ -88,10 +96,11 @@ def website_step(ctx: StepContext) -> StepResult:
     customer.website_signals = {**result.signals, "attempts": result.attempts}
     gaps = [result.gap] if result.gap else []
     cost = sum((c.cost_inr for c in result.searches), Decimal(0))
-    if result.outcome in ("review", "missing"):
+    if result.outcome == "review":  # 0.5-0.8: a person confirms the site first
         return StepResult(stop_with="review", cost_inr=cost, gaps=gaps)
-    if result.outcome == "rejected":
-        return StepResult(stop_with="partial", cost_inr=cost, gaps=gaps or ["No website confirmed"])
+    if result.outcome in ("missing", "rejected"):
+        # No usable site: the remaining steps skip the web and the brief uses ERP facts only.
+        return StepResult(cost_inr=cost, gaps=gaps or ["No website confirmed"])
     return StepResult(cost_inr=cost, gaps=gaps)
 
 

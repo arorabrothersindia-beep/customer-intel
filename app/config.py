@@ -109,6 +109,11 @@ class Settings(BaseSettings):
     run_max_attempts: int = 3
 
     website_confirm_threshold: float = 0.8
+    # Below this the best candidate is not the customer's site: research carries on with the
+    # ERP facts only. Between this and the confirm threshold a person checks it in Review.
+    website_review_floor: float = 0.5
+    # Added to name searches so the jeweller is found, not a namesake in another trade.
+    search_trade_terms: str = "jewelry diamonds"
 
     # Social sources (M4). Keys are optional: a source without a key is simply switched off,
     # and its platforms become report gaps.

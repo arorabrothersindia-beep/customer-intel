@@ -11,6 +11,7 @@ from rapidfuzz import fuzz
 from app.crawl.extract import PageFacts, extract
 from app.crawl.fetcher import FetchError, FetchResult, PageFetcher
 from app.intake.normalize import company_key
+from app.pii.vault import MatchHints
 from app.research.inputs import ResearchInput
 from app.research.search import SearchCall, SearchError, WebSearch, query_for, website_candidates
 
@@ -33,6 +34,9 @@ PARKING_HOSTS = ("sedo.com", "dan.com", "afternic.com", "hugedomains.com", "bodi
                  "parkingcrew.net", "godaddy.com")  # fmt: skip
 
 WEIGHTS = {"name": 0.45, "text": 0.20, "domain": 0.20, "provenance": 0.15}
+# Bonuses for facts on file found on the page (checked on this server only, see MatchHints).
+BONUS = {"phone": 0.15, "postcode": 0.05, "city": 0.05}
+REVIEW_FLOOR = 0.5
 
 
 @dataclass
@@ -68,15 +72,14 @@ def candidates(data: ResearchInput) -> list[tuple[str, str]]:
 
 
 def _search_candidates(
-    data: ResearchInput, search: WebSearch
+    data: ResearchInput, search: WebSearch, terms: str | None
 ) -> tuple[list[tuple[str, str]], list[SearchCall], str | None]:
-    """Addresses a web search proposes for the company name and city, with the call made."""
+    """Addresses a web search proposes for the company name and place, with the call made."""
     if not data.company_name:
         return [], [], "No website, business email or company name to search for"
+    query = query_for(data.company_name, data.city, data.country, region=data.region, terms=terms)
     try:
-        hits, call = search.search(
-            query_for(data.company_name, data.city, data.country), country=data.country
-        )
+        hits, call = search.search(query, country=data.country)
     except SearchError:
         failed = SearchCall(search.name, 0, Decimal(0), 0, "error", "unavailable")
         return [], [failed], "Website search failed; add the website in Review"
@@ -92,23 +95,51 @@ def resolve_website(
     *,
     confirm_threshold: float,
     search: WebSearch | None = None,
+    review_floor: float = REVIEW_FLOOR,
+    hints: MatchHints | None = None,
+    terms: str | None = None,
 ) -> WebsiteResult:
+    """The supplied website, else the business email domain, else a web search.
+
+    A search also runs when the email domain is not confirmed, and the better match wins.
+    Below `review_floor` nothing is kept: the customer is researched from ERP facts alone.
+    """
+    found: WebsiteResult | None = None
     options = candidates(data)
+    if options:
+        found = _resolve(data, fetcher, options, confirm_threshold, hints)
+        if found.outcome == "confirmed" or found.source == "supplied":
+            return _finish(found, review_floor)
     searches: list[SearchCall] = []
-    if not options and search is not None:
-        options, searches, gap = _search_candidates(data, search)
-        if not options:
+    if search is not None:
+        search_options, searches, gap = _search_candidates(data, search, terms)
+        if search_options:
+            by_search = _resolve(data, fetcher, search_options, confirm_threshold, hints)
+            if found is None or by_search.confidence > found.confidence:
+                by_search.attempts = [*(found.attempts if found else []), *by_search.attempts]
+                found = by_search
+        elif found is None:
             return WebsiteResult("missing", None, 0.0, None, gap=gap, searches=searches)
-    if not options:
+    if found is None:
         return WebsiteResult(
             "missing", None, 0.0, None, gap="No website or business email domain to start from"
         )
-    found = _resolve(data, fetcher, options, confirm_threshold)
     found.searches = searches
+    return _finish(found, review_floor)
+
+
+def _finish(found: WebsiteResult, review_floor: float) -> WebsiteResult:
     if found.source == "search" and (found.outcome == "rejected" or found.url is None):
-        # Nothing usable among the search results: a person adds the website in Review.
+        # Nothing usable among the search results: carry on from ERP facts alone.
         found.outcome, found.url = "missing", None
-        found.gap = found.gap or "Website search found no matching site; add it in Review"
+        found.gap = found.gap or "Website search found no matching site"
+    elif (
+        found.outcome == "review" and found.source != "supplied" and found.confidence < review_floor
+    ):
+        found.signals["below_floor"] = {"url": found.url, "confidence": found.confidence}
+        found.outcome, found.url = "missing", None
+        found.gap = "No website matched the company well enough; the brief uses ERP facts only"
+    found.signals["method"] = found.source
     return found
 
 
@@ -117,6 +148,7 @@ def _resolve(
     fetcher: PageFetcher,
     options: list[tuple[str, str]],
     confirm_threshold: float,
+    hints: MatchHints | None = None,
 ) -> WebsiteResult:
 
     attempts: list[dict[str, str]] = []
@@ -131,7 +163,7 @@ def _resolve(
         if page.status >= 400:
             attempts.append({"url": url, "error": f"HTTP {page.status}"})
             continue
-        result = score_page(data, page, source)
+        result = score_page(data, page, source, hints)
         result.attempts = attempts
         scored.append({"url": result.url, "source": source, "confidence": result.confidence,
                        "parked": bool(result.signals.get("parked"))})  # fmt: skip
@@ -180,8 +212,11 @@ def resolve_company_website(
     return resolve_website(data, fetcher, confirm_threshold=confirm_threshold, search=search)
 
 
-def score_page(data: ResearchInput, page: FetchResult, source: str) -> WebsiteResult:
-    facts = extract(page.text(), page.final_url)
+def score_page(
+    data: ResearchInput, page: FetchResult, source: str, hints: MatchHints | None = None
+) -> WebsiteResult:
+    html = page.text()
+    facts = extract(html, page.final_url)
     final_host = _host(page.final_url)
     text_lower = facts.text.casefold()
 
@@ -225,21 +260,57 @@ def score_page(data: ResearchInput, page: FetchResult, source: str) -> WebsiteRe
         + WEIGHTS["domain"] * domain_score
         + WEIGHTS["provenance"] * provenance
     )
+    evidence: list[str] = []
     if data.city and data.city.casefold() in text_lower:
         signals["city_on_page"] = True
-        confidence += 0.05
+        confidence += BONUS["city"]
+        evidence.append("city appears on the site")
+    if hints and hints.phone_digits and _phone_on_page(hints.phone_digits, html):
+        signals["phone_on_page"] = True  # whether, never the number itself
+        confidence += BONUS["phone"]
+        evidence.append("phone number on file appears on the site")
+    if hints and hints.postcode and _postcode_on_page(hints.postcode, text_lower):
+        signals["postcode_on_page"] = True
+        confidence += BONUS["postcode"]
+        evidence.append("ZIP/postcode on file appears on the site")
     if not key:
         signals["no_company_name"] = True
         confidence = min(confidence, 0.6)  # nothing to match against: a human decides
+    if name_score >= 0.8:
+        evidence.insert(0, "site name matches the company name")
+    if text_score >= 0.99:
+        evidence.append("company name appears in the page text")
+    if domain_score >= 0.8:
+        evidence.append("domain spells the company name")
+    if provenance:
+        evidence.append(
+            "website on file" if source == "supplied" else "domain of the business email"
+        )
     signals.update(
         name=round(name_score, 2),
         text=round(text_score, 2),
         domain=round(domain_score, 2),
         site_name=names[0][:120] if names else None,
+        evidence=evidence,
     )
     return WebsiteResult(
         "review", page.final_url, round(min(confidence, 1.0), 3), source, signals, page, facts
     )
+
+
+def _phone_on_page(digits: str, html: str) -> bool:
+    """The number in any common layout: 212-221-4400, (212) 221 4400, +1.212.221.4400."""
+    if len(digits) < 7:
+        return False
+    pattern = r"\D{0,3}".join(re.escape(d) for d in digits)
+    return re.search(rf"(?<!\d){pattern}(?!\d)", html) is not None
+
+
+def _postcode_on_page(postcode: str, text_lower: str) -> bool:
+    code = re.escape(postcode.casefold())
+    if not postcode.isdigit() and len(postcode) > 4:  # "M5V3L9" / "EC1N8DX" are written spaced
+        code = rf"{re.escape(postcode[:-3].casefold())}\s?{re.escape(postcode[-3:].casefold())}"
+    return re.search(rf"\b{code}\b", text_lower) is not None
 
 
 def _host(url: str) -> str:

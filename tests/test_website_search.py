@@ -80,7 +80,7 @@ def test_search_finds_and_confirms_the_matching_site() -> None:
     assert [c.cost_inr for c in result.searches] == [Decimal("0.45")]
 
 
-def test_a_weak_search_match_goes_to_review_and_parked_results_are_skipped() -> None:
+def test_a_weak_search_match_is_no_website_and_parked_results_are_skipped() -> None:
     search = FakeSearch(["https://harbourluxe.com/", "https://otherjewels.com/"])
     other = "<title>Other Jewels | Mumbai</title><p>Rings and bangles.</p>"
     fetcher = StubFetcher({
@@ -90,8 +90,38 @@ def test_a_weak_search_match_goes_to_review_and_parked_results_are_skipped() -> 
 
     result = resolve_website(_no_website(), fetcher, confirm_threshold=THRESHOLD, search=search)
 
-    assert result.outcome == "review"  # a person decides, as with any unsure match
-    assert result.url == "https://otherjewels.com/"
+    # Below 0.5: not this customer's site. Research carries on from ERP facts alone.
+    assert (result.outcome, result.url) == ("missing", None)
+    assert result.signals["below_floor"]["url"] == "https://otherjewels.com/"
+
+
+def test_an_unconfirmed_email_domain_falls_back_to_search() -> None:
+    search = FakeSearch(["https://harbourluxe.com/"])
+    real = "<title>Harbour Luxe | Fine Jewellery Surat</title><p>Harbour Luxe in Surat.</p>"
+    fetcher = StubFetcher({
+        "https://harbourluxe.in": html_page("https://harbourluxe.in", PARKED),
+        "https://harbourluxe.com/": html_page("https://harbourluxe.com/", real),
+    })  # fmt: skip
+    data = research_input(
+        company_name="Harbour Luxe", company_key="harbour luxe", supplied_url=None,
+        business_domain="harbourluxe.in",
+    )  # fmt: skip
+
+    result = resolve_website(data, fetcher, confirm_threshold=THRESHOLD, search=search)
+
+    assert (result.outcome, result.url, result.source) == (
+        "confirmed",
+        "https://harbourluxe.com/",
+        "search",
+    )
+    assert result.signals["method"] == "search"
+
+
+def test_query_adds_state_and_trade_terms() -> None:
+    assert (
+        query_for("SIGNATURE 801", "Montreal", "CA", region="QC", terms="jewelry diamonds")
+        == "SIGNATURE 801 Montreal QC jewelry diamonds"
+    )
 
 
 def test_nothing_usable_from_search_waits_in_review_without_a_url() -> None:

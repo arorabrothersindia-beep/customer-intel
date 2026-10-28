@@ -4,7 +4,7 @@ import datetime as dt
 
 import pytest
 
-from app.intake.erp import clean_name, normalize_segment, parse_date, split_emails
+from app.intake.erp import clean_name, normalize_segment, parse_date, region_of, split_emails
 from app.intake.mapping import apply_mapping
 from app.intake.normalize import normalize_country, normalize_phone
 from app.intake.parse import Table
@@ -130,3 +130,13 @@ def test_postcodes() -> None:
     assert postcode_of("1 Main, ON, M5V 3L9") == "M5V3L9"
     assert postcode_of("Hatton Garden, London, EC1N 8DX") == "EC1N8DX"
     assert postcode_of("Unit 5, Harbour Tower, Kowloon") is None
+    assert postcode_of("12 ELM ROAD, CT, 6443", "US") == "06443"  # Excel dropped the zero
+
+
+def test_region_comes_from_the_state_before_the_zip() -> None:
+    assert region_of("48 W 47TH ST, SUITE 1210, NY, 10036", "US") == "NY"
+    assert region_of("12 ELM ROAD, CT, 6443", "US") == "CT"
+    assert region_of("1 Main, ON, M5V 3L9", "CA") == "ON"
+    assert region_of("Unit 5, Harbour Tower, Kowloon", "HK") is None
+    record = clean_row(_row(company_name="Acme", country="USA", address="1 Main St, NJ, 07030"))
+    assert record.region == "NJ"

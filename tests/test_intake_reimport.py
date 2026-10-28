@@ -6,9 +6,9 @@ from sqlalchemy import select
 from app.db.session import tenant_session
 from app.intake.mapping import suggest_mapping
 from app.intake.service import ImportSummary, create_batch, import_batch
-from app.models import Customer, CustomerPii, DataQualityIssue, DuplicateCandidate
+from app.models import AuditLog, Customer, CustomerPii, DataQualityIssue, DuplicateCandidate
 from app.pii.crypto import PiiCipher
-from app.pii.vault import read_raw_row
+from app.pii.vault import MatchHints, matching_hints, read_raw_row
 from tests.factories import Seed, seed_tenant
 from tests.test_intake_export_format import HEADERS, ROWS, xlsx_bytes
 
@@ -78,3 +78,20 @@ def test_same_account_id_twice_in_one_file_is_flagged(cipher: PiiCipher) -> None
         assert len(db.scalars(select(Customer)).all()) == 4
         reasons = [c.reasons for c in db.scalars(select(DuplicateCandidate))]
         assert reasons == ["account id,email,phone"]  # the copied row shares all three
+
+
+def test_match_hints_come_from_the_vault_and_are_audited(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    _import(cipher, seed, ROWS)
+
+    with tenant_session(seed.tenant_id) as db:
+        first = db.scalars(select(Customer).where(Customer.external_ref == "BRIGHTST")).one()
+        assert first.region == "NY"
+        hints = matching_hints(db, cipher, customer_id=first.id, country=first.country)
+        db.commit()
+        assert hints == MatchHints(phone_digits="2122214400", postcode="10036")
+        audited = db.scalars(
+            select(AuditLog).where(AuditLog.action == "pii.used_for_matching")
+        ).all()
+        assert [a.target for a in audited] == [str(first.id)]
+        assert "2122214400" not in str(audited[0].details)

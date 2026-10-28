@@ -16,7 +16,7 @@ from app.auth.service import AuthContext, resolve_session
 from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
 from app.models import Customer, Role, SocialAccount, Tenant, User
-from app.pii.crypto import PiiCipher, decode_key
+from app.pii.crypto import PiiCipher, cipher_for
 
 SESSION_COOKIE = "ci_session"
 
@@ -153,13 +153,8 @@ class TwoFactorRequiredError(Exception):
     """Raised when an admin without 2FA asks for any page; handled by redirecting to setup."""
 
 
-@lru_cache
 def get_cipher() -> PiiCipher:
-    settings = get_settings()
-    return PiiCipher(
-        decode_key(settings.pii_encryption_key.get_secret_value()),
-        decode_key(settings.pii_index_key.get_secret_value()),
-    )
+    return cipher_for(get_settings())
 
 
 def client_ip(request: Request) -> str | None:

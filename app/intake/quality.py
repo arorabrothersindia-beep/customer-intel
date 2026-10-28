@@ -6,7 +6,7 @@ Suggestions never repeat field values: issue rows are stored outside the PII vau
 import datetime as dt
 import re
 
-from app.intake.erp import clean_name, normalize_segment, parse_date, split_emails
+from app.intake.erp import clean_name, normalize_segment, parse_date, region_of, split_emails
 from app.intake.normalize import (
     clean_text,
     is_free_mail,
@@ -45,17 +45,19 @@ _SUGGESTIONS: dict[str, str] = {
 }
 
 _POSTCODE = re.compile(
-    r"(?:\b(\d{5})(?:-\d{4})?|\b([A-Z]\d[A-Z])\s?(\d[A-Z]\d)|\b([A-Z]{1,2}\d[A-Z\d]?)\s?(\d[A-Z]{2}))"
+    r"(?:\b(\d{4,5})(?:-\d{4})?|\b([A-Z]\d[A-Z])\s?(\d[A-Z]\d)|\b([A-Z]{1,2}\d[A-Z\d]?)\s?(\d[A-Z]{2}))"
     r"[\s,.]*$",
     re.I,
 )
 
 
-def postcode_of(address: str | None) -> str | None:
-    """US ZIP, Canadian or UK postcode at the end of a joined address (ZIP is joined last)."""
+def postcode_of(address: str | None, country: str | None = None) -> str | None:
+    """US ZIP, Canadian or UK postcode at the end of a joined address (ZIP is joined last).
+    A 4-digit US ZIP lost its leading zero in Excel ("6443" is 06443)."""
     if not address or not (match := _POSTCODE.search(address)):
         return None
-    return "".join(part for part in match.groups() if part).upper()
+    code = "".join(part for part in match.groups() if part).upper()
+    return code.zfill(5) if country == "US" and match.group(1) else code
 
 
 # Completeness weights, summing to 100.
@@ -106,6 +108,7 @@ def clean_row(row: MappedRow) -> CleanRecord:
 
     raw_country = clean_text(values.get("country"))
     record.country = normalize_country(raw_country)
+    record.region = region_of(record.address, record.country)
     if raw_country is None:
         _issue(record, "MISSING_COUNTRY", "country", "warning")
     elif record.country is None:
@@ -138,7 +141,11 @@ def clean_row(row: MappedRow) -> CleanRecord:
         _issue(record, "MISSING_CITY", "city", "info")
     if record.kind == "company" and contact_name is None:
         _issue(record, "MISSING_CONTACT", "contact_name", "info")
-    if record.address and record.country in {"US", "CA", "GB"} and not postcode_of(record.address):
+    if (
+        record.address
+        and record.country in {"US", "CA", "GB"}
+        and not postcode_of(record.address, record.country)
+    ):
         _issue(record, "MISSING_POSTCODE", "address", "info")
     return record
 
