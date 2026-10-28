@@ -28,12 +28,22 @@ from app.sources.base import (
 from app.sources.noauth import NoLoginYouTubeAdapter
 from app.sources.official import PendingOfficialAdapter
 from app.sources.provider import ProviderAdapter
+from app.sources.scrapers import InstaloaderAdapter, PublicPageAdapter
+from app.sources.throttle import PlatformGate
 from app.sources.youtube import YouTubeAdapter
 
 log = logging.getLogger(__name__)
 
 Activity = Literal[
-    "active", "inactive", "empty", "private", "personal", "not_found", "failed", "no_source"
+    "active",
+    "inactive",
+    "empty",
+    "private",
+    "personal",
+    "not_found",
+    "failed",
+    "no_source",
+    "unavailable",
 ]
 
 
@@ -58,10 +68,21 @@ def build_chains(
             available[slot] = ProviderAdapter(
                 slot, config, client=client, timeout=settings.source_timeout_seconds
             )
+    if settings.social_scrapers_enabled:
+        gate = scraper_gate(settings)
+        pages = client or httpx.Client(timeout=settings.source_timeout_seconds)
+        available["scraper_instagram"] = InstaloaderAdapter(
+            gate, timeout=settings.source_timeout_seconds
+        )
+        for platform in ("facebook", "x"):
+            available[f"scraper_{platform}"] = PublicPageAdapter(
+                platform, gate, client=pages, user_agent=settings.crawler_user_agent
+            )
     orders = {
         "instagram": settings.sources_instagram,
         "facebook": settings.sources_facebook,
         "youtube": settings.sources_youtube,
+        "x": settings.sources_x,
     }
     chains: dict[str, list[Adapter]] = {}
     for platform, order in orders.items():
@@ -76,6 +97,25 @@ def build_chains(
             a for a in chain if not isinstance(a, ProviderAdapter) or a.supports(platform)
         ]
     return chains
+
+
+_gates: dict[tuple[float, float, int, int], PlatformGate] = {}
+
+
+def scraper_gate(settings: Settings) -> PlatformGate:
+    """One gate per worker process (per configuration), shared by every scraper adapter."""
+    key = (
+        settings.scraper_min_interval_seconds,
+        settings.scraper_max_interval_seconds,
+        settings.scraper_strikes_to_pause,
+        settings.scraper_pause_minutes,
+    )
+    if key not in _gates:
+        _gates[key] = PlatformGate(
+            min_interval=key[0], max_interval=key[1], strikes_to_pause=key[2],
+            pause_seconds=key[3] * 60,
+        )  # fmt: skip
+    return _gates[key]
 
 
 @dataclass
@@ -131,7 +171,11 @@ def collect(
         result.meta, profile_from = meta, adapter
         break
     if result.meta is None or profile_from is None:
-        result.gap = result.gap or f"{label}: all data sources failed; try again later"
+        # Blocked, rate-limited or down: recorded as unavailable, retried on the next run.
+        result.activity = "unavailable"
+        result.gap = (
+            result.gap or f"{label}: unavailable (all data sources failed); try again later"
+        )
         return result
 
     meta = result.meta
@@ -165,6 +209,10 @@ def collect(
             _log_call(result, exc)
             if exc.kind in RETRYABLE:
                 continue
+            if exc.kind == "login_required":
+                result.activity = "unavailable"
+                result.gap = f"{label}: posts are shown only to signed-in users; profile only"
+                return result
             break
         except Exception as exc:
             log.warning("adapter %s failed: %s", adapter.name, type(exc).__name__)

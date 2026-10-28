@@ -189,6 +189,6 @@ def test_unapproved_official_sources_count_as_not_set_up() -> None:
 def test_all_sources_failing_is_a_gap_not_an_error() -> None:
     result = _collect(Scripted("a", meta="unavailable"), Scripted("b", meta="quota"))
 
-    assert result.activity == "failed"
-    assert result.gap == "Instagram: all data sources failed; try again later"
+    assert result.activity == "unavailable"  # recorded as unavailable, retried next run
+    assert result.gap == "Instagram: unavailable (all data sources failed); try again later"
     assert len(result.calls) == 2

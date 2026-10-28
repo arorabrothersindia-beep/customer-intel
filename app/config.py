@@ -121,9 +121,22 @@ class Settings(BaseSettings):
     provider_primary: ProviderConfig | None = None  # cheap pay-per-result actor
     provider_fallback: ProviderConfig | None = None  # reliable provider, used on failure
     # Per-platform switches: adapters tried in order; an empty list switches a platform off.
-    sources_instagram: list[str] = ["instagram_official", "provider_primary", "provider_fallback"]
-    sources_facebook: list[str] = ["facebook_official", "provider_primary", "provider_fallback"]
+    sources_instagram: list[str] = [
+        "instagram_official", "scraper_instagram", "provider_primary", "provider_fallback",
+    ]  # fmt: skip
+    sources_facebook: list[str] = [
+        "facebook_official", "scraper_facebook", "provider_primary", "provider_fallback",
+    ]  # fmt: skip
     sources_youtube: list[str] = ["youtube_api"]
+    sources_x: list[str] = ["scraper_x"]
+    # Logged-out scrapers for Instagram, Facebook and X (DECISIONS D57). Off by default: those
+    # sites disallow crawlers. When on: one request per platform every 3-5 s, backoff on 429,
+    # and a platform is left alone for SCRAPER_PAUSE_MINUTES after repeated 429s or blocks.
+    social_scrapers_enabled: bool = False
+    scraper_min_interval_seconds: float = 3.0
+    scraper_max_interval_seconds: float = 5.0
+    scraper_strikes_to_pause: int = 3
+    scraper_pause_minutes: int = 360
     posts_per_profile: int = Field(default=12, ge=1, le=30)
     social_cache_days: int = 30
     inactive_after_days: int = 365

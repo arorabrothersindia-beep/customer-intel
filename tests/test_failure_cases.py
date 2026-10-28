@@ -138,7 +138,7 @@ CASES: dict[str, Case] = {
     ),
     "provider_outage": Case(
         [Scripted("primary:1", meta="unavailable"), Scripted("fallback:1", meta="rate_limited")],
-        gap="Instagram: all data sources failed; try again later",
+        gap="Instagram: unavailable (all data sources failed); try again later",
         collected=False,
     ),
     "personal_account_only": Case(

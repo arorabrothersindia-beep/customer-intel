@@ -14,7 +14,8 @@ Platform = Literal["instagram", "facebook", "youtube", "linkedin", "x", "tiktok"
 
 # Collected in M4 through adapters; the others are stored as links only (PRD: LinkedIn never
 # automated; X and TikTok skipped in v1).
-COLLECTABLE: frozenset[Platform] = frozenset({"instagram", "facebook", "youtube"})
+# LinkedIn is listed by URL only; X needs the opt-in scraper (a gap otherwise).
+COLLECTABLE: frozenset[Platform] = frozenset({"instagram", "facebook", "youtube", "x"})
 
 
 @dataclass(frozen=True, slots=True)

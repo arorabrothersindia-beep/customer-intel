@@ -99,7 +99,9 @@ def _apply(
             account.account_type = meta.account_type
     if result.dropped:
         log.info("dropped %d incomplete items for account %s", result.dropped, account.id)
-    if result.activity in ("failed",) and not result.posts:
+    if not result.posts and (
+        result.activity == "failed" or (result.activity == "unavailable" and result.meta is None)
+    ):
         return  # leave collected_at unset so the next run retries
     account.collected_at = now
     account.collected_by = result.adapter

@@ -11,9 +11,12 @@ from decimal import Decimal
 from typing import Any, Literal, Protocol, cast
 
 AccountType = Literal["business", "creator", "personal", "unknown"]
-ErrorKind = Literal["unavailable", "rate_limited", "quota", "auth", "not_found", "private"]
+ErrorKind = Literal[
+    "unavailable", "rate_limited", "quota", "auth", "not_found", "private", "login_required"
+]
 
-# Errors where another adapter may succeed; not_found / private are answers, not failures.
+# Errors where another adapter may succeed; not_found / private / login_required (posts shown
+# only to signed-in users) are answers, not failures.
 RETRYABLE: frozenset[ErrorKind] = frozenset({"unavailable", "rate_limited", "quota", "auth"})
 
 
