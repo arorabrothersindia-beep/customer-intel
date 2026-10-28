@@ -322,3 +322,22 @@ def test_searxng_needs_no_key_and_ddgs_backs_it_up() -> None:
     assert isinstance(get_search(settings), SearxngSearch)  # works without any key
     with_backup = settings.model_copy(update={"search_fallback": "ddgs"})
     assert isinstance(get_search(with_backup), FallbackSearch)
+
+
+def test_an_unconfirmed_search_hit_does_not_replace_the_email_domain() -> None:
+    search = FakeSearch(["https://namesake.blogspot.com/"])
+    own = "<title>Compare The Diamond</title><p>Engagement rings, London.</p>"
+    blog = "<title>diamond geezer</title><p>diamond geezer writes about London.</p>"
+    fetcher = StubFetcher({
+        "https://diamondgeezer.test": html_page("https://diamondgeezer.test", own),
+        "https://namesake.blogspot.com/": html_page("https://namesake.blogspot.com/", blog),
+    })  # fmt: skip
+    data = research_input(
+        company_name="DIAMOND GEEZER", company_key="diamond geezer", city="London",
+        country="GB", supplied_url=None, business_domain="diamondgeezer.test",
+    )  # fmt: skip
+
+    result = resolve_website(data, fetcher, confirm_threshold=THRESHOLD, search=search)
+
+    assert (result.outcome, result.source) == ("review", "email")
+    assert result.url == "https://diamondgeezer.test"

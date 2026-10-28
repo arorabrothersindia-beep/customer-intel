@@ -11,7 +11,7 @@ import time
 import zlib
 from dataclasses import dataclass, field
 from typing import Protocol
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
 import httpcore
@@ -28,6 +28,21 @@ class FetchError(Exception):
         super().__init__(f"{reason}: {url}")
         self.reason = reason
         self.url = url
+
+
+def ascii_url(url: str) -> str:
+    """Links on real sites carry accents and other non-ASCII text ("/bagues-fiançailles");
+    the HTTP layer takes only ASCII. Encode the host as IDNA and percent-encode the rest,
+    leaving existing %XX escapes alone."""
+    if url.isascii():
+        return url
+    parts = urlsplit(url)
+    host = (parts.hostname or "").encode("idna").decode("ascii")
+    netloc = host if parts.port is None else f"{host}:{parts.port}"
+    safe = "/%:@!$&'()*+,;=-._~"
+    path = quote(parts.path, safe=safe)
+    query = quote(parts.query, safe=safe + "?")
+    return urlunsplit((parts.scheme, netloc, path, query, quote(parts.fragment, safe=safe)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +194,7 @@ class Fetcher:
         ]
         try:
             with self._pool.stream(
-                "GET", url, headers=headers, extensions={"timeout": timeouts}
+                "GET", ascii_url(url), headers=headers, extensions={"timeout": timeouts}
             ) as response:
                 head = {
                     k.decode("latin-1").lower(): v.decode("latin-1") for k, v in response.headers

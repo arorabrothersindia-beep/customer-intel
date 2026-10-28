@@ -4,7 +4,7 @@ import time
 import pytest
 
 from app.crawl.extract import extract
-from app.crawl.fetcher import FetchError
+from app.crawl.fetcher import FetchError, ascii_url
 from tests.sitekit import Page, serve
 
 
@@ -194,3 +194,11 @@ def test_extract_link_regions_embeds_and_context() -> None:
     assert links["https://x.com/acme"].region == "social"
     assert links["https://instagram.com/webstudio"].context.endswith("Website designed by")
     assert links["https://linkedin.com/company/acme"].region == "footer"
+
+
+def test_non_ascii_links_are_percent_encoded() -> None:
+    assert ascii_url("https://shop.test/bagues-fiançailles?q=é") == (
+        "https://shop.test/bagues-fian%C3%A7ailles?q=%C3%A9"
+    )
+    assert ascii_url("https://bücher.test/a%20b") == "https://xn--bcher-kva.test/a%20b"
+    assert ascii_url("https://plain.test/x?y=1") == "https://plain.test/x?y=1"

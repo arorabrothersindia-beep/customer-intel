@@ -116,7 +116,19 @@ def resolve_website(
         search_options, searches, gap = _search_candidates(data, search, terms)
         if search_options:
             by_search = _resolve(data, fetcher, search_options, confirm_threshold, hints)
-            if found is None or by_search.confidence > found.confidence:
+            # The business email's own domain is strong evidence: a search hit replaces it only
+            # when confirmed, or when the domain itself is unusable (a namesake blog scored
+            # 0.75 against a jeweller's redirected domain at 0.52 on the synthetic run).
+            domain_usable = (
+                found is not None
+                and found.outcome == "review"
+                and (found.confidence >= review_floor)
+            )
+            if (
+                found is None
+                or by_search.outcome == "confirmed"
+                or (not domain_usable and by_search.confidence > found.confidence)
+            ):
                 by_search.attempts = [*(found.attempts if found else []), *by_search.attempts]
                 found = by_search
         elif found is None:
