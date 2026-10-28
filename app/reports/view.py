@@ -37,6 +37,10 @@ FIELD_LABELS = {
     "content_theme": "Content themes",
     "certification": "Certifications",
     "channel": "Sales channels",
+    "brand": "Brands",
+    "price": "Prices",
+    "b2b_terms": "Trade terms",
+    "signal": "Buying signals",
     "other": "Other",
 }
 

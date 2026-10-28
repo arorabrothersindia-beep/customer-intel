@@ -18,16 +18,13 @@ from app.crawl.extract import extract
 from app.crawl.fetcher import decode_body
 from app.models import Claim, Customer, Source
 from app.reports.view import evidence_for
+from app.research.jewelry import JewelryProfile, jewelry_profile
 from app.research.pipeline import WEBSITE_ADAPTER, same_site
+from app.research.profile_types import Evidenced
+
+__all__ = ["CompanyProfile", "Evidenced", "build_profile"]
 
 SNIPPET_CHARS = 240
-
-
-class Evidenced(BaseModel):
-    value: str
-    status: Literal["verified", "inferred"]
-    source_url: str | None
-    snippet: str | None  # the quote (or image description) the value rests on
 
 
 class CompanyProfile(BaseModel):
@@ -42,6 +39,7 @@ class CompanyProfile(BaseModel):
     sales_channels: list[Evidenced] | None = None
     recent_activity: list[Evidenced] | None = None
     contact: list[Evidenced] | None = None
+    jewelry: JewelryProfile | None = None  # trade specifics, from the same checked facts
 
 
 # Claim field -> profile field.
@@ -60,6 +58,7 @@ _FIELDS: dict[str, str] = {
 def build_profile(db: Session, customer: Customer, run_id: uuid.UUID | None) -> CompanyProfile:
     """The profile for one research run (the facts of that run only)."""
     fields: dict[str, list[Evidenced]] = {}
+    every: list[tuple[str, Evidenced]] = []  # all fields, for the jewellery view
     if run_id is not None:
         claims = db.scalars(
             select(Claim)
@@ -70,26 +69,29 @@ def build_profile(db: Session, customer: Customer, run_id: uuid.UUID | None) -> 
         for claim in claims:
             target = _FIELDS.get(claim.field)
             items = [e for e in evidence.get(claim.id, []) if e.quote_found or e.image_description]
-            if target is None or not items:
+            if not items:
                 continue  # no usable evidence: leave it out
             first = items[0]
             snippet = first.quote or (
                 f"Image: {first.image_description}" if first.image_description else None
             )
             status = cast(Literal["verified", "inferred"], claim.status)
-            fields.setdefault(target, []).append(
-                Evidenced(
-                    value=claim.text, status=status, source_url=first.url,
-                    snippet=(snippet or "")[:SNIPPET_CHARS] or None,
-                )
+            item = Evidenced(
+                value=claim.text, status=status, source_url=first.url,
+                snippet=(snippet or "")[:SNIPPET_CHARS] or None,
             )  # fmt: skip
+            every.append((claim.field, item))
+            if target is not None:
+                fields.setdefault(target, []).append(item)
     contact = _company_contact(db, customer)
     if contact:
         fields["contact"] = contact
     website = customer.resolved_website if customer.website_status == "confirmed" else None
+    jewelry = jewelry_profile(every)
     return CompanyProfile(
         company_name=customer.company_name,
         website=website,
+        jewelry=None if jewelry.is_empty() else jewelry,
         **{name: values or None for name, values in fields.items()},  # pyright: ignore[reportArgumentType]
     )
 

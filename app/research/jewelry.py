@@ -1,0 +1,154 @@
+"""Jewellery-trade view of a profile: what a lab-grown diamond supplier wants to know.
+
+Built only from facts already checked against their sources (`Evidenced` items), by plain
+keyword rules, so every flag points at the quote it rests on and the same facts always give the
+same answer. No rule matching means "not found on their channels", never "no".
+"""
+
+import re
+import statistics
+from collections.abc import Iterable
+from typing import Literal
+
+from pydantic import BaseModel
+
+from app.research.profile_types import Evidenced
+
+MAX_ITEMS = 5
+
+PriceTier = Literal["budget", "mid", "luxury"]
+
+_TOPICS: dict[str, re.Pattern[str]] = {
+    "bridal": re.compile(
+        r"\b(bridal|engagement|wedding (?:band|ring|set)s?|solitaires?|halo ring)", re.I
+    ),
+    "loose_diamonds": re.compile(
+        r"\bloose (?:lab[- ]grown |natural )?(?:diamond|stone|gem)s?\b|"
+        r"\bcertified (?:diamond|stone)s?",
+        re.I,
+    ),
+    "lab_grown": re.compile(
+        r"\blab[- ]?(?:grown|created|made)\b|\bman[- ]made diamonds?|\bcvd\b|\bhpht\b|"
+        r"\bcultured diamonds?",
+        re.I,
+    ),
+    "natural_diamonds": re.compile(
+        r"\bnatural diamonds?\b|\b(?:earth[- ])?mined diamonds?\b|\bearth[- ]mined\b", re.I
+    ),
+    "fine_jewelry": re.compile(
+        r"\bfine jewel(?:le)?ry\b|\b(?:10|14|18|22)\s?k(?:t|arat)?\b|\bplatinum\b|"
+        r"\bgold (?:ring|necklace|earring|bracelet|pendant|chain)s?",
+        re.I,
+    ),
+    "watches": re.compile(
+        r"\b(?:watches|timepieces?|rolex|omega|patek|breitling|tag heuer|audemars)\b|"
+        r"\bwatch (?:brand|repair|collection|service)s?",
+        re.I,
+    ),
+    "wholesale": re.compile(
+        r"\bwholesal(?:e|er|ers|ing)\b|\bto the trade\b|\btrade (?:only|accounts?|customers)\b|"
+        r"\bdistribut(?:or|ors|ion)\b|\bmanufactur(?:er|ers|ing)\b",
+        re.I,
+    ),
+    "retail": re.compile(
+        r"\bretail(?:er|ers)?\b|\bshowrooms?\b|\bboutiques?\b|\bstores?\b|\bshop online\b|"
+        r"\bvisit (?:us|our)\b|\bwalk[- ]in",
+        re.I,
+    ),
+    "b2b_terms": re.compile(
+        r"\bmemo\b|\bconsignment\b|\bnet ?(?:15|30|45|60|90)\b|\bminimum order|\bmoq\b|"
+        r"\bdrop[- ]?ship|\bcredit terms?\b|\btrade (?:account|pricing|terms)",
+        re.I,
+    ),
+    "store_count": re.compile(
+        r"\b(?:\d+|two|three|four|five|six|seven|eight|nine|ten|several|multiple)\s+"
+        r"(?:stores|locations|showrooms|boutiques|branches|outlets)\b",
+        re.I,
+    ),
+}
+
+# Claim fields that belong to a topic whatever their wording.
+_BY_FIELD = {"brand": "brands", "b2b_terms": "b2b_terms", "activity": "signals",
+             "signal": "signals", "price": "price"}  # fmt: skip
+
+_PRICE = re.compile(r"(?:\$|usd\s?|us\$)\s?(\d[\d,]*(?:\.\d+)?)\s?(k\b)?", re.I)
+_LUXURY = re.compile(r"\b(?:luxury|high[- ]end|haute|bespoke|couture)\b", re.I)
+_BUDGET = re.compile(r"\b(?:affordable|budget|discount|lowest prices?|cheap|bargain)\b", re.I)
+
+
+class JewelryProfile(BaseModel):
+    bridal: list[Evidenced] = []
+    loose_diamonds: list[Evidenced] = []
+    lab_grown: list[Evidenced] = []
+    natural_diamonds: list[Evidenced] = []
+    fine_jewelry: list[Evidenced] = []
+    watches: list[Evidenced] = []
+    wholesale: list[Evidenced] = []
+    retail: list[Evidenced] = []
+    brands: list[Evidenced] = []
+    store_count: list[Evidenced] = []
+    b2b_terms: list[Evidenced] = []
+    signals: list[Evidenced] = []
+    price: list[Evidenced] = []
+    diamond_type: Literal["lab_grown", "natural", "both"] | None = None
+    business_model: Literal["wholesale", "retail", "both"] | None = None
+    price_tier: PriceTier | None = None
+
+    def is_empty(self) -> bool:
+        return not any(
+            getattr(self, name) for name in type(self).model_fields if name != "price_tier"
+        )
+
+
+def jewelry_profile(items: Iterable[tuple[str, Evidenced]]) -> JewelryProfile:
+    """`items` are (claim field, evidenced claim) pairs from one research run."""
+    found: dict[str, list[Evidenced]] = {}
+
+    def add(topic: str, item: Evidenced) -> None:
+        bucket = found.setdefault(topic, [])
+        if len(bucket) < MAX_ITEMS and item not in bucket:
+            bucket.append(item)
+
+    for field, item in items:
+        text = f"{item.value} {item.snippet or ''}"
+        if field in _BY_FIELD:
+            add(_BY_FIELD[field], item)
+        for topic, pattern in _TOPICS.items():
+            if pattern.search(text):
+                add(topic, item)
+        if _PRICE.search(text) or _LUXURY.search(text) or _BUDGET.search(text):
+            add("price", item)
+
+    profile = JewelryProfile.model_validate(found)
+    profile.diamond_type = _either(profile.lab_grown, profile.natural_diamonds,
+                                   "lab_grown", "natural")  # fmt: skip
+    profile.business_model = _either(profile.wholesale, profile.retail, "wholesale", "retail")
+    profile.price_tier = price_tier(profile.price)
+    return profile
+
+
+def _either[T: str](
+    left: list[Evidenced], right: list[Evidenced], a: T, b: T
+) -> T | Literal["both"] | None:
+    if left and right:
+        return "both"
+    return a if left else b if right else None
+
+
+def price_tier(items: list[Evidenced]) -> PriceTier | None:
+    """Median stated price (<$1,000 budget, <$5,000 mid, else luxury); else the wording."""
+    prices: list[float] = []
+    for item in items:
+        for amount, thousands in _PRICE.findall(f"{item.value} {item.snippet or ''}"):
+            value = float(amount.replace(",", "")) * (1000 if thousands else 1)
+            if value >= 20:  # "$5 off" is not a product price
+                prices.append(value)
+    if prices:
+        median = statistics.median(prices)
+        return "budget" if median < 1000 else "mid" if median < 5000 else "luxury"
+    text = " ".join(f"{i.value} {i.snippet or ''}" for i in items)
+    if _LUXURY.search(text):
+        return "luxury"
+    if _BUDGET.search(text):
+        return "budget"
+    return None

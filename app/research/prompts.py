@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-EXTRACT_VERSION = "extract-2026-10-28.1"
+EXTRACT_VERSION = "extract-2026-10-29.1"
 VERIFY_VERSION = "verify-2026-10-24.1"
 IMAGES_VERSION = "images-2026-10-24.1"
 
@@ -30,6 +30,10 @@ ClaimField = Literal[
     "content_theme",
     "certification",
     "channel",
+    "brand",
+    "price",
+    "b2b_terms",
+    "signal",
     "other",
 ]
 
@@ -43,6 +47,14 @@ Task: list the business facts the documents state: what it sells (products, serv
 who it sells to (target markets), what it is doing (activities, events, launches),
 where it operates, how it positions itself, what its content is about, certifications,
 and sales channels.
+
+Most of these businesses are jewellers. For them, look especially for: bridal and engagement
+jewellery, loose diamonds, lab-grown versus natural diamonds, fine jewellery, watches, brands
+they carry or make (field "brand", one brand per claim), stated prices or price ranges
+(field "price"), whether they sell wholesale, retail or both, how many stores or showrooms they
+have, trade terms such as memo, consignment, minimum orders or credit terms (field
+"b2b_terms"), and buying signals such as a new store, a new collection, hiring or an event
+(field "signal").
 
 Rules:
 - Every claim needs evidence: the id of the document it comes from and a quote copied

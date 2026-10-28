@@ -64,3 +64,8 @@ def test_every_value_has_evidence_and_empty_fields_are_null(cipher: PiiCipher) -
     assert "telephone: +1 415 555 0100" in contact
     assert "address: San Francisco, CA" in contact
     assert all(c.source_url == "https://acme-jewels.test/contact" for c in profile.contact)
+    # The jewellery view reads the same checked facts and cites the same quotes.
+    assert profile.jewelry is not None
+    assert profile.jewelry.diamond_type == "lab_grown"
+    assert [b.value for b in profile.jewelry.bridal] == [p.value for p in profile.products]
+    assert profile.jewelry.watches == []  # "Repairs watches." had no evidence found
