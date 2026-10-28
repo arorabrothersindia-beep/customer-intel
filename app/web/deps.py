@@ -228,8 +228,16 @@ async def verify_session_csrf(request: Request, ctx: SessionAuth) -> None:
     await _check_csrf(request, ctx)
 
 
+async def verify_csrf_header(request: Request, ctx: Auth) -> None:
+    """For JSON clients: the session's CSRF token in an X-CSRF-Token header."""
+    sent = request.headers.get("x-csrf-token", "")
+    if not sent or not hmac.compare_digest(sent, ctx.csrf_token):
+        raise HTTPException(status_code=403, detail="Missing or wrong X-CSRF-Token header")
+
+
 Csrf = Depends(verify_csrf)
 SessionCsrf = Depends(verify_session_csrf)
+CsrfHeader = Depends(verify_csrf_header)
 
 
 def user_labels(db: Session) -> dict[uuid.UUID, str]:

@@ -125,6 +125,10 @@ class Settings(BaseSettings):
     per_customer_cap_inr: Decimal = Decimal(15)
     source_timeout_seconds: float = 120.0
 
+    # Individuals (people rather than companies) are not researched unless this is on; then only
+    # the company-side public data from their own record is used, and each run is audit-logged.
+    research_individuals: bool = False
+
     # Website crawl: same site only, best pages first (about, products, services, contact).
     crawl_max_pages: int = Field(default=30, ge=1, le=30)
     crawler_backend: Literal["http", "crawl4ai"] = "http"  # crawl4ai renders JavaScript

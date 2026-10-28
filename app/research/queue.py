@@ -16,7 +16,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.crawl.fetcher import PageFetcher
 from app.db.session import system_session, tenant_session
 from app.llm.router import BudgetExhaustedError, Router
@@ -67,14 +67,19 @@ def start_research(
     has_run = select(ResearchRun.customer_id).where(
         ResearchRun.batch_id == batch.id, ResearchRun.status != "cancelled"
     )
-    customers = db.scalars(
-        select(Customer).where(
-            Customer.batch_id == batch.id,
-            Customer.status == "ready",
-            Customer.suppressed.is_(False),
-            Customer.id.not_in(has_run),
-        )
-    ).all()
+    customers = _allowed(
+        db,
+        db.scalars(
+            select(Customer).where(
+                Customer.batch_id == batch.id,
+                Customer.status == "ready",
+                Customer.suppressed.is_(False),
+                Customer.id.not_in(has_run),
+            )
+        ).all(),
+        user_id,
+        ip,
+    )
     db.add_all(
         ResearchRun(tenant_id=batch.tenant_id, customer_id=c.id, batch_id=batch.id)
         for c in customers
@@ -94,6 +99,19 @@ def start_research(
     return len(customers)
 
 
+def _allowed(
+    db: Session, customers: Sequence[Customer], user_id: uuid.UUID, ip: str | None
+) -> list[Customer]:
+    """Companies always; individuals only with RESEARCH_INDIVIDUALS on, each one audit-logged."""
+    if get_settings().research_individuals:
+        for c in customers:
+            if c.kind == "individual":
+                audit.record(db, tenant_id=c.tenant_id, user_id=user_id,
+                             action="research.individual", target=str(c.id), ip=ip)  # fmt: skip
+        return list(customers)
+    return [c for c in customers if c.kind != "individual"]
+
+
 def queue_customers(
     db: Session, *, customers: Sequence[Customer], user_id: uuid.UUID, ip: str | None
 ) -> int:
@@ -110,9 +128,12 @@ def queue_customers(
             )
         )
     )
-    eligible = [
-        c for c in customers if c.status == "ready" and not c.suppressed and c.id not in busy
-    ]
+    eligible = _allowed(
+        db,
+        [c for c in customers if c.status == "ready" and not c.suppressed and c.id not in busy],
+        user_id,
+        ip,
+    )
     for c in eligible:
         db.add(ResearchRun(tenant_id=c.tenant_id, customer_id=c.id, batch_id=c.batch_id))
     for batch_id in {c.batch_id for c in eligible}:
