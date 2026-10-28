@@ -41,7 +41,8 @@ alias dc='docker compose -p customer-intel -f compose.prod.yml'
    - Recommended: `BACKUP_PING_URL` (a healthchecks.io check, daily) and `ALERT_WEBHOOK_URL`
      (Slack incoming webhook).
    - Add `ANTHROPIC_API_KEY`, `YOUTUBE_API_KEY`, `PROVIDER_PRIMARY`, `PROVIDER_FALLBACK` when ready.
-   - Add `SEARCH_API_KEY` (Brave Search API, or `SEARCH_PROVIDER=google` with `SEARCH_GOOGLE_CX`) so customers with no website or business email get one looked up.
+   - Website search is free by default (SearXNG + ddgs, see "ERP export pipeline"). A paid
+     API instead: `SEARCH_PROVIDER=brave` (or serper, exa, google + `SEARCH_GOOGLE_CX`) and `SEARCH_API_KEY`.
 5. Deploy: `.\deploy\deploy.ps1 -Server root@<vps-ip>`
 6. Create the first tenant and admin (password prompted, not echoed):
    ```bash
@@ -52,6 +53,22 @@ alias dc='docker compose -p customer-intel -f compose.prod.yml'
 8. Take a first backup and prove the restore: `dc exec backup backup.sh && dc exec backup verify-restore.sh`
 9. Add an uptime monitor (e.g. healthchecks.io or UptimeRobot) on
    `https://intel.example.com/healthz/worker`: it returns 503 when no worker is running.
+
+## ERP export pipeline (free stack)
+
+1. Search: `docker compose --profile search up -d searxng` (set `SEARXNG_SECRET` first).
+   Defaults: `SEARCH_PROVIDER=searxng`, `SEARCH_FALLBACK=ddgs`.
+2. Local model: install Ollama from ollama.com, then `ollama pull qwen2.5:3b`. The worker
+   reaches it at `OLLAMA_URL` (Docker worker: `host.docker.internal:11434`, set in compose).
+   Optional paid pitch: `ANTHROPIC_API_KEY`. All local: `LLM_PITCH_MODEL=ollama/qwen2.5:3b`.
+3. Upload: the Lists page, or `POST /upload` with the file and the `X-CSRF-Token` header
+   (token from `GET /research/token`). Re-uploading the same export updates by A/c ID.
+4. Follow: `GET /batch/{id}` (progress, rejected rows, cost per customer, ranked call list);
+   one customer: `GET /customer/{id}/report`.
+5. Download: `GET /batch/{id}/export` - the file's own columns in order, then the CI columns
+   (priority, website and evidence, pitch, call script, gaps, missing data, cost).
+6. Social posts from Instagram/Facebook/X are off by default (DECISIONS D58). To switch the
+   logged-out scrapers on: `SOCIAL_SCRAPERS_ENABLED=true`, restart the worker.
 
 ## Deploy a release
 

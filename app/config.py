@@ -152,14 +152,14 @@ class Settings(BaseSettings):
     crawler_backend: Literal["http", "crawl4ai"] = "http"  # crawl4ai renders JavaScript
     crawl4ai_url: str = "http://127.0.0.1:11235"  # its Docker image, reached over HTTP
 
-    # Website search: finds a customer's website from company name and city when the file has
-    # neither a website nor a business email. Without a key nothing is searched.
+    # Website search: finds a customer's website from company name and place when the file
+    # has no website, or the business email domain is not confirmed. Free by default: the
+    # local SearXNG service, with DuckDuckGo (ddgs) when it fails or finds nothing. The paid
+    # APIs (brave, google, serper, exa, firecrawl) are used only when chosen here.
     search_provider: Literal["brave", "google", "serper", "exa", "firecrawl", "searxng", "ddgs"] = (
-        "brave"
+        "searxng"
     )
-    search_fallback: Literal["none", "ddgs"] = (
-        "none"  # tried when the main search fails or is empty
-    )
+    search_fallback: Literal["none", "ddgs"] = "ddgs"
     searxng_url: str = "http://127.0.0.1:8888"  # the compose "searxng" service
     search_api_key: SecretStr | None = None
     search_google_cx: str | None = None  # Programmable Search Engine id, Google only
