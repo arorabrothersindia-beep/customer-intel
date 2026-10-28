@@ -67,12 +67,13 @@ def website_step(ctx: StepContext) -> StepResult:
     hints = matching_hints(
         ctx.db, cipher_for(ctx.settings), customer_id=customer.id, country=customer.country
     )
+    search = get_search(ctx.settings)
     result = resolve_website(
         ResearchInput.from_customer(customer),
         ctx.fetcher,
         confirm_threshold=ctx.settings.website_confirm_threshold,
         review_floor=ctx.settings.website_review_floor,
-        search=get_search(ctx.settings),
+        search=search,
         hints=hints,  # matched on this server only; never sent anywhere
         terms=ctx.settings.search_trade_terms,
     )
@@ -95,6 +96,8 @@ def website_step(ctx: StepContext) -> StepResult:
     customer.website_source = result.source
     customer.website_signals = {**result.signals, "attempts": result.attempts}
     gaps = [result.gap] if result.gap else []
+    if search is None and result.outcome != "confirmed":
+        gaps.append(f"Website search is not set up: add the {ctx.settings.search_provider} key")
     cost = sum((c.cost_inr for c in result.searches), Decimal(0))
     if result.outcome == "review":  # 0.5-0.8: a person confirms the site first
         from app.research.priority import priority_step  # local: priority imports this module

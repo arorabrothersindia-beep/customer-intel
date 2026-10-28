@@ -41,8 +41,8 @@ alias dc='docker compose -p customer-intel -f compose.prod.yml'
    - Recommended: `BACKUP_PING_URL` (a healthchecks.io check, daily) and `ALERT_WEBHOOK_URL`
      (Slack incoming webhook).
    - Add `ANTHROPIC_API_KEY`, `YOUTUBE_API_KEY`, `PROVIDER_PRIMARY`, `PROVIDER_FALLBACK` when ready.
-   - Website search is free by default (SearXNG + ddgs, see "ERP export pipeline"). A paid
-     API instead: `SEARCH_PROVIDER=brave` (or serper, exa, google + `SEARCH_GOOGLE_CX`) and `SEARCH_API_KEY`.
+   - Website search: Google results through Serper; set `SEARCH_API_KEY` (serper.dev). Free
+     option: SearXNG + ddgs (see "ERP export pipeline").
 5. Deploy: `.\deploy\deploy.ps1 -Server root@<vps-ip>`
 6. Create the first tenant and admin (password prompted, not echoed):
    ```bash
@@ -56,8 +56,9 @@ alias dc='docker compose -p customer-intel -f compose.prod.yml'
 
 ## ERP export pipeline (free stack)
 
-1. Search: `docker compose --profile search up -d searxng` (set `SEARXNG_SECRET` first).
-   Defaults: `SEARCH_PROVIDER=searxng`, `SEARCH_FALLBACK=ddgs`.
+1. Search: Google results through Serper (default, `SEARCH_PROVIDER=serper`): put the key from
+   serper.dev in `SEARCH_API_KEY`. Free option instead: `SEARCH_PROVIDER=searxng`,
+   `SEARCH_FALLBACK=ddgs` and `docker compose --profile search up -d searxng`.
 2. Local model: install Ollama from ollama.com, then `ollama pull qwen2.5:3b`. The worker
    reaches it at `OLLAMA_URL` (Docker worker: `host.docker.internal:11434`, set in compose).
    Optional paid pitch: `ANTHROPIC_API_KEY`. All local: `LLM_PITCH_MODEL=ollama/qwen2.5:3b`.

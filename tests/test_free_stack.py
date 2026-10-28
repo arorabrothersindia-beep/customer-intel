@@ -1,14 +1,17 @@
-"""The default pipeline is free and open source: only the language model may cost money, and
-it defaults to a local model for extraction. Paid services are used only when configured."""
+"""The default pipeline: open-source crawling and collection, a local model for extraction,
+and Google results through Serper for website search (Finn's choice, D61). No other paid
+service is in the default path."""
 
 import re
+
+from pydantic import SecretStr
 
 from app.config import Settings, get_settings
 from app.research.search import get_search
 from app.sources.chain import build_chains
 from tests.conftest import ROOT
 
-PAID = re.compile(r"apify|firecrawl|exa\b|serper|brave", re.I)
+PAID = re.compile(r"apify|firecrawl|exa\b|brave", re.I)  # Serper is the chosen search
 
 
 def _defaults() -> Settings:
@@ -22,13 +25,15 @@ def _defaults() -> Settings:
                                                          "social_scrapers_enabled")})  # fmt: skip
 
 
-def test_default_search_and_crawl_are_free() -> None:
-    settings = _defaults()
-    assert (settings.search_provider, settings.search_fallback) == ("searxng", "ddgs")
+def test_default_search_is_google_via_serper_and_crawl_is_free() -> None:
+    settings = _defaults().model_copy(update={"search_api_key": SecretStr("k")})
+    assert (settings.search_provider, settings.search_fallback) == ("serper", "none")
     search = get_search(settings)
     assert search is not None
-    assert not PAID.search(search.name)
+    assert search.name == "search:serper"
     assert settings.crawler_backend == "http"
+    free = settings.model_copy(update={"search_provider": "searxng", "search_fallback": "ddgs"})
+    assert get_search(free) is not None  # the free alternative still works without a key
 
 
 def test_default_social_chains_hold_no_paid_provider() -> None:
