@@ -26,6 +26,7 @@ from app.models import (
     SocialPost,
     Source,
 )
+from app.reports.erp_facts import ERP_FIELD
 from app.reports.view import CitedView, ReportView
 from app.sources.base import as_dict
 
@@ -169,7 +170,7 @@ def batch_rows(
             counts = dict(
                 db.execute(
                     select(Claim.status, func.count())
-                    .where(Claim.run_id == run.id)
+                    .where(Claim.run_id == run.id, Claim.field != ERP_FIELD)  # found online
                     .group_by(Claim.status)
                 ).all()
             )
@@ -245,7 +246,11 @@ def audit_sample(db: Session, n: int, seed: int | None = None) -> list[list[Any]
     claims = db.execute(
         select(Claim, Customer.company_name)
         .join(Customer, Customer.id == Claim.customer_id)
-        .where(Claim.run_id.in_(run_ids), Claim.status.in_(("verified", "inferred")))
+        .where(
+            Claim.run_id.in_(run_ids),
+            Claim.status.in_(("verified", "inferred")),
+            Claim.field != ERP_FIELD,  # the seller's own records are not research to audit
+        )
     ).all()
     picked = random.Random(seed).sample(list(claims), min(n, len(claims)))  # noqa: S311
     rows: list[list[Any]] = []

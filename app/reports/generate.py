@@ -13,6 +13,7 @@ enforces what the model cannot be trusted with:
 Anything removed is recorded in report.dropped with the reason, for the audit gate.
 """
 
+import datetime as dt
 import logging
 from typing import Any, cast
 
@@ -22,13 +23,14 @@ from sqlalchemy import func, select
 from app.admin import settings as tenant_settings
 from app.llm.router import Budget, CustomerCapError, LLMUnavailableError
 from app.models import Claim, Opportunity, OpportunityClaim, ProductProfile, Report
+from app.reports.erp_facts import ERP_FIELD, add_erp_claims, recency, tailoring
 from app.reports.profile import latest_profile
 from app.research.analyze import is_sensitive, ledger_sink, tenant_month_left
 from app.research.pipeline import StepContext, StepResult
 
 log = logging.getLogger(__name__)
 
-PITCH_VERSION = "pitch-2026-10-28.1"
+PITCH_VERSION = "pitch-2026-10-29.1"
 MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
@@ -40,7 +42,10 @@ AUDITED_PARTS = ("opener", "talking_points", "personal_points", "call_script")
 PITCH_SYSTEM = """You prepare a salesperson for a conversation with one existing customer.
 
 You get: facts about the customer, each with an id like C4 and a status (verified, or
-inferred = suggested but not fully proven), and the seller's product profile.
+inferred = suggested but not fully proven), guidance on who this account is to the seller, and
+the seller's product profile. Facts in the field "erp" come from the seller's own customer
+record (segment, how long the account exists, the last order); the rest come from the
+customer's website and posts.
 
 Rules:
 - Use only the listed facts about the customer. Never add facts from general knowledge.
@@ -56,6 +61,11 @@ Rules:
   questions, a close), and 3 likely objections with short responses.
 - Every line of the opener, talking points, personal points and call script must cite at
   least one verified fact, questions included: a question cites the fact that prompts it.
+- Follow the account guidance: a customer who never ordered is not thanked for past business,
+  a lapsed one is not treated as active.
+- Personal points: prefer facts from the customer's website and posts; use record ("erp")
+  facts only when nothing else is specific to them.
+- Address the contact person only as "[contact]"; never invent a name.
 - Plain, specific, respectful language. No hype, no flattery, no claims about results the
   seller cannot prove from the proof points.
 - Never mention health, religion, caste, ethnicity, politics, sexual orientation or union
@@ -123,15 +133,16 @@ class _Validator:
         return {"text": text, "claims": ids}
 
 
-def build_prompt(claims: dict[str, Claim], profile: ProductProfile) -> str:
+def build_prompt(claims: dict[str, Claim], profile: ProductProfile, guidance: str = "") -> str:
     facts = "\n".join(f"{cid} [{c.status}] ({c.field}) {c.text}" for cid, c in claims.items())
     products = "\n".join(
         f"{p['ref']}: {p['name']} - {p['description']}"
         + (f" (price tier: {p['tier']})" if p.get("tier") else "")
         for p in profile.products
     )
+    account = f"<account_guidance>\n{guidance}\n</account_guidance>\n\n" if guidance else ""
     return (
-        f"<customer_facts>\n{facts}\n</customer_facts>\n\n"
+        f"<customer_facts>\n{facts}\n</customer_facts>\n\n{account}"
         f"<product_profile>\nWhat we sell: {profile.offering}\n"
         f"Who we sell to: {profile.segments}\nProof points: {profile.proof_points}\n"
         f"Products:\n{products}\n</product_profile>"
@@ -140,6 +151,7 @@ def build_prompt(claims: dict[str, Claim], profile: ProductProfile) -> str:
 
 def report_step(ctx: StepContext) -> StepResult:
     db, customer, run = ctx.db, ctx.customer, ctx.run
+    add_erp_claims(db, customer, run)  # the account's own record, citable like any fact
     version = (
         db.scalar(select(func.max(Report.version)).where(Report.customer_id == customer.id)) or 0
     ) + 1
@@ -149,6 +161,7 @@ def report_step(ctx: StepContext) -> StepResult:
         .order_by(Claim.status.desc(), Claim.field, Claim.created_at)  # verified first
     ).all()
     claims = {f"C{i}": c for i, c in enumerate(usable, start=1)}
+    erp_only = all(c.field == ERP_FIELD for c in usable)
     profile = latest_profile(db)
     report = Report(
         tenant_id=customer.tenant_id,
@@ -163,6 +176,8 @@ def report_step(ctx: StepContext) -> StepResult:
     db.flush()
 
     gaps: list[str] = []
+    if erp_only:
+        gaps.append("ERP-only brief: nothing usable was found online; it rests on our records")
     if profile is None:
         gaps.append("No product profile yet: opportunities and pitch were skipped")
     elif not any(c.status == "verified" for c in claims.values()):
@@ -171,7 +186,7 @@ def report_step(ctx: StepContext) -> StepResult:
         gaps.append("Pitch skipped: no language model is configured")
     elif not tenant_settings.for_tenant(db, customer.tenant_id).llm_enabled:
         gaps.append("Pitch skipped: the language model is switched off")
-    if gaps or ctx.llm is None or profile is None:
+    if any(not g.startswith("ERP-only") for g in gaps) or ctx.llm is None or profile is None:
         return StepResult(gaps=gaps)
 
     tenant_left = tenant_month_left(ctx)
@@ -181,7 +196,14 @@ def report_step(ctx: StepContext) -> StepResult:
         out = ctx.llm.run(
             "pitch",
             system=PITCH_SYSTEM,
-            content=[{"type": "text", "text": build_prompt(claims, profile)}],
+            content=[
+                {
+                    "type": "text",
+                    "text": build_prompt(
+                        claims, profile, tailoring(customer, dt.datetime.now(dt.UTC).date())
+                    ),
+                }
+            ],
             output=PitchOut,
             prompt_version=PITCH_VERSION,
             budget=budget,
@@ -258,6 +280,8 @@ def report_step(ctx: StepContext) -> StepResult:
         "call_script": script[:MAX_SCRIPT_LINES],
         "objections": objections,
         "claim_ids": {cid: str(c.id) for cid, c in claims.items()},
+        "basis": "erp_only" if erp_only else "web",
+        "recency": recency(customer.last_sale_on, dt.datetime.now(dt.UTC).date()),
     }
     problems = audit_pitch(pitch, {str(c.id): c.status for c in claims.values()})
     if problems:  # cannot happen after the checks above; never ship a pitch that fails it

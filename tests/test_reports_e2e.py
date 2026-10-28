@@ -17,7 +17,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db.session import system_session
 from app.intake.records import CleanRecord
-from app.llm.router import Completion, Router
+from app.llm.router import Completion, LLMProvider, Router
 from app.main import create_app
 from app.models import (
     AuditLog,
@@ -175,7 +175,7 @@ def save_profile_via_ui(client: TestClient, products: str = PRODUCTS) -> int:
     ).status_code  # fmt: skip
 
 
-def run_pipeline(model: PitchModel) -> None:
+def run_pipeline(model: LLMProvider) -> None:
     settings = get_settings()
     drain(worker_id="w1", fetcher=None, settings=settings, llm=Router(model, settings),  # pyright: ignore[reportArgumentType]
           steps=DEFAULT_STEPS)  # fmt: skip

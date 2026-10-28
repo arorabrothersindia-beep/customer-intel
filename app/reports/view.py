@@ -41,13 +41,14 @@ FIELD_LABELS = {
     "price": "Prices",
     "b2b_terms": "Trade terms",
     "signal": "Buying signals",
+    "erp": "Our records",
     "other": "Other",
 }
 
 
 @dataclass
 class EvidenceView:
-    kind: str  # page | post
+    kind: str  # page | post | erp
     url: str | None
     label: str
     quote: str | None
@@ -106,6 +107,12 @@ class ReportView:
     dropped: dict[str, Any] = field(default_factory=dict[str, Any])
     personal_points: list[CitedView] = field(default_factory=list[CitedView])
     call_script: list[CitedView] = field(default_factory=list[CitedView])
+
+    @property
+    def erp_only(self) -> bool:
+        """Nothing usable was found online: the brief rests on the customer record alone."""
+        pitch: dict[str, Any] = self.report.pitch or {}
+        return pitch.get("basis") == "erp_only"
 
     @property
     def claim_count(self) -> int:
@@ -278,6 +285,9 @@ def evidence_for(db: Session, claim_ids: list[uuid.UUID]) -> dict[uuid.UUID, lis
                 post.posted_at,
                 row.quote_found,
             )
+        elif row.source_type == "erp":
+            view = EvidenceView("erp", None, "Our customer record (uploaded file)", row.quote,
+                                None, row.accessed_at, row.quote_found)  # fmt: skip
         else:
             continue
         result.setdefault(row.claim_id, []).append(view)

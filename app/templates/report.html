@@ -117,6 +117,7 @@
 <section id="pitch" class="section" aria-labelledby="pitch-title">
   <div class="section-head"><h2 id="pitch-title" class="headline">Pitch</h2>
     {% if v.opener or v.talking_points %}<button type="button" class="btn small quiet js-only" data-copy="pitch-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy pitch</span></button>{% endif %}</div>
+  {% if v.erp_only %}<p class="small muted">{{ ui.badge("ERP-only brief", "orange") }} No website or social facts could be confirmed, so this pitch rests on your customer record alone. Ask the questions; do not assume.</p>{% endif %}
   {% if v.opener or v.talking_points %}
 <pre hidden id="pitch-text">{{ v.customer.company_name or "Customer" }}: pitch
 {% if v.opener %}
