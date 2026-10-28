@@ -51,7 +51,16 @@ Step = tuple[str, Callable[[StepContext], StepResult]]
 def website_step(ctx: StepContext) -> StepResult:
     customer = ctx.customer
     if customer.website_status in ("confirmed", "rejected") and customer.website_source == "manual":
-        return StepResult()  # a lead already decided; never overwrite a human decision
+        # A lead already decided; never overwrite a human decision. A rejected site ends the
+        # run: nothing about this customer may be taken from it.
+        if customer.website_status == "rejected":
+            return StepResult(
+                stop_with="partial",
+                gaps=[
+                    "Website was rejected in Review; add the right one to research this customer"
+                ],
+            )
+        return StepResult()
     result = resolve_website(
         ResearchInput.from_customer(customer),
         ctx.fetcher,
@@ -115,7 +124,7 @@ def _homepage(ctx: StepContext) -> tuple[str, PageFacts] | None:
         .order_by(Source.fetched_at.desc())
         .limit(1)
     )
-    if source is not None and _same_site(source.final_url, customer.resolved_website):
+    if source is not None and same_site(source.final_url, customer.resolved_website):
         html = decode_body(source.raw, source.content_type)
         return source.final_url, extract(html, source.final_url)
     if not customer.resolved_website:
@@ -131,7 +140,7 @@ def _homepage(ctx: StepContext) -> tuple[str, PageFacts] | None:
     return page.final_url, facts
 
 
-def _same_site(a: str, b: str | None) -> bool:
+def same_site(a: str, b: str | None) -> bool:
     def host(url: str) -> str:
         return (urlsplit(url).hostname or "").removeprefix("www.")
 

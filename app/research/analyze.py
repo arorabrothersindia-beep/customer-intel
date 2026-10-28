@@ -31,7 +31,7 @@ from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableErro
 from app.models import Claim, Evidence, LLMCall, SocialAccount, SocialPost, Source, Tenant
 from app.research import prompts
 from app.research.budget import month_left
-from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult
+from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult, same_site
 
 log = logging.getLogger(__name__)
 
@@ -93,9 +93,14 @@ def load_docs(ctx: StepContext) -> list[Doc]:
         .where(Source.customer_id == customer.id, Source.adapter == WEBSITE_ADAPTER)
         .order_by(Source.fetched_at.desc())
     ).all()
+    # Only pages of the confirmed website count: a page stored while trying a guessed or later
+    # rejected address must never become a fact about this customer.
+    site = customer.resolved_website if customer.website_status == "confirmed" else None
     seen_urls: set[str] = set()
     for page in pages:
         if page.final_url in seen_urls or not page.text or page.http_status >= 400:
+            continue
+        if not same_site(page.final_url, site):
             continue
         seen_urls.add(page.final_url)
         docs.append(Doc(f"S{len(seen_urls)}", "page", page.id, page.text[:PAGE_CHARS],
