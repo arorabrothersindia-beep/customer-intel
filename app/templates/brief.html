@@ -4,7 +4,7 @@
 {% block page_class %}narrow{% endblock %}
 {% block content %}
 {% set opp = v.opportunities[0] if v.opportunities else none %}
-{% set points = v.talking_points[:3] %}
+{% set points = v.personal_points[:3] or v.talking_points[:3] %}
 <header class="page-head intro brief-head">
   <p class="small muted" style="margin:0 0 8px"><a href="/batches/{{ v.customer.batch_id }}#customers">{{ batch.file_name if batch else "List" }}</a>{% if around.total %} · {{ around.position }} of {{ around.total }} with reports{% endif %}</p>
   <h1 class="headline">{{ v.customer.company_name or "Customer" }}</h1>

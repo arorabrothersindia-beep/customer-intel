@@ -124,6 +124,9 @@ Opener: {{ v.opener.text }}
 {% endif %}{% if v.talking_points %}
 Talking points:
 {% for p in v.talking_points %}{{ loop.index }}. {{ p.text }}
+{% endfor %}{% endif %}{% if v.call_script %}
+Call script:
+{% for p in v.call_script %}{{ loop.index }}. {{ p.text }}
 {% endfor %}{% endif %}{% if v.objections %}
 If they say:
 {% for o in v.objections %}- "{{ o.objection }}": {{ o.response }}
@@ -143,12 +146,26 @@ If they say:
       </div>
       {% endif %}
     </div>
+    <div class="stack">
     {% if v.talking_points %}
     <div class="tile">
       <h3 class="subtitle" style="margin-bottom:8px">Talking points</h3>
       <ol class="points">{% for p in v.talking_points %}<li><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
     </div>
     {% endif %}
+    {% if v.personal_points %}
+    <div class="tile">
+      <h3 class="subtitle" style="margin-bottom:8px">Only for them</h3>
+      <ol class="points">{% for p in v.personal_points %}<li><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
+    </div>
+    {% endif %}
+    {% if v.call_script %}
+    <div class="tile">
+      <h3 class="subtitle" style="margin-bottom:8px">Call script</h3>
+      <ol class="points">{% for p in v.call_script %}<li><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
+    </div>
+    {% endif %}
+    </div>
   </div>
   {% else %}
   {{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. The gaps below say what is missing.") }}

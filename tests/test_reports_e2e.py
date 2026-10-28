@@ -83,7 +83,23 @@ class PitchModel:
                 {"text": "You already stock our melee.", "claims": ["C99"], "factual": True},
                 {"text": "As a Hindu-owned business you value tradition.", "claims": [rings],
                  "factual": True},
-                {"text": "Would samples help your next launch?", "claims": [], "factual": False},
+                {"text": "Would samples help your next launch?", "claims": [bridal],
+                 "factual": False},
+                {"text": "Can we send you our catalogue?", "claims": [], "factual": False},
+            ],
+            "personal_points": [
+                {"text": "Your new bridal collection.", "claims": [bridal], "factual": True},
+                {"text": "Your lab-grown engagement rings.", "claims": [rings], "factual": True},
+                {"text": "Your solitaire photos.", "claims": [image], "factual": True},
+                {"text": "Your bridal and rings focus.", "claims": [rings, bridal],
+                 "factual": True},
+            ],
+            "call_script": [
+                {"text": "Hi, I'm calling about your bridal launch.", "claims": [bridal],
+                 "factual": True},
+                {"text": "Which ring styles sell best for you?", "claims": [rings],
+                 "factual": False},
+                {"text": "Thanks for your time.", "claims": [], "factual": False},
             ],
             "objections": [
                 {"objection": f"Price {i}", "response": "We match quality to budget.",
@@ -331,7 +347,7 @@ def test_call_brief_fits_one_screen_and_steps_through_the_list(cipher: PiiCipher
     rep = _client("rep@lgd.test")
     brief = rep.get(f"/customers/{customer_id}/brief")
     assert brief.status_code == 200
-    assert "You design lab-grown engagement rings." in brief.text
+    assert "Your new bridal collection." in brief.text  # the personal points lead the brief
     assert "Solitaire supply for bridal line" in brief.text  # best opportunity
     assert 'id="email-text"' in brief.text
     assert "Owner Secretname" not in brief.text
@@ -408,3 +424,39 @@ def test_report_shows_freshness_and_older_versions(cipher: PiiCipher) -> None:
     assert f"/customers/{customer_id}/report.docx?version=1" in older
     assert admin.get(f"/customers/{customer_id}/report.docx?version=1").status_code == 200
     assert admin.get(f"{url}?version=9", headers={"accept": "text/html"}).status_code == 404
+
+
+def test_every_pitch_line_cites_a_report_fact_and_the_audit_catches_one_that_does_not(
+    cipher: PiiCipher,
+) -> None:
+    from app.reports.generate import audit_pitch
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    seed_customer_with_claims(seed, cipher)
+    save_profile_via_ui(_client("admin@lgd.test"))
+    run_pipeline(PitchModel())
+
+    with system_session() as db:
+        report = db.scalars(select(Report)).one()
+        statuses = {str(c.id): c.status for c in db.scalars(select(Claim))}
+    pitch = dict(report.pitch or {})
+    assert [p["text"] for p in pitch["personal_points"]] == [
+        "Your new bridal collection.",
+        "Your lab-grown engagement rings.",
+        # "Your solitaire photos." rests on an image-inferred fact alone: dropped
+        "Your bridal and rings focus.",
+    ]
+    assert [p["text"] for p in pitch["call_script"]] == [
+        "Hi, I'm calling about your bridal launch.",
+        "Which ring styles sell best for you?",  # a question citing the fact that prompts it
+    ]
+    assert "Can we send you our catalogue?" not in json.dumps(pitch)  # uncited: dropped
+    assert audit_pitch(pitch, statuses) == []  # the pitch audit passes
+
+    tampered = json.loads(json.dumps(pitch))
+    tampered["talking_points"].append({"text": "Invented line.", "claims": []})
+    tampered["call_script"][0]["claims"] = ["C99"]
+    assert audit_pitch(tampered, statuses) == [
+        "talking_points 4: no citation",
+        "call_script 1: cites a fact that is not in the report",
+    ]

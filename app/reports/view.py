@@ -100,6 +100,8 @@ class ReportView:
     gaps: list[str]
     issues: list[DataQualityIssue]
     dropped: dict[str, Any] = field(default_factory=dict[str, Any])
+    personal_points: list[CitedView] = field(default_factory=list[CitedView])
+    call_script: list[CitedView] = field(default_factory=list[CitedView])
 
     @property
     def claim_count(self) -> int:
@@ -162,6 +164,8 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
         )  # fmt: skip
     opener = cited(pitch.get("opener"))
     points = [p for p in (cited(i) for i in pitch.get("talking_points", [])) if p]
+    personal = [p for p in (cited(i) for i in pitch.get("personal_points", [])) if p]
+    script = [p for p in (cited(i) for i in pitch.get("call_script", [])) if p]
     objections: list[dict[str, Any]] = []
     for o in pitch.get("objections", []):
         cids: list[str] = o.get("claims", [])
@@ -214,6 +218,8 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
         gaps=list(run.gaps.get("items", [])),
         issues=list(issues),
         dropped=report.dropped,
+        personal_points=personal,
+        call_script=script,
     )
 
 

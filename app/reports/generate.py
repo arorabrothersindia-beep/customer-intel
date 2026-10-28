@@ -14,7 +14,7 @@ Anything removed is recorded in report.dropped with the reason, for the audit ga
 """
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -28,10 +28,14 @@ from app.research.pipeline import StepContext, StepResult
 
 log = logging.getLogger(__name__)
 
-PITCH_VERSION = "pitch-2026-10-26.1"
+PITCH_VERSION = "pitch-2026-10-28.1"
 MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
+PERSONAL_POINTS = 3
+MAX_SCRIPT_LINES = 6
+# Parts of the pitch where every line must cite at least one verified fact (the pitch audit).
+AUDITED_PARTS = ("opener", "talking_points", "personal_points", "call_script")
 
 PITCH_SYSTEM = """You prepare a salesperson for a conversation with one existing customer.
 
@@ -46,9 +50,12 @@ Rules:
 - Opportunities: at most 5, best first. Each must name one product code from the product
   profile exactly as written, explain why it fits this customer, and cite the facts.
   If nothing fits, return no opportunities. Do not invent products.
-- Pitch: an opener (one or two sentences), 5 to 8 talking points, and 3 likely objections
-  with short responses. Questions and offers that state nothing about the customer may cite
-  no facts; mark them factual=false.
+- Pitch: an opener (one or two sentences), 5 to 8 talking points, exactly 3 personal points
+  (the three things most specific to this customer, ones that would not fit any other
+  business), a short call script of 4 to 6 lines (greeting and reason for calling, two
+  questions, a close), and 3 likely objections with short responses.
+- Every line of the opener, talking points, personal points and call script must cite at
+  least one verified fact, questions included: a question cites the fact that prompts it.
 - Plain, specific, respectful language. No hype, no flattery, no claims about results the
   seller cannot prove from the proof points.
 - Never mention health, religion, caste, ethnicity, politics, sexual orientation or union
@@ -81,6 +88,8 @@ class PitchOut(BaseModel):
     opportunities: list[OpportunityOut]
     opener: Cited
     talking_points: list[Cited]
+    personal_points: list[Cited] = Field(default_factory=list[Cited])
+    call_script: list[Cited] = Field(default_factory=list[Cited])
     objections: list[ObjectionOut]
 
 
@@ -107,7 +116,8 @@ class _Validator:
         if is_sensitive(text, self.company):
             self.drop(part, "mentions a protected characteristic")
             return None
-        if item.factual and not self.has_verified(ids):
+        # Pitch lines always need a verified fact; elsewhere only factual sentences do.
+        if (item.factual or part in AUDITED_PARTS) and not self.has_verified(ids):
             self.drop(part, f"no verified fact cited: {text[:120]}")
             return None
         return {"text": text, "claims": ids}
@@ -239,13 +249,46 @@ def report_step(ctx: StepContext) -> StepResult:
             {"objection": " ".join(obj.objection.split()),
              "response": " ".join(obj.response.split()), "claims": check.known(obj.claims)}
         )  # fmt: skip
-    report.pitch = {
+    personal = [p for p in (check.cited("personal_points", t) for t in out.personal_points) if p]
+    script = [p for p in (check.cited("call_script", t) for t in out.call_script) if p]
+    pitch: dict[str, Any] = {
         "opener": check.cited("opener", out.opener),
         "talking_points": points[:MAX_POINTS],
+        "personal_points": personal[:PERSONAL_POINTS],
+        "call_script": script[:MAX_SCRIPT_LINES],
         "objections": objections,
         "claim_ids": {cid: str(c.id) for cid, c in claims.items()},
     }
+    problems = audit_pitch(pitch, {str(c.id): c.status for c in claims.values()})
+    if problems:  # cannot happen after the checks above; never ship a pitch that fails it
+        log.error("pitch audit failed for report %s: %s", report.id, problems)
+        for part in AUDITED_PARTS:
+            pitch[part] = [] if part != "opener" else None
+        check.drop("audit", f"{len(problems)} uncited line(s); pitch withheld")
+    report.pitch = pitch
     report.dropped = check.dropped
     if len(points) < 5:
         gaps.append(f"Only {len(points)} talking point(s) could be backed by verified facts")
     return StepResult(cost_inr=budget.spent_inr, gaps=gaps)
+
+
+def audit_pitch(pitch: dict[str, Any], statuses: dict[str, str]) -> list[str]:
+    """Every line of the opener, talking points, personal points and call script must cite at
+    least one verified fact of its report. `statuses` maps claim UUIDs to their status.
+    Returns the problems; an empty list means the pitch passes."""
+    problems: list[str] = []
+    c_map: dict[str, str] = pitch.get("claim_ids") or {}
+    for part in AUDITED_PARTS:
+        value: Any = pitch.get(part)
+        items: list[Any] = [value] if isinstance(value, dict) else list(value or [])
+        for number, item in enumerate(items, start=1):
+            raw: Any = cast(dict[str, Any], item).get("claims") if isinstance(item, dict) else None
+            ids = [str(i) for i in cast(list[Any], raw)] if isinstance(raw, list) else []
+            found = [statuses.get(c_map.get(i, "")) for i in ids]
+            if not ids:
+                problems.append(f"{part} {number}: no citation")
+            elif None in found:
+                problems.append(f"{part} {number}: cites a fact that is not in the report")
+            elif "verified" not in found:
+                problems.append(f"{part} {number}: cites no verified fact")
+    return problems
