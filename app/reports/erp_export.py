@@ -43,6 +43,17 @@ def _lines(value: Any) -> str | None:
     return "\n".join(f"• {t}" for t in texts) or None
 
 
+def _basis(pitch: dict[str, Any], run: ResearchRun | None) -> str | None:
+    """What the brief rests on, also when no pitch could be written."""
+    if pitch.get("basis"):
+        return str(pitch["basis"])
+    if run is None:
+        return None
+    if any(g.startswith("ERP-only brief") for g in run.gaps.get("items", [])):
+        return "erp_only"
+    return "web" if run.status in ("done", "partial") else None
+
+
 def batch_customers(db: Session, batch_id: uuid.UUID) -> list[Customer]:
     return list(
         db.scalars(
@@ -120,7 +131,7 @@ def erp_export(
             " ".join(profiles) or None, report.summary if report else None,
             _lines(pitch.get("opener")), _lines(pitch.get("talking_points")),
             _lines(pitch.get("personal_points")), _lines(pitch.get("call_script")),
-            pitch.get("basis"), run.status if run else "not researched",
+            _basis(pitch, run), run.status if run else "not researched",
             "; ".join(run.gaps.get("items", [])) if run else None,
             "; ".join(dict.fromkeys(missing)) or None,
             float(run.cost_inr) if run else 0.0,

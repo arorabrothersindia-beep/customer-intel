@@ -241,6 +241,7 @@ def test_blocked_and_failed_fetches_become_gaps_not_crashes() -> None:
 
     acme = _customer(ids["acme"])
     assert acme.website_status == "review"  # supplied site: a human should look
+    assert acme.priority_score is not None  # ranked from its record while it waits in Review
     assert acme.website_signals is not None
     assert {a["error"] for a in acme.website_signals["attempts"]} >= {"blocked address"}
     assert _customer(ids["plumber"]).website_status == "rejected"

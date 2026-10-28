@@ -97,6 +97,9 @@ def website_step(ctx: StepContext) -> StepResult:
     gaps = [result.gap] if result.gap else []
     cost = sum((c.cost_inr for c in result.searches), Decimal(0))
     if result.outcome == "review":  # 0.5-0.8: a person confirms the site first
+        from app.research.priority import priority_step  # local: priority imports this module
+
+        priority_step(ctx)  # ranked from the record meanwhile; rescored after the review
         return StepResult(stop_with="review", cost_inr=cost, gaps=gaps)
     if result.outcome in ("missing", "rejected"):
         # No usable site: the remaining steps skip the web and the brief uses ERP facts only.
