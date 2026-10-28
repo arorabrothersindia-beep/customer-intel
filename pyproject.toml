@@ -26,6 +26,7 @@ dependencies = [
     "weasyprint>=63",
     "segno>=1.6",
     "yt-dlp>=2025.1,<2026.10",
+    "ddgs==9.16.0",
 ]
 
 [dependency-groups]

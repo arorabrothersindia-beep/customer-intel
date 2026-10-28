@@ -253,3 +253,42 @@ def test_resolving_by_name_returns_every_scored_candidate() -> None:
         "https://ganeshgems.co.in/",
     ]
     assert candidates[0]["confidence"] > candidates[1]["confidence"]
+
+
+def test_searxng_needs_no_key_and_ddgs_backs_it_up() -> None:
+    from app.research.search import DdgsSearch, FallbackSearch, SearxngSearch, get_search
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["format"] == "json"
+        return httpx.Response(200, json={"results": [
+            {"url": "https://chumbak.com/", "title": "Chumbak"}, {"title": "no url"},
+        ]})  # fmt: skip
+
+    client = httpx.Client(base_url="http://sx", transport=httpx.MockTransport(handler))
+    hits, call = SearxngSearch("http://sx", timeout=5, count=5, client=client).search(
+        "Chumbak Bengaluru IN", country="IN"
+    )
+    assert ([h.url for h in hits], call.adapter, call.cost_inr) == (
+        ["https://chumbak.com/"], "search:searxng", Decimal(0),
+    )  # fmt: skip
+
+    asked: list[str] = []
+
+    def text(query: str, max_results: int) -> list[dict[str, object]]:
+        asked.append(query)
+        return [{"href": "https://gymshark.com/", "title": "Gymshark"}]
+
+    backup = DdgsSearch(count=5, text=text)
+    down = FakeSearch([], fail=True)
+    empty = FakeSearch([])
+    for primary in (down, empty):
+        hits, call = FallbackSearch(primary, backup).search("Gymshark", country=None)
+        assert ([h.url for h in hits], call.adapter) == (["https://gymshark.com/"], "search:ddgs")
+    assert len(asked) == 2
+
+    settings = get_settings().model_copy(
+        update={"search_provider": "searxng", "search_api_key": None}
+    )
+    assert isinstance(get_search(settings), SearxngSearch)  # works without any key
+    with_backup = settings.model_copy(update={"search_fallback": "ddgs"})
+    assert isinstance(get_search(with_backup), FallbackSearch)

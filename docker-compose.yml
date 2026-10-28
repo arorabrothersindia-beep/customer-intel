@@ -38,5 +38,20 @@ services:
         condition: service_healthy
     stop_grace_period: 30s
 
+  # Free website search (no API key): start with `docker compose --profile search up -d searxng`
+  # and set SEARCH_PROVIDER=searxng. Needs SEARXNG_SECRET; reachable only from this machine.
+  searxng:
+    image: searxng/searxng:2026.10.13-22c64b8d3
+    profiles: ["search"]
+    environment:
+      # Without it SearXNG keeps its placeholder secret and refuses to start: only this service
+      # needs it, so other compose commands work when it is unset.
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+    volumes:
+      - ./deploy/searxng:/etc/searxng
+    ports:
+      - "127.0.0.1:8888:8080"
+    restart: unless-stopped
+
 volumes:
   pgdata:

@@ -7,6 +7,7 @@ to a person in Review.
 """
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Protocol, cast
@@ -193,6 +194,76 @@ class FirecrawlSearch(_HttpSearch):
         return hits, call
 
 
+class SearxngSearch:
+    """A self-hosted SearXNG instance (no key, no per-query fee). It gathers results from
+    public engines, so heavy use from one address can be throttled: keep ddgs as fallback."""
+
+    name = "search:searxng"
+
+    def __init__(self, base_url: str, *, timeout: float, count: int,
+                 client: httpx.Client | None = None) -> None:  # fmt: skip
+        self._count = count
+        self._client = client or httpx.Client(base_url=base_url, timeout=timeout)
+
+    def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
+        clock = time.monotonic()
+        params = {"q": query, "format": "json", "safesearch": 0}
+        try:
+            response = self._client.get("/search", params=params)
+        except httpx.HTTPError as exc:
+            raise SearchError(f"{self.name}: {type(exc).__name__}") from exc
+        if response.status_code >= 400:
+            raise SearchError(f"{self.name}: HTTP {response.status_code}")
+        body: object = response.json()
+        rows = _records(cast(dict[str, Any], body).get("results")) if isinstance(body, dict) else []
+        hits = [SearchHit(str(r["url"]), str(r.get("title") or "")) for r in rows if r.get("url")]
+        hits = hits[: self._count]
+        latency = int((time.monotonic() - clock) * 1000)
+        return hits, SearchCall(self.name, len(hits), Decimal(0), latency, "ok")
+
+
+class DdgsSearch:
+    """DuckDuckGo through the ddgs library (no key, unofficial, rate-limited)."""
+
+    name = "search:ddgs"
+
+    def __init__(self, *, count: int, text: Callable[..., list[dict[str, Any]]] | None = None):
+        self._count = count
+        self._text = text
+
+    def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
+        clock = time.monotonic()
+        try:
+            if self._text is None:
+                from ddgs import DDGS  # pyright: ignore[reportUnknownVariableType]  # untyped
+
+                rows = DDGS().text(query, max_results=self._count)
+            else:
+                rows = self._text(query, max_results=self._count)
+        except Exception as exc:  # ddgs raises its own errors for rate limits and timeouts
+            raise SearchError(f"{self.name}: {type(exc).__name__}") from exc
+        hits = [SearchHit(str(r["href"]), str(r.get("title") or "")) for r in rows if r.get("href")]
+        latency = int((time.monotonic() - clock) * 1000)
+        return hits, SearchCall(self.name, len(hits), Decimal(0), latency, "ok")
+
+
+class FallbackSearch:
+    """Try the main search; if it fails or finds nothing, ask the backup."""
+
+    def __init__(self, primary: WebSearch, backup: WebSearch) -> None:
+        self._primary, self._backup = primary, backup
+        self.name = primary.name
+
+    def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
+        try:
+            hits, call = self._primary.search(query, country=country)
+            if hits:
+                return hits, call
+        except SearchError:
+            pass
+        return self._backup.search(query, country=country)
+
+
 _PROVIDERS: dict[str, type[_HttpSearch]] = {
     "brave": BraveSearch, "serper": SerperSearch, "exa": ExaSearch, "firecrawl": FirecrawlSearch,
 }  # fmt: skip
@@ -201,7 +272,23 @@ _cache: dict[tuple[str, str, str | None], WebSearch] = {}
 
 
 def get_search(settings: Settings) -> WebSearch | None:
-    """The configured search, or None when no key is set (then nothing is searched)."""
+    """The configured search (with its fallback), or None when it needs a key that isn't set."""
+    search = _main_search(settings)
+    if (
+        search is not None
+        and settings.search_fallback == "ddgs"
+        and settings.search_provider != "ddgs"
+    ):
+        return FallbackSearch(search, DdgsSearch(count=settings.search_results))
+    return search
+
+
+def _main_search(settings: Settings) -> WebSearch | None:
+    if settings.search_provider == "searxng":
+        return SearxngSearch(settings.searxng_url, timeout=settings.crawler_timeout_seconds,
+                             count=settings.search_results)  # fmt: skip
+    if settings.search_provider == "ddgs":
+        return DdgsSearch(count=settings.search_results)
     if settings.search_api_key is None:
         return None
     key = settings.search_api_key.get_secret_value()

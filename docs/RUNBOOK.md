@@ -116,7 +116,8 @@ On a Windows PC with Smart App Control, add `ANTHROPIC_API_KEY` and then run the
 | Alert "Source … failing" | Provider status page and quota; Admin → Settings can switch the source off; the fallback takes over meanwhile |
 | Alert "Model … failing" | Anthropic status, API key, monthly budget |
 | Gap "Instagram: no data source is set up yet" | No provider configured and the official API isn't approved: add `PROVIDER_PRIMARY` (Apify) and restart the worker |
-| Many customers stop at "No website or business email domain" | Add a website column to the file, or set `SEARCH_API_KEY` and research them again |
+| Many customers stop at "No website or business email domain" | Add a website column to the file, or turn on website search: free with `SEARCH_PROVIDER=searxng` (start `docker compose --profile search up -d searxng`, set `SEARXNG_SECRET`) and `SEARCH_FALLBACK=ddgs`, or a paid key (`SEARCH_API_KEY`); then research them again |
+| "Website search failed" gaps | `curl http://127.0.0.1:8888/search?q=test&format=json` should answer; if SearXNG's engines are throttled, wait or switch the fallback on |
 | Alert "Second-source audit disagrees" | Health → Source integrity; compare the account's posts in both providers before trusting new reports from that source |
 | `/healthz/worker` 503 | `dc ps`, `dc logs worker`; `dc restart worker` |
 | Runs stuck in "running" | Leases expire after 5 min and another worker resumes them; Health shows "stalled" |

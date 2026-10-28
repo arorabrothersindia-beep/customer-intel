@@ -136,7 +136,13 @@ class Settings(BaseSettings):
 
     # Website search: finds a customer's website from company name and city when the file has
     # neither a website nor a business email. Without a key nothing is searched.
-    search_provider: Literal["brave", "google", "serper", "exa", "firecrawl"] = "brave"
+    search_provider: Literal["brave", "google", "serper", "exa", "firecrawl", "searxng", "ddgs"] = (
+        "brave"
+    )
+    search_fallback: Literal["none", "ddgs"] = (
+        "none"  # tried when the main search fails or is empty
+    )
+    searxng_url: str = "http://127.0.0.1:8888"  # the compose "searxng" service
     search_api_key: SecretStr | None = None
     search_google_cx: str | None = None  # Programmable Search Engine id, Google only
     search_inr_per_query: Decimal = Decimal("0.45")  # about USD 5 per 1,000 queries
