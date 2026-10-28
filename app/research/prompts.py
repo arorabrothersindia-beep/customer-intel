@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-EXTRACT_VERSION = "extract-2026-10-24.1"
+EXTRACT_VERSION = "extract-2026-10-28.1"
 VERIFY_VERSION = "verify-2026-10-24.1"
 IMAGES_VERSION = "images-2026-10-24.1"
 
@@ -50,7 +50,11 @@ Rules:
   10 to 200 characters). A claim without an exact quote will be discarded.
 - One fact per claim, written as a short plain English sentence about the business.
 - Only what the documents say. No guesses, no general knowledge, no advice.
-- At most 40 claims; prefer specific, useful facts over generic marketing phrases."""
+- At most 40 claims; prefer specific, useful facts over generic marketing phrases.
+
+Tone: if there are social posts (documents with ids starting with P), also describe the tone of
+the business's own posts: one label, one short sentence, and the ids of 2 to 5 posts that show
+it. If there are no posts, leave tone empty."""
 
 VERIFY_SYSTEM = f"""You check whether quoted evidence supports claims about a business.
 
@@ -85,8 +89,20 @@ class ClaimOut(BaseModel):
     evidence: list[EvidenceOut]
 
 
+ToneLabel = Literal[
+    "formal", "friendly", "luxury", "playful", "technical", "promotional", "informative"
+]
+
+
+class ToneOut(BaseModel):
+    label: ToneLabel
+    description: str = Field(description="One short sentence")
+    posts: list[str] = Field(description="Ids of 2 to 5 posts (P...) that show this tone")
+
+
 class ExtractionOut(BaseModel):
     claims: list[ClaimOut]
+    tone: ToneOut | None = None
 
 
 class VerdictOut(BaseModel):

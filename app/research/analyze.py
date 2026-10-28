@@ -31,6 +31,7 @@ from app.crawl.site import priority as crawl_priority
 from app.db.session import system_session
 from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableError, Router
 from app.models import Claim, Evidence, LLMCall, SocialAccount, SocialPost, Source, Tenant
+from app.reports.view import evidence_for
 from app.research import prompts
 from app.research.budget import month_left
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult, same_site
@@ -177,6 +178,7 @@ def analyze_step(ctx: StepContext) -> StepResult:
     ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
 
     by_id = {d.id: d for d in docs}
+    tone: dict[str, Any] | None = None
     try:
         extracted = ctx.llm.run(
             "extract",
@@ -188,6 +190,7 @@ def analyze_step(ctx: StepContext) -> StepResult:
             sink=sink,
         )
         claims = _check_quotes(extracted.claims[:MAX_CLAIMS], by_id, ctx.customer.company_name)
+        tone = _tone(ctx, extracted.tone, by_id)
         try:
             _verify(ctx.llm, claims, budget, sink)
         except (LLMUnavailableError, CustomerCapError):
@@ -208,8 +211,49 @@ def analyze_step(ctx: StepContext) -> StepResult:
     except LLMUnavailableError:
         gaps.append("Images could not be analyzed")
 
-    ctx.run.analysis = content_stats(ctx)
+    ctx.db.flush()
+    ctx.run.analysis = {**content_stats(ctx), **content_summary(ctx), "tone": tone}
     return StepResult(cost_inr=budget.spent_inr, gaps=gaps)
+
+
+def _tone(
+    ctx: StepContext, out: prompts.ToneOut | None, by_id: dict[str, Doc]
+) -> dict[str, Any] | None:
+    """The tone of the business's own posts, kept only with posts that show it."""
+    if out is None:
+        return None
+    ids = [by_id[d].row_id for d in out.posts if d in by_id and by_id[d].kind == "post"]
+    if not ids:
+        return None  # no evidence, no tone
+    links = [p.permalink for p in ctx.db.scalars(select(SocialPost).where(SocialPost.id.in_(ids)))]
+    return {"label": out.label, "description": out.description[:200], "evidence": links[:5]}
+
+
+def content_summary(ctx: StepContext) -> dict[str, Any]:
+    """Content themes and product mentions in posts, each with the links that back it."""
+    claims = ctx.db.scalars(
+        select(Claim).where(
+            Claim.run_id == ctx.run.id,
+            Claim.status.in_(("verified", "inferred")),
+            Claim.field.in_(("content_theme", "product")),
+        )
+    ).all()
+    evidence = evidence_for(ctx.db, [c.id for c in claims])
+    themes: list[dict[str, Any]] = []
+    mentions: list[dict[str, Any]] = []
+    for claim in claims:
+        found = [
+            e
+            for e in evidence.get(claim.id, [])
+            if e.url and (e.quote_found or e.image_description)
+        ]
+        if claim.field == "content_theme" and found:
+            themes.append({"theme": claim.text, "status": claim.status,
+                           "evidence": [e.url for e in found][:5]})  # fmt: skip
+        posts = [e.url for e in found if e.kind == "post"]
+        if claim.field == "product" and posts:
+            mentions.append({"product": claim.text, "status": claim.status, "posts": posts[:5]})
+    return {"themes": themes, "product_mentions": mentions}
 
 
 @dataclass

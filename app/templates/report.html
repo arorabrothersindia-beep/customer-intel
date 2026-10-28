@@ -170,6 +170,24 @@ If they say:
       </tbody>
     </table>
   </div>
+  {% set a = v.run.analysis or {} %}
+  {% if a.get("tone") or a.get("themes") %}
+  <div class="grid-2" style="margin-top:16px;align-items:start">
+    {% if a.get("tone") %}
+    <div class="tile compact">
+      <h3 class="subtitle" style="margin-bottom:6px">Tone of their posts: {{ a.tone.label }}</h3>
+      <p class="small" style="margin:0 0 6px">{{ a.tone.description }}</p>
+      <p class="tiny muted" style="margin:0">Shown in {% for url in a.tone.evidence %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow">post {{ loop.index }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    </div>
+    {% endif %}
+    {% if a.get("themes") %}
+    <div class="tile compact">
+      <h3 class="subtitle" style="margin-bottom:6px">What they post about</h3>
+      <ul class="small" style="margin:0;padding-left:18px">{% for t in a.themes[:6] %}<li>{{ t.theme }}{% if t.evidence %} <a class="tiny" href="{{ t.evidence[0] }}" target="_blank" rel="noopener noreferrer nofollow">source</a>{% endif %}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
 </section>
 {% endif %}
 

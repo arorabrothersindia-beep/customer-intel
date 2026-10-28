@@ -290,3 +290,55 @@ def test_monthly_budget_pauses_the_batch(cipher: PiiCipher, spent: str, note: st
     assert tenant is not None
     assert tenant.budget_warned_for is not None
     assert len(warnings) == 1  # 80% warning raised once per month
+
+
+class ToneModel(FakeModel):
+    """Adds a tone that cites posts (and some ids that are not posts) to the extraction."""
+
+    def __init__(self, posts: list[str]) -> None:
+        super().__init__()
+        self.tone_posts = posts
+
+    def complete(self, **kw: Any) -> Completion:
+        answer = super().complete(**kw)
+        if not kw["system"].startswith("You extract facts"):
+            return answer
+        data = json.loads(answer.text)
+        data["tone"] = {"label": "friendly", "description": "Warm, upbeat launch posts.",
+                        "posts": self.tone_posts}  # fmt: skip
+        return Completion(json.dumps(data), answer.stop_reason, answer.input_tokens,
+                          answer.output_tokens)  # fmt: skip
+
+
+def _analysis() -> dict[str, Any]:
+    with system_session() as db:
+        run = db.scalars(select(ResearchRun)).one()
+        return dict(run.analysis or {})
+
+
+def test_tone_themes_and_product_mentions_carry_post_links(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    _seed(seed, cipher)
+    _run(ToneModel(["P1", "S1", "P9"]))  # a page id and a missing id are ignored
+
+    analysis = _analysis()
+    assert analysis["tone"] == {
+        "label": "friendly",
+        "description": "Warm, upbeat launch posts.",
+        "evidence": ["https://www.instagram.com/p/0/"],  # P1 is the newest post
+    }
+    themes = {t["theme"]: t for t in analysis["themes"]}
+    assert themes["Posts about bridal collections."]["evidence"] == [
+        "https://www.instagram.com/p/0/"
+    ]
+    mentions = {m["product"] for m in analysis["product_mentions"]}
+    assert "Designs lab-grown diamond engagement rings." not in mentions  # website only
+    assert analysis["platforms"]["instagram"]["posts_stored"] == 3  # the numbers are still there
+
+
+def test_a_tone_without_post_evidence_is_dropped(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    _seed(seed, cipher)
+    _run(ToneModel(["S1"]))
+
+    assert _analysis()["tone"] is None
