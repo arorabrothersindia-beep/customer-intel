@@ -17,6 +17,7 @@ from app.web import (
     routes_batches,
     routes_customers,
     routes_ops,
+    routes_pipeline,
     routes_privacy,
     routes_reports,
     routes_research,
@@ -144,6 +145,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_privacy.router, include_in_schema=False)
     app.include_router(routes_ops.router, include_in_schema=False)
     app.include_router(routes_api.router, include_in_schema=False)
+    app.include_router(routes_pipeline.router, include_in_schema=False)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return app
 

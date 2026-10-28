@@ -19,7 +19,7 @@ from sqlalchemy import select
 from app.auth.service import AuthContext
 from app.intake.mapping import MappingError, suggest_mapping
 from app.intake.parse import IntakeError
-from app.intake.service import create_batch, import_batch, load_table
+from app.intake.service import ImportSummary, create_batch, import_batch, load_table
 from app.models import Customer, ImportBatch, ResearchRun, SocialAccount
 from app.reports.generate import audit_pitch
 from app.reports.view import build_view, latest_report
@@ -38,11 +38,11 @@ class ResearchIn(BaseModel):
     website: str | None = Field(default=None, max_length=2048)
 
 
-def _intake(
+def intake(
     db: Db, cipher: Cipher, settings: AppSettings, ctx: AuthContext, request: Request,
     file_name: str, data: bytes,
-) -> tuple[ImportBatch, list[Customer], int]:  # fmt: skip
-    """Upload, map with the suggested columns, import and queue: (batch, customers, queued)."""
+) -> tuple[ImportBatch, list[Customer], int, ImportSummary]:  # fmt: skip
+    """Upload, map with the suggested columns, import and queue."""
     try:
         batch, _ = create_batch(
             db, cipher, tenant_id=ctx.tenant_id, user_id=ctx.user_id, file_name=file_name,
@@ -50,7 +50,7 @@ def _intake(
         )  # fmt: skip
         db.flush()
         headers = load_table(cipher, batch, max_rows=settings.max_upload_rows).headers
-        import_batch(
+        summary = import_batch(
             db, cipher, batch=batch, mapping=suggest_mapping(headers), user_id=ctx.user_id,
             max_rows=settings.max_upload_rows, ip=client_ip(request),
         )  # fmt: skip
@@ -64,7 +64,7 @@ def _intake(
     )
     queued = queue_customers(db, customers=customers, user_id=ctx.user_id, ip=client_ip(request))
     db.commit()
-    return batch, customers, queued
+    return batch, customers, queued, summary
 
 
 @router.get("/token")
@@ -82,7 +82,7 @@ def research_company(
     writer.writerow(["Company", "City", "Country", "Website"])
     writer.writerow([body.company, body.city or "", body.country or "", body.website or ""])
     name = f"API {body.company[:80]}.csv"
-    _, customers, queued = _intake(
+    _, customers, queued, _summary = intake(
         db, cipher, settings, ctx, request, name, buffer.getvalue().encode()
     )
     if not customers:
@@ -102,7 +102,7 @@ async def research_batch(
     data = await file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(status_code=413, detail="File is too large")
-    batch, customers, queued = _intake(
+    batch, customers, queued, _summary = intake(
         db, cipher, settings, ctx, request, file.filename or "upload.csv", data
     )
     return JSONResponse(
@@ -114,7 +114,11 @@ async def research_batch(
 
 
 @router.get("/{customer_id}")
-def research_result(customer_id: uuid.UUID, db: Db, ctx: Auth) -> dict[str, Any]:
+def research_result_route(customer_id: uuid.UUID, db: Db, ctx: Auth) -> dict[str, Any]:
+    return research_result(customer_id, db)
+
+
+def research_result(customer_id: uuid.UUID, db: Db) -> dict[str, Any]:
     customer = db.get(Customer, customer_id)
     if customer is None:
         raise HTTPException(status_code=404)

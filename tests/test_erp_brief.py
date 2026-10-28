@@ -138,6 +138,11 @@ def test_erp_only_brief_cites_the_record_and_never_sees_the_contact(cipher: PiiC
     assert pitch["opener"]["text"] == "Hello [contact], I am calling from LGD USA."
     assert len(pitch["talking_points"]) == 5
     assert any(g.startswith("ERP-only brief") for g in run.gaps["items"])
+    with system_session() as db:
+        scored = db.get(Customer, customer_id)
+        assert scored is not None
+        assert scored.priority_score == 20  # never ordered (10) + wholesaler (10)
+        assert scored.priority_parts is not None
 
     page = admin.get(f"/customers/{customer_id}/report")
     assert "ERP-only brief" in page.text
