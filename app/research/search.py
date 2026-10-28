@@ -73,10 +73,13 @@ class _HttpSearch:
         self._count = settings.search_results
         self._client = client or httpx.Client(timeout=settings.crawler_timeout_seconds)
 
-    def _call(self, url: str, **kw: Any) -> tuple[dict[str, Any], SearchCall]:
+    def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
+        raise NotImplementedError  # each provider reads its own response shape
+
+    def _call(self, url: str, method: str = "GET", **kw: Any) -> tuple[dict[str, Any], SearchCall]:
         clock = time.monotonic()
         try:
-            response = self._client.get(url, **kw)
+            response = self._client.request(method, url, **kw)
         except httpx.HTTPError as exc:
             raise SearchError(f"{self.name}: {type(exc).__name__}") from exc
         latency = int((time.monotonic() - clock) * 1000)
@@ -133,6 +136,67 @@ class GoogleSearch(_HttpSearch):
         return hits, call
 
 
+class SerperSearch(_HttpSearch):
+    """Google results through serper.dev."""
+
+    name = "search:serper"
+
+    def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
+        payload: dict[str, str | int] = {"q": query, "num": self._count}
+        if country:
+            payload["gl"] = country.lower()
+        body, call = self._call(
+            "https://google.serper.dev/search", "POST", json=payload,
+            headers={"X-API-KEY": self._key, "Content-Type": "application/json"},
+        )  # fmt: skip
+        organic = _records(body.get("organic"))
+        hits = [
+            SearchHit(str(o["link"]), str(o.get("title", ""))) for o in organic if o.get("link")
+        ]
+        call.results = len(hits)
+        return hits, call
+
+
+class ExaSearch(_HttpSearch):
+    name = "search:exa"
+
+    def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
+        body, call = self._call(
+            "https://api.exa.ai/search", "POST",
+            json={"query": query, "numResults": self._count, "type": "keyword"},
+            headers={"x-api-key": self._key, "Content-Type": "application/json"},
+        )  # fmt: skip
+        results = _records(body.get("results"))
+        hits = [
+            SearchHit(str(r["url"]), str(r.get("title") or "")) for r in results if r.get("url")
+        ]
+        call.results = len(hits)
+        return hits, call
+
+
+class FirecrawlSearch(_HttpSearch):
+    """Firecrawl's hosted search API (an HTTP call only; none of its AGPL code is used)."""
+
+    name = "search:firecrawl"
+
+    def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
+        payload: dict[str, str | int] = {"query": query, "limit": self._count}
+        if country:
+            payload["country"] = country.upper()
+        body, call = self._call(
+            "https://api.firecrawl.dev/v1/search", "POST", json=payload,
+            headers={"Authorization": f"Bearer {self._key}", "Content-Type": "application/json"},
+        )  # fmt: skip
+        data = _records(body.get("data"))
+        hits = [SearchHit(str(d["url"]), str(d.get("title") or "")) for d in data if d.get("url")]
+        call.results = len(hits)
+        return hits, call
+
+
+_PROVIDERS: dict[str, type[_HttpSearch]] = {
+    "brave": BraveSearch, "serper": SerperSearch, "exa": ExaSearch, "firecrawl": FirecrawlSearch,
+}  # fmt: skip
+
 _cache: dict[tuple[str, str, str | None], WebSearch] = {}
 
 
@@ -148,7 +212,7 @@ def get_search(settings: Settings) -> WebSearch | None:
                 return None  # Google needs a search engine id as well as the key
             _cache[ident] = GoogleSearch(settings, key, settings.search_google_cx)
         else:
-            _cache[ident] = BraveSearch(settings, key)
+            _cache[ident] = _PROVIDERS[settings.search_provider](settings, key)
     return _cache[ident]
 
 

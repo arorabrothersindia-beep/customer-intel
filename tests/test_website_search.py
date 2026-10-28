@@ -206,3 +206,50 @@ def test_the_website_step_records_the_search_and_its_cost(monkeypatch: pytest.Mo
     assert (customer.website_status, customer.website_source) == ("confirmed", "search")
     assert (call.platform, call.adapter, call.operation) == ("web", "search:fake", "search")
     assert run.cost_inr == Decimal("0.45")
+
+
+def test_serper_exa_and_firecrawl_responses_are_read() -> None:
+    from app.research.search import ExaSearch, FirecrawlSearch, SerperSearch
+
+    settings = get_settings()
+    serper, serper_seen = _client({"organic": [{"link": "https://s.com/", "title": "S"}]})
+    hits, call = SerperSearch(settings, "ks", serper).search("S Co", country="US")
+    assert ([h.url for h in hits], call.adapter) == (["https://s.com/"], "search:serper")
+    assert serper_seen[0].method == "POST"
+    assert serper_seen[0].headers["X-API-KEY"] == "ks"
+    assert json.loads(serper_seen[0].content)["gl"] == "us"
+
+    exa, exa_seen = _client({"results": [{"url": "https://e.com/", "title": None}]})
+    hits, call = ExaSearch(settings, "ke", exa).search("E Co", country=None)
+    assert ([h.url for h in hits], call.adapter) == (["https://e.com/"], "search:exa")
+    assert exa_seen[0].headers["x-api-key"] == "ke"
+
+    fire, fire_seen = _client({"success": True, "data": [{"url": "https://f.com/x", "title": "F"}]})
+    hits, call = FirecrawlSearch(settings, "kf", fire).search("F Co", country="gb")
+    assert ([h.url for h in hits], call.adapter) == (["https://f.com/x"], "search:firecrawl")
+    assert fire_seen[0].headers["Authorization"] == "Bearer kf"
+    assert json.loads(fire_seen[0].content)["country"] == "GB"
+
+
+def test_resolving_by_name_returns_every_scored_candidate() -> None:
+    from app.research.website import resolve_company_website
+
+    search = FakeSearch(["https://ganeshgems.co.in/", "https://shreeganesh.in/"])
+    other = "<title>Ganesh Gems | Jaipur</title><p>Coloured stones.</p>"
+    fetcher = StubFetcher({
+        "https://ganeshgems.co.in/": html_page("https://ganeshgems.co.in/", other),
+        "https://shreeganesh.in/": html_page("https://shreeganesh.in/", MATCHING),
+    })  # fmt: skip
+
+    result = resolve_company_website(
+        "Shree Ganesh Jewellers", "IN", city="Surat", fetcher=fetcher, search=search,
+        confirm_threshold=THRESHOLD,
+    )  # fmt: skip
+
+    assert (result.outcome, result.url) == ("confirmed", "https://shreeganesh.in/")
+    candidates = result.signals["candidates"]
+    assert [c["url"] for c in candidates] == [
+        "https://shreeganesh.in/",
+        "https://ganeshgems.co.in/",
+    ]
+    assert candidates[0]["confidence"] > candidates[1]["confidence"]

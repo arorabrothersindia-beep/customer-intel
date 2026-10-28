@@ -120,6 +120,7 @@ def _resolve(
 ) -> WebsiteResult:
 
     attempts: list[dict[str, str]] = []
+    scored: list[dict[str, Any]] = []  # every candidate that loaded, with its score
     best: WebsiteResult | None = None
     for url, source in options:
         try:
@@ -132,6 +133,8 @@ def _resolve(
             continue
         result = score_page(data, page, source)
         result.attempts = attempts
+        scored.append({"url": result.url, "source": source, "confidence": result.confidence,
+                       "parked": bool(result.signals.get("parked"))})  # fmt: skip
         if best is None or result.confidence > best.confidence:
             best = result
         # A parked supplied or email domain settles it; a parked search result is just skipped.
@@ -155,7 +158,26 @@ def _resolve(
         )
     if best.outcome != "rejected":
         best.outcome = "confirmed" if best.confidence >= confirm_threshold else "review"
+    best.signals["candidates"] = sorted(scored, key=lambda c: -float(c["confidence"]))
     return best
+
+
+def resolve_company_website(
+    company_name: str,
+    country: str | None,
+    *,
+    fetcher: PageFetcher,
+    search: WebSearch,
+    confirm_threshold: float,
+    city: str | None = None,
+) -> WebsiteResult:
+    """Official website for a company name: search, score each candidate, and confirm only a
+    high-confidence match (`signals["candidates"]` lists every scored candidate)."""
+    data = ResearchInput(
+        company_name=company_name, company_key=company_key(company_name), city=city,
+        country=country, supplied_url=None, business_domain=None,
+    )  # fmt: skip
+    return resolve_website(data, fetcher, confirm_threshold=confirm_threshold, search=search)
 
 
 def score_page(data: ResearchInput, page: FetchResult, source: str) -> WebsiteResult:
