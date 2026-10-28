@@ -83,7 +83,27 @@ _SYNONYMS: dict[str, CanonicalField] = {
             "contactnumber",
         )
     },
-    **{k: "email" for k in ("email", "emailid", "emailaddress", "mail")},
+    **{
+        k: "email"
+        for k in (
+            "email",
+            "emailid",
+            "emailaddress",
+            "mail",
+            "accountsemail",
+            "accountemail",
+            "billingemail",
+            "email2",
+            "otheremail",
+        )
+    },
+    **{k: "segment" for k in ("segment", "customersegment", "customertype", "category")},
+    **{k: "created_on" for k in ("datein", "createdon", "created", "customersince", "dateadded")},
+    **{
+        k: "last_sale"
+        for k in ("lastsales", "lastsale", "lastorder", "lastpurchase", "lastinvoice")
+    },
+    **{k: "lead_status" for k in ("salesrep", "leadstatus", "status")},
     **{
         k: "address"
         for k in (
@@ -126,8 +146,6 @@ _SYNONYMS: dict[str, CanonicalField] = {
             "comments",
             "comment",
             "description",
-            "segment",
-            "customersegment",
         )
     },
 }
@@ -135,7 +153,7 @@ _SYNONYMS: dict[str, CanonicalField] = {
 # Fields that may take several columns. Address parts are joined street first, postcode last;
 # for phone the first filled column wins (a mobile backs up a missing landline). Every other
 # field takes one column.
-COMBINABLE: dict[CanonicalField, str | None] = {"address": ", ", "phone": None}
+COMBINABLE: dict[CanonicalField, str | None] = {"address": ", ", "phone": None, "email": "; "}
 
 # Where a recognised address part goes in the joined address; other columns keep file order.
 _ADDRESS_PART_ORDER: dict[str, int] = {

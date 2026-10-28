@@ -1,3 +1,4 @@
+import datetime as dt
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -12,6 +13,10 @@ CanonicalField = Literal[
     "country",
     "website",
     "notes",
+    "segment",
+    "created_on",
+    "last_sale",
+    "lead_status",
 ]
 
 CANONICAL_FIELDS: tuple[CanonicalField, ...] = (
@@ -25,6 +30,10 @@ CANONICAL_FIELDS: tuple[CanonicalField, ...] = (
     "country",
     "website",
     "notes",
+    "segment",
+    "created_on",
+    "last_sale",
+    "lead_status",
 )
 
 # Contact fields live only in the encrypted vault; never in customers, logs or third-party calls.
@@ -73,6 +82,14 @@ class CleanRecord:
     website: str | None = None
     website_host: str | None = None
     notes: str | None = None
+    emails: list[str] = field(default_factory=list[str])  # every valid address, primary first
+    legal_name: str | None = None
+    trading_name: str | None = None
+    segment: str | None = None
+    segment_kind: str | None = None
+    lead_status: str | None = None
+    created_on: dt.date | None = None
+    last_sale_on: dt.date | None = None
     issues: list[Issue] = field(default_factory=list[Issue])
 
     @property

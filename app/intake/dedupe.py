@@ -13,6 +13,7 @@ from itertools import combinations
 from rapidfuzz import fuzz
 
 from app.intake.normalize import city_key
+from app.intake.quality import postcode_of
 from app.intake.records import CleanRecord
 from app.pii.crypto import PiiCipher
 
@@ -29,6 +30,8 @@ class MatchKeys:
     company_key: str | None
     city_key: str | None
     country: str | None
+    account_ref: str | None = None  # the file's customer ID
+    postcode: str | None = None  # new rows only: the address stays encrypted for stored rows
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +51,8 @@ def keys_for_record(record: CleanRecord, cipher: PiiCipher, ref: str | None = No
         company_key=record.company_key,
         city_key=city_key(record.city),
         country=record.country,
+        account_ref=record.external_ref,
+        postcode=postcode_of(record.address),
     )
 
 
@@ -64,7 +69,12 @@ def find_duplicates(
             pair = (left.ref, right.ref) if left.ref < right.ref else (right.ref, left.ref)
             reasons[pair].add(reason)
 
-    for reason, attr in (("email", "email_bidx"), ("phone", "phone_bidx"), ("domain", "domain")):
+    for reason, attr in (
+        ("account id", "account_ref"),
+        ("email", "email_bidx"),
+        ("phone", "phone_bidx"),
+        ("domain", "domain"),
+    ):
         buckets: dict[str, list[MatchKeys]] = defaultdict(list)
         for key in keys:
             value: str | None = getattr(key, attr)
@@ -74,17 +84,19 @@ def find_duplicates(
             if len(group) > 1:
                 add_pairs(group, reason)
 
-    # Fuzzy company name only within the same city and country, so 5,000 rows stay cheap and
-    # common names in different cities are not flagged.
-    by_place: dict[tuple[str | None, str], list[MatchKeys]] = defaultdict(list)
-    for key in keys:
-        if key.city_key and key.company_key:
-            by_place[(key.country, key.city_key)].append(key)
-    for group in by_place.values():
-        for left, right in combinations(group, 2):
-            similarity = fuzz.token_sort_ratio(left.company_key or "", right.company_key or "")
-            if similarity >= NAME_SIMILARITY_THRESHOLD:
-                add_pairs((left, right), "name+city")
+    # Fuzzy company name only within the same city (or postcode) and country, so 5,000 rows
+    # stay cheap and common names in different places are not flagged.
+    for reason, attr in (("name+city", "city_key"), ("name+zip", "postcode")):
+        by_place: dict[tuple[str | None, str], list[MatchKeys]] = defaultdict(list)
+        for key in keys:
+            place: str | None = getattr(key, attr)
+            if place and key.company_key:
+                by_place[(key.country, place)].append(key)
+        for group in by_place.values():
+            for left, right in combinations(group, 2):
+                similarity = fuzz.token_sort_ratio(left.company_key or "", right.company_key or "")
+                if similarity >= NAME_SIMILARITY_THRESHOLD:
+                    add_pairs((left, right), reason)
 
     return [
         DuplicateCandidate(a=a, b=b, reasons=tuple(sorted(found)))

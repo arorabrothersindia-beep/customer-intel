@@ -64,6 +64,10 @@ FIELD_LABELS: dict[CanonicalField, str] = {
     "country": "Country",
     "website": "Website",
     "notes": "Notes",
+    "segment": "Segment",
+    "created_on": "Customer since",
+    "last_sale": "Last sale",
+    "lead_status": "Lead status",
 }
 
 

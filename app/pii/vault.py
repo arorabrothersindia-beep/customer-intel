@@ -1,7 +1,9 @@
 """The only code path that writes or reads decrypted contact fields."""
 
+import json
 import uuid
 from dataclasses import dataclass
+from typing import cast
 
 from sqlalchemy.orm import Session
 
@@ -36,25 +38,50 @@ def build_pii_row(
     customer_id: uuid.UUID,
     record: CleanRecord,
     source: str,
+    raw_row: dict[str, str] | None = None,
 ) -> CustomerPii:
+    row = CustomerPii(tenant_id=tenant_id, customer_id=customer_id, source=source)
+    fill_pii_row(cipher, row, record=record, source=source, raw_row=raw_row)
+    return row
+
+
+def fill_pii_row(
+    cipher: PiiCipher,
+    row: CustomerPii,
+    *,
+    record: CleanRecord,
+    source: str,
+    raw_row: dict[str, str] | None = None,
+) -> None:
+    """Set every vault field from a cleaned record; a re-import overwrites the old values.
+
+    `raw_row` is the original row (header -> cell), kept so the export can return the file's
+    own columns unchanged.
+    """
     values = {
         "contact_name": record.contact_name,
         "phone": record.phone_e164,
         "email": record.email,
         "address": record.address,
+        "emails": "; ".join(record.emails) or None,
+        "raw_row": json.dumps(raw_row, ensure_ascii=False) if raw_row else None,
     }
-    encrypted = {
-        f"{field}_enc": _encrypt(cipher, tenant_id, customer_id, field, value)
-        for field, value in values.items()
-    }
-    return CustomerPii(
-        tenant_id=tenant_id,
-        customer_id=customer_id,
-        **encrypted,
-        email_bidx=cipher.blind_index("email", record.email) if record.email else None,
-        phone_bidx=cipher.blind_index("phone", record.phone_e164) if record.phone_e164 else None,
-        source=source,
-    )
+    for field, value in values.items():
+        setattr(row, f"{field}_enc", _encrypt(cipher, row.tenant_id, row.customer_id, field, value))
+    row.email_bidx = cipher.blind_index("email", record.email) if record.email else None
+    row.phone_bidx = cipher.blind_index("phone", record.phone_e164) if record.phone_e164 else None
+    row.source = source
+
+
+def read_raw_row(cipher: PiiCipher, row: CustomerPii) -> dict[str, str]:
+    """The original file row, for export only (not audited per row: the export is audited)."""
+    if row.raw_row_enc is None:
+        return {}
+    context = field_context(str(row.tenant_id), str(row.customer_id), "raw_row")
+    data = cast(object, json.loads(cipher.decrypt(row.raw_row_enc, context=context)))
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): str(v) for k, v in cast(dict[object, object], data).items()}
 
 
 def read_contact(

@@ -26,7 +26,7 @@ from app.models import (
     SuppressionEntry,
 )
 from app.pii.crypto import PiiCipher, field_context
-from app.pii.vault import build_pii_row
+from app.pii.vault import build_pii_row, fill_pii_row
 
 PREVIEW_ROWS = 10
 
@@ -38,6 +38,7 @@ class ImportSummary:
     needs_fix: int
     duplicates: int
     suppressed: int = 0
+    updated: int = 0  # rows whose customer ID was already on file: updated, not duplicated
 
 
 def _file_context(batch: ImportBatch) -> bytes:
@@ -119,6 +120,51 @@ def _suppression_hashes(cipher: PiiCipher, record: CleanRecord) -> set[str]:
     return hashes
 
 
+def _customers_by_ref(db: Session, refs: set[str]) -> dict[str, Customer]:
+    refs.discard("")
+    if not refs:
+        return {}
+    rows = db.scalars(
+        select(Customer)
+        .where(Customer.external_ref.in_(refs), Customer.status != "merged")
+        .order_by(Customer.created_at)
+    )
+    return {customer.external_ref: customer for customer in rows if customer.external_ref}
+
+
+def _apply_record(customer: Customer, record: CleanRecord, batch: ImportBatch) -> None:
+    """Copy a cleaned row onto a new or re-imported customer. A changed website or domain sends
+    the customer back through website resolution; research history is kept either way."""
+    if customer.business_domain != record.business_domain or (
+        customer.website_url != record.website
+    ):
+        customer.website_status = "unresolved"
+        customer.resolved_website = None
+        customer.website_confidence = None
+        customer.website_source = None
+        customer.website_signals = None
+    customer.batch_id = batch.id
+    customer.source_row = record.row_number
+    customer.external_ref = record.external_ref
+    customer.kind = record.kind
+    customer.company_name = record.company_name
+    customer.company_key = record.company_key
+    customer.legal_name = record.legal_name
+    customer.trading_name = record.trading_name
+    customer.city = record.city
+    customer.country = record.country
+    customer.website_url = record.website
+    customer.business_domain = record.business_domain
+    customer.segment = record.segment
+    customer.segment_kind = record.segment_kind
+    customer.lead_status = record.lead_status
+    customer.created_on = record.created_on
+    customer.last_sale_on = record.last_sale_on
+    customer.notes = record.notes
+    customer.quality_score = quality_score(record)
+    customer.status = "ready" if record.is_researchable else "needs_fix"
+
+
 def import_batch(
     db: Session,
     cipher: PiiCipher,
@@ -132,40 +178,56 @@ def import_batch(
     table = load_table(cipher, batch, max_rows=max_rows)
     accepted, rejected = apply_mapping(table, mapping)
 
+    raw_rows = {
+        number: dict(zip(table.headers, cells, strict=True)) for number, cells in table.rows
+    }
+    on_file = _customers_by_ref(
+        db, {row.values.get("external_ref", "").strip() for row in accepted}
+    )
     new_keys: list[MatchKeys] = []
     needs_fix = 0
     suppressed = 0
+    updated = 0
+    seen_refs: set[str] = set()
     opted_out = set(db.scalars(select(SuppressionEntry.value_hash)))
+    source = f"import:{batch.id}"
     for row in accepted:
         record = clean_row(row)
-        customer = Customer(
-            id=uuid.uuid4(),
-            tenant_id=batch.tenant_id,
-            batch_id=batch.id,
-            source_row=record.row_number,
-            external_ref=record.external_ref,
-            kind=record.kind,
-            company_name=record.company_name,
-            company_key=record.company_key,
-            city=record.city,
-            country=record.country,
-            website_url=record.website,
-            business_domain=record.business_domain,
-            quality_score=quality_score(record),
-            status="ready" if record.is_researchable else "needs_fix",
-            notes=record.notes,
-        )
+        ref = record.external_ref
+        existing = on_file.get(ref) if ref and ref not in seen_refs else None
+        if ref:
+            seen_refs.add(ref)
+        if existing is None:
+            customer = Customer(id=uuid.uuid4(), tenant_id=batch.tenant_id)
+            db.add(customer)
+        else:
+            customer = existing  # FR: re-upload by customer ID updates, never duplicates
+            updated += 1
+        _apply_record(customer, record, batch)
         needs_fix += customer.status == "needs_fix"
-        db.add(customer)
-        db.add(
-            build_pii_row(
-                cipher,
-                tenant_id=batch.tenant_id,
-                customer_id=customer.id,
-                record=record,
-                source=f"import:{batch.id}",
+        raw_row = raw_rows.get(record.row_number)
+        pii = db.get(CustomerPii, customer.id) if existing is not None else None
+        if pii is None:
+            db.add(
+                build_pii_row(
+                    cipher,
+                    tenant_id=batch.tenant_id,
+                    customer_id=customer.id,
+                    record=record,
+                    source=source,
+                    raw_row=raw_row,
+                )
             )
-        )
+        else:
+            fill_pii_row(cipher, pii, record=record, source=source, raw_row=raw_row)
+        if existing is not None:
+            for old_issue in db.scalars(
+                select(DataQualityIssue).where(
+                    DataQualityIssue.customer_id == customer.id,
+                    DataQualityIssue.resolved.is_(False),
+                )
+            ):
+                old_issue.resolved = True  # superseded by this import's findings
         db.add_all(
             DataQualityIssue(
                 tenant_id=batch.tenant_id,
@@ -205,6 +267,7 @@ def import_batch(
         needs_fix=needs_fix,
         duplicates=len(candidates),
         suppressed=suppressed,
+        updated=updated,
     )
     audit.record(
         db,
@@ -219,6 +282,7 @@ def import_batch(
             "needs_fix": summary.needs_fix,
             "duplicates": summary.duplicates,
             "suppressed": summary.suppressed,
+            "updated": summary.updated,
         },
     )
     return summary

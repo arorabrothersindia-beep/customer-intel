@@ -44,9 +44,9 @@ def test_the_export_maps_itself() -> None:
         "A/c ID": "external_ref",
         "Name": "company_name",  # a Contact Person column exists, so Name is the account
         "Phone": "phone",
-        "Sales Rep.": None,
+        "Sales Rep.": "lead_status",
         "E-mail": "email",
-        "Account's E-mail": None,
+        "Account's E-mail": "email",  # both email columns are kept
         "Contact Person": "contact_name",
         "City": "city",
         "State": "address",
@@ -55,9 +55,9 @@ def test_the_export_maps_itself() -> None:
         "Mobile": "phone",
         "Address1": "address",
         "Address2": "address",
-        "DateIn": None,
-        "Segment": "notes",
-        "Last Sales": None,
+        "DateIn": "created_on",
+        "Segment": "segment",
+        "Last Sales": "last_sale",
     }
 
 
@@ -96,5 +96,11 @@ def test_every_row_of_the_export_is_a_researchable_company() -> None:
     assert [r.country for r in records] == ["US", "HK", "US"]
     assert records[0].business_domain == "brightstonegems.com"
     assert records[2].business_domain is None  # free mail gives no website to start from
-    assert [r.notes for r in records] == ["Wholesalers", "Overseas.", "Local Retailers"]
+    assert [r.segment for r in records] == ["Wholesalers", "Overseas", "Local Retailers"]
+    assert [r.segment_kind for r in records] == ["wholesaler", "overseas", "retailer"]
+    assert records[0].emails == ["sales@brightstonegems.com"]  # same address twice: kept once
+    assert records[1].trading_name == "HARBOUR LUXE"  # "1/" account prefix dropped
+    assert records[1].last_sale_on is None
+    assert str(records[0].created_on) == "2021-03-02"
+    assert [r.lead_status for r in records] == ["PROSPECT"] * 3
     assert all(r.is_researchable for r in records)

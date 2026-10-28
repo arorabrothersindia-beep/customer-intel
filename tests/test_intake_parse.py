@@ -92,9 +92,16 @@ def test_suggest_mapping_recognizes_common_headers() -> None:
 
 
 def test_suggest_mapping_maps_two_columns_to_one_field_only_where_they_combine() -> None:
-    mapping = suggest_mapping(["Email", "E-mail", "Phone", "Mobile"])
+    mapping = suggest_mapping(["Website", "URL", "E-mail", "Account's E-mail", "Phone", "Mobile"])
 
-    assert mapping == {"Email": "email", "E-mail": None, "Phone": "phone", "Mobile": "phone"}
+    assert mapping == {
+        "Website": "website",
+        "URL": None,  # website takes one column
+        "E-mail": "email",
+        "Account's E-mail": "email",  # emails combine: every address is kept
+        "Phone": "phone",
+        "Mobile": "phone",
+    }
 
 
 def test_apply_mapping_rejects_rows_without_identifying_fields() -> None:

@@ -226,6 +226,17 @@ class Customer(UUIDPk, Timestamped, TenantScoped, Base):
     suppressed: Mapped[bool] = mapped_column(default=False)
     merged_into_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id"))
     notes: Mapped[str | None] = mapped_column(Text)
+    # ERP fields (company data, not contact data). company_name keeps the file's spelling;
+    # trading_name is the name customers know ("... DBA SIGNATURE 801" -> "SIGNATURE 801").
+    legal_name: Mapped[str | None] = mapped_column(String(300))
+    trading_name: Mapped[str | None] = mapped_column(String(300))
+    segment: Mapped[str | None] = mapped_column(String(60))
+    segment_kind: Mapped[str | None] = mapped_column(String(20))  # wholesaler|retailer|...
+    lead_status: Mapped[str | None] = mapped_column(String(40))
+    created_on: Mapped[dt.date | None]  # ERP "DateIn"
+    last_sale_on: Mapped[dt.date | None]  # ERP "Last Sales"
+    priority_score: Mapped[int | None]
+    priority_parts: Mapped[dict[str, Any] | None]
     updated_at: Mapped[dt.datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
     # Website resolution (FR-6). website_url above is what the file supplied.
@@ -545,6 +556,8 @@ class CustomerPii(TenantScoped, Base):
     phone_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     email_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     address_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    emails_enc: Mapped[bytes | None] = mapped_column(LargeBinary)  # every address in the file
+    raw_row_enc: Mapped[bytes | None] = mapped_column(LargeBinary)  # the original row, for export
     email_bidx: Mapped[str | None] = mapped_column(String(64))
     phone_bidx: Mapped[str | None] = mapped_column(String(64))
     source: Mapped[str] = mapped_column(String(100))

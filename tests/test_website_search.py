@@ -287,7 +287,7 @@ def test_searxng_needs_no_key_and_ddgs_backs_it_up() -> None:
     assert len(asked) == 2
 
     settings = get_settings().model_copy(
-        update={"search_provider": "searxng", "search_api_key": None}
+        update={"search_provider": "searxng", "search_api_key": None, "search_fallback": None}
     )
     assert isinstance(get_search(settings), SearxngSearch)  # works without any key
     with_backup = settings.model_copy(update={"search_fallback": "ddgs"})
