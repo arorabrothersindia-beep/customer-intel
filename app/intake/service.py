@@ -120,16 +120,21 @@ def _suppression_hashes(cipher: PiiCipher, record: CleanRecord) -> set[str]:
     return hashes
 
 
-def _customers_by_ref(db: Session, refs: set[str]) -> dict[str, Customer]:
+def _customers_by_ref(db: Session, refs: set[str]) -> dict[str, list[Customer]]:
+    """Customers on file per customer ID, oldest first. An ID the file repeats has several;
+    the n-th row with that ID in a re-upload updates the n-th customer."""
     refs.discard("")
     if not refs:
         return {}
-    rows = db.scalars(
+    found: dict[str, list[Customer]] = {}
+    for customer in db.scalars(
         select(Customer)
         .where(Customer.external_ref.in_(refs), Customer.status != "merged")
-        .order_by(Customer.created_at)
-    )
-    return {customer.external_ref: customer for customer in rows if customer.external_ref}
+        .order_by(Customer.created_at, Customer.source_row)
+    ):
+        if customer.external_ref:
+            found.setdefault(customer.external_ref, []).append(customer)
+    return found
 
 
 def _apply_record(customer: Customer, record: CleanRecord, batch: ImportBatch) -> None:
@@ -189,15 +194,18 @@ def import_batch(
     needs_fix = 0
     suppressed = 0
     updated = 0
-    seen_refs: set[str] = set()
+    seen_refs: dict[str, int] = {}  # rows so far per customer ID
     opted_out = set(db.scalars(select(SuppressionEntry.value_hash)))
     source = f"import:{batch.id}"
     for row in accepted:
         record = clean_row(row)
         ref = record.external_ref
-        existing = on_file.get(ref) if ref and ref not in seen_refs else None
+        existing: Customer | None = None
         if ref:
-            seen_refs.add(ref)
+            nth = seen_refs.get(ref, 0)
+            seen_refs[ref] = nth + 1
+            matches = on_file.get(ref, [])
+            existing = matches[nth] if nth < len(matches) else None
         if existing is None:
             customer = Customer(id=uuid.uuid4(), tenant_id=batch.tenant_id)
             db.add(customer)
@@ -246,7 +254,18 @@ def import_batch(
         new_keys.append(keys_for_record(record, cipher, ref=str(customer.id)))
 
     db.flush()
-    candidates = find_duplicates(new_keys, _existing_keys(db, batch.id))
+    # A re-upload finds pairs it already recorded (and maybe a person already resolved): keep
+    # the existing record rather than adding the same pair again.
+    known = {
+        frozenset((a, b))
+        for a, b in db.execute(select(DuplicateCandidate.customer_a_id,
+                                      DuplicateCandidate.customer_b_id))
+    }  # fmt: skip
+    candidates = [
+        c
+        for c in find_duplicates(new_keys, _existing_keys(db, batch.id))
+        if frozenset((uuid.UUID(c.a), uuid.UUID(c.b))) not in known
+    ]
     db.add_all(
         DuplicateCandidate(
             tenant_id=batch.tenant_id,

@@ -79,6 +79,11 @@ def test_same_account_id_twice_in_one_file_is_flagged(cipher: PiiCipher) -> None
         reasons = [c.reasons for c in db.scalars(select(DuplicateCandidate))]
         assert reasons == ["account id,email,phone"]  # the copied row shares all three
 
+    # Re-uploading the same file updates both rows with that ID; no third copy appears.
+    assert _import(cipher, seed, [*ROWS, twin]).updated == 4
+    with tenant_session(seed.tenant_id) as db:
+        assert len(db.scalars(select(Customer)).all()) == 4
+
 
 def test_match_hints_come_from_the_vault_and_are_audited(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
