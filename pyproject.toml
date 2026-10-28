@@ -25,6 +25,7 @@ dependencies = [
     "python-docx>=1.1",
     "weasyprint>=63",
     "segno>=1.6",
+    "yt-dlp>=2025.1,<2026.10",
 ]
 
 [dependency-groups]

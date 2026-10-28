@@ -16,7 +16,7 @@ from app.models import Tenant
 PLATFORM_ADAPTERS: dict[str, tuple[str, ...]] = {
     "instagram": ("instagram_official", "provider_primary", "provider_fallback"),
     "facebook": ("facebook_official", "provider_primary", "provider_fallback"),
-    "youtube": ("youtube_api",),
+    "youtube": ("youtube_api", "noauth_youtube"),
 }
 PLATFORMS = tuple(PLATFORM_ADAPTERS)
 

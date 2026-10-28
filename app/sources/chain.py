@@ -25,6 +25,7 @@ from app.sources.base import (
     ProfileTarget,
     SourceError,
 )
+from app.sources.noauth import NoLoginYouTubeAdapter
 from app.sources.official import PendingOfficialAdapter
 from app.sources.provider import ProviderAdapter
 from app.sources.youtube import YouTubeAdapter
@@ -43,6 +44,8 @@ def build_chains(
         "instagram_official": PendingOfficialAdapter("instagram_official:0"),
         "facebook_official": PendingOfficialAdapter("facebook_official:0"),
     }
+    # No-login YouTube fallback (Agent-Reach's method): only used where SOURCES_YOUTUBE lists it.
+    available["noauth_youtube"] = NoLoginYouTubeAdapter(timeout=settings.source_timeout_seconds)
     if settings.youtube_api_key is not None:
         available["youtube_api"] = YouTubeAdapter(
             settings.youtube_api_key.get_secret_value(), client=client
