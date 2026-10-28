@@ -37,6 +37,7 @@ WEIGHTS = {"name": 0.45, "text": 0.20, "domain": 0.20, "provenance": 0.15}
 # Bonuses for facts on file found on the page (checked on this server only, see MatchHints).
 BONUS = {"phone": 0.15, "postcode": 0.05, "city": 0.05}
 REVIEW_FLOOR = 0.5
+ACRONYM_SCORE = 0.9  # "47 DDC" for "47th Diamond District Corp."
 
 
 @dataclass
@@ -178,6 +179,16 @@ def _resolve(
     if best is None:
         supplied = any(source == "supplied" for _, source in options)
         reasons = ", ".join(sorted({a["error"] for a in attempts}))
+        refused = next(
+            (a["url"] for a in attempts if a["error"] in ("HTTP 401", "HTTP 403", "HTTP 429")),
+            None,
+        )
+        if refused is not None and options[0][1] == "email":
+            return WebsiteResult(
+                "review", refused, REVIEW_FLOOR, "email", {"refused_bots": True},
+                gap="The business email's website blocks automated visits; confirm it in Review",
+                attempts=attempts,
+            )  # fmt: skip
         return WebsiteResult(
             # A website the customer gave us deserves a human look; a guessed email
             # domain that does not answer is simply not a website.
@@ -237,6 +248,9 @@ def score_page(
     name_score = max(
         (fuzz.token_set_ratio(key, company_key(n) or "") / 100 for n in names), default=0.0
     ) if key else 0.0  # fmt: skip
+    if key and any(_is_acronym(key, n) for n in names):
+        name_score = max(name_score, ACRONYM_SCORE)
+        signals["acronym"] = True
     distinctive = [t for t in key.split() if t not in GENERIC_TOKENS] or key.split()
     if distinctive and key:
         phrase_hit = key in _norm(text_lower)
@@ -296,6 +310,23 @@ def score_page(
     return WebsiteResult(
         "review", page.final_url, round(min(confidence, 1.0), 3), source, signals, page, facts
     )
+
+
+def _initials(name: str) -> str:
+    """'47th Diamond District Corp.' -> '47ddc': numbers kept, words by first letter."""
+    out: list[str] = []
+    for token in re.findall(r"[A-Za-z0-9]+", name):
+        digits = re.match(r"\d+", token)
+        out.append(digits.group(0) if digits else token[0])
+    return "".join(out).casefold()
+
+
+def _is_acronym(key: str, site_name: str) -> bool:
+    compact = _compact(key)
+    if len(compact) < 3 or (" " in key.strip() and not any(c.isdigit() for c in compact)):
+        return False  # plain multi-word names are matched by the fuzzy score
+    initials = _initials(site_name)
+    return compact in (initials, initials[:-1])  # with or without a trailing "Corp"/"Inc"
 
 
 def _phone_on_page(digits: str, html: str) -> bool:

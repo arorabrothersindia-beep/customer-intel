@@ -219,3 +219,32 @@ def test_falls_back_to_www_when_apex_fails() -> None:
     assert result.outcome == "confirmed"
     assert fetcher.calls[:2] == ["https://shreeganesh.in", "https://www.shreeganesh.in"]
     assert result.attempts == [{"url": "https://shreeganesh.in", "error": "connection failed"}]
+
+
+def test_an_acronym_name_matches_its_spelled_out_site() -> None:
+    page = "<title>47th Diamond District Corp.</title><p>Wholesale diamonds in New York.</p>"
+    pages: dict[str, FetchResult | FetchError] = {
+        "https://47ddc.com": html_page("https://47ddc.com", page)
+    }
+    data = research_input(
+        company_name="47 DDC", company_key="47 ddc", city="New York", country="US",
+        business_domain="47ddc.com",
+    )  # fmt: skip
+    result = resolve_website(data, StubFetcher(pages), confirm_threshold=THRESHOLD)
+
+    assert result.signals["acronym"] is True
+    assert result.outcome == "confirmed"
+
+
+def test_an_email_domain_that_blocks_bots_goes_to_review() -> None:
+    blocked = FetchResult(
+        url="http://acme.example", final_url="http://acme.example", status=403,
+        content_type="text/html", body=b"Forbidden", redirects=(), truncated=False,
+    )  # fmt: skip
+    pages: dict[str, FetchResult | FetchError] = {"http://acme.example": blocked}
+    data = research_input(business_domain="acme.example")
+    result = resolve_website(data, StubFetcher(pages), confirm_threshold=THRESHOLD)
+
+    assert (result.outcome, result.url, result.source) == ("review", "http://acme.example", "email")
+    assert result.gap is not None
+    assert "blocks automated visits" in result.gap

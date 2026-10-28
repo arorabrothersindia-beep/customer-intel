@@ -25,7 +25,9 @@ def _row(**values: str) -> MappedRow:
         ("9066 - 3808 QUEBEC INC. DBA SIGNATURE 801", "3808 QUEBEC INC", "SIGNATURE 801",
          "SIGNATURE 801"),
         ("1/EXIMCO", "EXIMCO", "EXIMCO", "EXIMCO"),
-        ("1 JUANH", "JUANH", "JUANH", "JUANH"),
+        ("1 JUANH", "1 JUANH", "1 JUANH", "1 JUANH"),  # a number and a space may be the name
+        ("47 DDC", "47 DDC", "47 DDC", "47 DDC"),
+        ("77 DIAMONDS LTD", "77 DIAMONDS LTD", "77 DIAMONDS LTD", "77 DIAMONDS"),
         ("3G Co.", "3G Co", "3G Co", "3G"),
         ("651 LIBERTY AVE LLC", "651 LIBERTY AVE LLC", "651 LIBERTY AVE LLC", "651 LIBERTY AVE"),
         ("ACME GEMS LTD T/A ROSE & CO", "ACME GEMS LTD", "ROSE & CO", "ROSE & CO"),

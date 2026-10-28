@@ -17,9 +17,10 @@ SegmentKind = Literal["wholesaler", "retailer", "etailer", "overseas", "other"]
 _DBA = re.compile(
     r"\s*\b(?:D\s*/?\s*B\s*/?\s*A|DOING\s+BUSINESS\s+AS|T\s*/\s*A|TRADING\s+AS)\b[\s.:,-]*", re.I
 )
-# "1/EXIMCO", "1 JUANH": a 1-2 digit account prefix before letters. "9066 - 3808 ...": a numeric
-# code and a dash. "1-800-LOOSE", "3G Co." and "651 LIBERTY AVE" are names and stay.
-_PREFIX = re.compile(r"^(?:\d{1,2}\s*/\s*|\d{1,2}\s+(?=[A-Za-z])|\d+\s+-\s+)")
+# "1/EXIMCO": a 1-2 digit account prefix and a slash. "9066 - 3808 ...": a numeric code and a
+# dash. A number and a space is part of the name ("47 DDC", "77 DIAMONDS", "651 LIBERTY AVE"),
+# as are "1-800-LOOSE" and "3G Co.".
+_PREFIX = re.compile(r"^(?:\d{1,2}\s*/\s*|\d+\s+-\s+)")
 _SUFFIX = re.compile(
     r"(?<!&)[\s,.]+(?:LLC|L\.L\.C\.?|INC\.?|INCORPORATED|LTD\.?|LIMITED|CORP\.?|CORPORATION|CO\.?|"
     r"COMPANY|LLP|PLC|PVT\.?|PTY\.?|GMBH|S\.?A\.?|LP)$",
