@@ -259,3 +259,25 @@ def test_scrapers_are_off_unless_switched_on() -> None:
     assert [a.name for a in on["instagram"]][:1] == ["scraper_instagram:instaloader:1"]
     assert [a.name for a in on["x"]] == ["scraper_x:public:1"]
     assert "scraper_facebook:public:1" in [a.name for a in on["facebook"]]
+
+
+def test_a_reused_profile_never_crosses_threads() -> None:
+    import threading
+
+    fetched: list[str] = []
+
+    def fetch(username: str) -> SimpleNamespace:
+        fetched.append(username)
+        return _profile([_post("a1", 2)])
+
+    adapter = InstaloaderAdapter(_gate(FakeTime(), min_interval=0, max_interval=0), fetch=fetch)
+    adapter.profile(TARGET)  # this thread now holds the profile
+
+    def other_thread() -> None:
+        adapter.posts(TARGET, 3)  # must fetch its own copy
+
+    worker = threading.Thread(target=other_thread)
+    worker.start()
+    worker.join()
+    adapter.posts(TARGET, 3)  # this thread reuses its own
+    assert fetched == ["brightstonegems", "brightstonegems"]

@@ -104,7 +104,9 @@ def test_the_crawl4ai_adapter_reads_rendered_html_and_reports_failures() -> None
         }]})  # fmt: skip
 
     client = httpx.Client(base_url="http://c4", transport=httpx.MockTransport(handler))
-    fetcher = Crawl4AIFetcher("http://c4", client=client)
+    fetcher = Crawl4AIFetcher(
+        "http://c4", client=client, host_interval=0, resolver=lambda host, port: ["93.184.215.14"]
+    )
 
     page = fetcher.fetch("https://acme.com/")
     assert (page.status, page.final_url, page.text()) == (
@@ -114,6 +116,43 @@ def test_the_crawl4ai_adapter_reads_rendered_html_and_reports_failures() -> None
     )
     with pytest.raises(FetchError, match="net::ERR"):
         fetcher.fetch("https://acme.com/down")
+
+
+def test_the_crawl4ai_adapter_keeps_the_address_guard_and_survives_bad_replies() -> None:
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(json.loads(request.content)["urls"][0])
+        return httpx.Response(200, text="<html>not json</html>")
+
+    client = httpx.Client(base_url="http://c4", transport=httpx.MockTransport(handler))
+    addresses = {"intranet.test": ["10.0.0.5"], "public.test": ["93.184.215.14"]}
+    fetcher = Crawl4AIFetcher("http://c4", client=client, host_interval=0,
+                              resolver=lambda host, port: addresses[host])  # fmt: skip
+
+    with pytest.raises(FetchError, match="blocked address"):
+        fetcher.fetch("https://intranet.test/")
+    with pytest.raises(FetchError, match="non-standard port"):
+        fetcher.fetch("https://public.test:8443/")
+    assert asked == []  # neither reached crawl4ai
+    with pytest.raises(FetchError, match="unreadable reply"):
+        fetcher.fetch("https://public.test/")
+
+
+def test_the_crawl4ai_adapter_paces_requests_per_site() -> None:
+    import time
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"results": [{"success": True, "html": "<p>x</p>"}]})
+
+    client = httpx.Client(base_url="http://c4", transport=httpx.MockTransport(handler))
+    fetcher = Crawl4AIFetcher("http://c4", client=client, host_interval=0.2,
+                              resolver=lambda host, port: ["93.184.215.14"])  # fmt: skip
+    started = time.monotonic()
+    fetcher.fetch("https://a.test/1")
+    fetcher.fetch("https://a.test/2")
+    fetcher.fetch("https://b.test/1")  # another site is not held back
+    assert 0.18 <= time.monotonic() - started < 0.5
 
 
 @pytest.mark.usefixtures("db_clean")

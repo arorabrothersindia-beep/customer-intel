@@ -3,6 +3,7 @@ so a crashed or paused run resumes after its last completed step."""
 
 import datetime as dt
 import hashlib
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -206,15 +207,19 @@ def check_profile_url(fetcher: PageFetcher, url: str) -> bool | None:
 
 
 _crawl4ai: dict[str, Crawl4AIFetcher] = {}
+_crawl4ai_lock = threading.Lock()
 
 
 def _crawl_fetcher(ctx: StepContext) -> PageFetcher:
     if ctx.settings.crawler_backend != "crawl4ai":
         return ctx.fetcher
     url = ctx.settings.crawl4ai_url
-    if url not in _crawl4ai:
-        _crawl4ai[url] = Crawl4AIFetcher(url)
-    return _crawl4ai[url]
+    with _crawl4ai_lock:
+        if url not in _crawl4ai:
+            _crawl4ai[url] = Crawl4AIFetcher(
+                url, host_interval=ctx.settings.crawler_domain_interval_seconds
+            )
+        return _crawl4ai[url]
 
 
 def crawl_step(ctx: StepContext) -> StepResult:

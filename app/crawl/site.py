@@ -8,7 +8,10 @@ other fetch, and the backend (the app's own fetcher or crawl4ai) is swappable.
 
 import hashlib
 import heapq
+import ipaddress
 import re
+import threading
+import time
 from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import urlsplit, urlunsplit
@@ -16,7 +19,8 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 from app.crawl.extract import PageFacts, extract
-from app.crawl.fetcher import TEXT_TYPES, FetchError, FetchResult, PageFetcher
+from app.crawl.fetcher import TEXT_TYPES, FetchError, FetchResult, PageFetcher, validate_url
+from app.crawl.netguard import Resolver, is_public_address, system_resolver
 
 MAX_PAGES = 30
 MAX_DEPTH = 3
@@ -126,10 +130,46 @@ class Crawl4AIFetcher:
     """A `PageFetcher` backed by a crawl4ai server (its Docker image, reached over HTTP), so
     pages built by JavaScript can be read. Nothing from crawl4ai is installed in the app."""
 
-    def __init__(self, base_url: str, *, timeout: float = 60.0, client: httpx.Client | None = None):
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        timeout: float = 60.0,
+        client: httpx.Client | None = None,
+        host_interval: float = 1.0,
+        resolver: Resolver = system_resolver,
+    ) -> None:
         self._client = client or httpx.Client(base_url=base_url, timeout=timeout)
+        self._host_interval = host_interval
+        self._resolver = resolver
+        self._last: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def _guard(self, url: str) -> None:
+        """crawl4ai dials the site itself, so check the address here the way the app's own
+        fetcher does: public hosts on standard ports only."""
+        validate_url(url)
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        try:
+            addresses = self._resolver(host, parts.port or 443)
+        except OSError as exc:
+            raise FetchError("host not found", url) from exc
+        if not addresses or not all(is_public_address(ipaddress.ip_address(a)) for a in addresses):
+            raise FetchError("blocked address", url)
+
+    def _pace(self, url: str) -> None:
+        """One request per site per `host_interval`, as with the app's fetcher."""
+        host = (urlsplit(url).hostname or "").lower()
+        with self._lock:
+            wait = self._last.get(host, 0.0) + self._host_interval - time.monotonic()
+            self._last[host] = time.monotonic() + max(wait, 0.0)
+        if wait > 0:
+            time.sleep(wait)
 
     def fetch(self, url: str, *, accept: tuple[str, ...] = TEXT_TYPES) -> FetchResult:
+        self._guard(url)
+        self._pace(url)
         payload = {
             "urls": [url],
             "crawler_config": {
@@ -143,7 +183,10 @@ class Crawl4AIFetcher:
             raise FetchError("crawler unavailable", url) from exc
         if response.status_code >= 400:
             raise FetchError(f"crawler HTTP {response.status_code}", url)
-        body: object = response.json()
+        try:
+            body: object = response.json()
+        except ValueError as exc:
+            raise FetchError("crawler sent an unreadable reply", url) from exc
         results: object = (
             cast(dict[str, Any], body).get("results") if isinstance(body, dict) else None
         )

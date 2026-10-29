@@ -13,6 +13,7 @@ import base64
 import hashlib
 import hmac
 import os
+import threading
 from typing import TYPE_CHECKING, Literal
 
 from cryptography.exceptions import InvalidTag
@@ -79,15 +80,19 @@ class PiiCipher:
         return hmac.new(self._index_key, message, hashlib.sha256).hexdigest()
 
 
-_ciphers: dict[tuple[str, str], "PiiCipher"] = {}
+_ciphers: dict[str, "PiiCipher"] = {}
+_ciphers_lock = threading.Lock()
 
 
 def cipher_for(settings: "Settings") -> "PiiCipher":
-    """The cipher for the configured keys (one instance per key pair)."""
+    """The cipher for the configured keys (one instance per key pair, shared by threads).
+    Cached under a fingerprint of the keys, never the keys themselves."""
     keys = (
         settings.pii_encryption_key.get_secret_value(),
         settings.pii_index_key.get_secret_value(),
     )
-    if keys not in _ciphers:
-        _ciphers[keys] = PiiCipher(decode_key(keys[0]), decode_key(keys[1]))
-    return _ciphers[keys]
+    fingerprint = hashlib.sha256("\x1f".join(keys).encode()).hexdigest()
+    with _ciphers_lock:
+        if fingerprint not in _ciphers:
+            _ciphers[fingerprint] = PiiCipher(decode_key(keys[0]), decode_key(keys[1]))
+        return _ciphers[fingerprint]
