@@ -33,7 +33,8 @@ function Invoke-Checked([string]$What, [scriptblock]$Command) {
 if ($Install -and (-not $Domain -or -not $AcmeEmail)) {
     throw '-Install needs -Domain and -AcmeEmail'
 }
-$dirty = git status --porcelain
+# Untracked files are never shipped (git archive takes HEAD only), so only tracked changes block.
+$dirty = git status --porcelain --untracked-files=no
 if ($dirty) { throw "Commit or stash your changes first:`n$dirty" }
 
 $sha = (git rev-parse --short=12 HEAD).Trim()
