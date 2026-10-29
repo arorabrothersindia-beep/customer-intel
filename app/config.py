@@ -209,6 +209,10 @@ class Settings(BaseSettings):
     # Local model (Ollama, free) for extraction and checking; the pitch stays on the paid
     # model and falls back to the local one. Empty LLM_LOCAL_MODEL sends every task to the
     # routes above ("off" works too); LLM_PITCH_MODEL=ollama/qwen2.5:3b makes it all local.
+    # Message Batches API for list runs: half price, answers usually within the hour. A
+    # single-company lookup always runs live. Off: every call is live.
+    llm_batch_mode: bool = True
+    llm_batch_poll_seconds: int = 60
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_num_ctx: int = 16_384
     ollama_keep_alive: str = "30m"  # keep the model loaded between calls (first load ~100 s)

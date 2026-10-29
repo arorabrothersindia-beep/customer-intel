@@ -25,7 +25,7 @@ from app.llm.router import Budget, CustomerCapError, LLMUnavailableError
 from app.models import Claim, Opportunity, OpportunityClaim, ProductProfile, Report
 from app.reports.erp_facts import ERP_FIELD, add_erp_claims, recency, tailoring
 from app.reports.profile import latest_profile
-from app.research.analyze import is_sensitive, ledger_sink, tenant_month_left
+from app.research.analyze import batch_key_for, is_sensitive, ledger_sink, tenant_month_left
 from app.research.pipeline import StepContext, StepResult
 from app.research.reuse import claim_key, pitch_fingerprint, reuse_pitch
 
@@ -214,6 +214,7 @@ def report_step(ctx: StepContext) -> StepResult:
             prompt_version=PITCH_VERSION,
             budget=budget,
             sink=ledger_sink(ctx),
+            batch_key=batch_key_for(ctx),
         )
     except CustomerCapError:
         return StepResult(gaps=["Per-customer cost cap reached; pitch was skipped"])

@@ -6,9 +6,11 @@ models get no tools, and every answer must validate against a Pydantic schema.
 """
 
 import datetime as dt
+import hashlib
 import json
 import logging
 import time
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -31,6 +33,43 @@ class CustomerCapError(Exception):
 
 class LLMUnavailableError(Exception):
     """No model could produce a valid answer (errors, refusals, invalid JSON)."""
+
+
+class AwaitingBatchError(Exception):
+    """The request went into a Message Batch (half price); the run continues when the batch
+    poller has its answer. Not a failure: the step is simply tried again later."""
+
+
+@dataclass(frozen=True, slots=True)
+class BatchKey:
+    """Which run a batched request belongs to (set only for list runs, never single lookups)."""
+
+    tenant_id: uuid.UUID
+    run_id: uuid.UUID
+    customer_id: uuid.UUID
+
+
+@dataclass(frozen=True, slots=True)
+class BatchAnswer:
+    item_id: uuid.UUID
+    status: Literal["pending", "succeeded", "failed"]
+    completion: "Completion | None" = None
+    error: str | None = None
+
+
+class BatchBroker(Protocol):
+    """Stores batched requests and their answers (app.llm.batch.DbBatchBroker)."""
+
+    def lookup(self, key: BatchKey, request_hash: str) -> BatchAnswer | None: ...
+
+    def enqueue(
+        self, key: BatchKey, request_hash: str, *, task: str, model: str,
+        prompt_version: str, request: dict[str, Any],
+    ) -> None: ...  # fmt: skip
+
+    def mark_charged(self, item_id: uuid.UUID) -> bool:
+        """True only the first time: each answer is charged to the ledger once."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,8 +174,13 @@ class Router:
     (tests); a mapping picks by model name, and a model whose provider is missing is skipped."""
 
     def __init__(
-        self, providers: LLMProvider | Mapping[str, LLMProvider], settings: Settings
+        self,
+        providers: LLMProvider | Mapping[str, LLMProvider],
+        settings: Settings,
+        *,
+        batch: BatchBroker | None = None,
     ) -> None:
+        self.batch = batch
         self.providers: Mapping[str, LLMProvider] | None = (
             providers if isinstance(providers, Mapping) else None
         )
@@ -160,13 +204,15 @@ class Router:
             raise LLMUnavailableError(f"No price configured for {model}")
         return price
 
-    def cost_inr(self, model: str, completion: Completion) -> Decimal:
-        return _cost(self._price(model), completion, self.settings.inr_per_usd)
+    def cost_inr(self, model: str, completion: Completion, *, batch: bool = False) -> Decimal:
+        return _cost(self._price(model), completion, self.settings.inr_per_usd, batch=batch)
 
-    def estimate_inr(self, model: str, input_chars: int, max_tokens: int) -> Decimal:
+    def estimate_inr(
+        self, model: str, input_chars: int, max_tokens: int, *, batch: bool = False
+    ) -> Decimal:
         """Upper-bound estimate before a call: ~3 chars per token, full output budget."""
         guess = Completion("", None, input_tokens=input_chars // 3 + 1, output_tokens=max_tokens)
-        return _cost(self._price(model), guess, self.settings.inr_per_usd)
+        return _cost(self._price(model), guess, self.settings.inr_per_usd, batch=batch)
 
     def run[T: BaseModel](
         self,
@@ -178,7 +224,12 @@ class Router:
         prompt_version: str,
         budget: Budget,
         sink: Callable[[CallLog], None],
+        batch_key: BatchKey | None = None,
     ) -> T:
+        """Ask the task's models in turn until one gives a valid answer. With `batch_key` (a
+        list run) Anthropic requests go through the Message Batches API at half price: the
+        first call queues the request and raises AwaitingBatchError; once the poller has the
+        answer, the same call returns it."""
         route: LLMRoute = self.settings.llm_route(task)
         models: Sequence[str] = [m for m in (route.model, route.fallback_model) if m]
         failed_providers: set[str] = set()
@@ -190,12 +241,46 @@ class Router:
             if provider is None or provider.name in failed_providers:
                 last_error = f"{model}: provider not available"
                 continue
-            estimate = self.estimate_inr(model, input_chars, route.max_tokens)
+            batched = (
+                batch_key is not None and self.batch is not None
+                and provider_for(model) == "anthropic"
+            )  # fmt: skip
+            estimate = self.estimate_inr(model, input_chars, route.max_tokens, batch=batched)
             if budget.month_left_inr is not None and estimate > budget.month_left_inr:
                 raise BudgetExhaustedError("Monthly budget reached")
             if estimate > budget.customer_left_inr:
                 raise CustomerCapError("Per-customer cost cap reached")
             started = time.monotonic()
+            if batched and batch_key is not None and self.batch is not None:
+                request: dict[str, Any] = {
+                    "model": model, "system": system, "content": content, "schema": schema,
+                    "max_tokens": route.max_tokens, "effort": route.effort,
+                }  # fmt: skip
+                request_hash = hashlib.sha256(
+                    json.dumps(request, sort_keys=True).encode()
+                ).hexdigest()
+                answer = self.batch.lookup(batch_key, request_hash)
+                if answer is None:
+                    self.batch.enqueue(batch_key, request_hash, task=task, model=model,
+                                       prompt_version=prompt_version, request=request)  # fmt: skip
+                    raise AwaitingBatchError(task)
+                if answer.status == "pending":
+                    raise AwaitingBatchError(task)
+                if answer.status == "failed" or answer.completion is None:
+                    last_error = f"{model}: batch {answer.error or 'failed'}"
+                    continue  # the next model (e.g. the local one) answers live
+                completion = answer.completion
+                charge = self.batch.mark_charged(answer.item_id)
+                parsed_b, status_b = _parse(output, completion)
+                call = self._log(task, provider, model, prompt_version, completion, started,
+                                 status_b, None, batch=True)  # fmt: skip
+                if charge:  # an answer read again on a later try is not paid for twice
+                    budget.charge(call)
+                    sink(call)
+                if parsed_b is not None:
+                    return parsed_b
+                last_error = f"{model}: {status_b}"
+                continue
             try:
                 completion = provider.complete(
                     model=model,
@@ -246,6 +331,8 @@ class Router:
         started: float,
         status: Literal["ok", "invalid", "refused", "error"],
         error: str | None,
+        *,
+        batch: bool = False,
     ) -> CallLog:
         return CallLog(
             task=task,
@@ -256,7 +343,7 @@ class Router:
             output_tokens=completion.output_tokens if completion else 0,
             cache_read_tokens=completion.cache_read_tokens if completion else 0,
             cache_write_tokens=completion.cache_write_tokens if completion else 0,
-            cost_inr=self.cost_inr(model, completion) if completion else Decimal(0),
+            cost_inr=self.cost_inr(model, completion, batch=batch) if completion else Decimal(0),
             latency_ms=int((time.monotonic() - started) * 1000),
             status=status,
             stop_reason=completion.stop_reason if completion else None,
@@ -264,7 +351,20 @@ class Router:
         )
 
 
-def _cost(price: ModelPrice, completion: Completion, inr_per_usd: Decimal) -> Decimal:
+def _parse[T: BaseModel](
+    output: type[T], completion: Completion
+) -> tuple[T | None, Literal["ok", "invalid", "refused"]]:
+    if completion.stop_reason == "refusal":
+        return None, "refused"
+    try:
+        return output.model_validate_json(completion.text), "ok"
+    except ValidationError:
+        return None, "invalid"  # includes truncation at max_tokens
+
+
+def _cost(
+    price: ModelPrice, completion: Completion, inr_per_usd: Decimal, *, batch: bool = False
+) -> Decimal:
     prompt_tokens = (
         completion.input_tokens + completion.cache_read_tokens + completion.cache_write_tokens
     )
@@ -277,6 +377,8 @@ def _cost(price: ModelPrice, completion: Completion, inr_per_usd: Decimal) -> De
         + Decimal(completion.cache_read_tokens) * in_rate * Decimal("0.1")
         + Decimal(completion.output_tokens) * out_rate
     ) / Decimal(1_000_000)
+    if batch:
+        usd /= 2  # Message Batches API: half price on all tokens
     return (usd * inr_per_usd).quantize(Decimal("0.0001"))
 
 

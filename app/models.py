@@ -266,6 +266,34 @@ class SearchCacheEntry(UUIDPk, Timestamped, TenantScoped, Base):
     hits: Mapped[dict[str, Any]]  # {"hits": [{"url": ..., "title": ...}, ...]}
 
 
+class LLMBatchItem(UUIDPk, Timestamped, TenantScoped, Base):
+    """One request sent through the Message Batches API for a research run, and its answer.
+
+    The run waits (status queued, a later next_attempt_at) while the item is new or submitted;
+    when the poller stores the answer the run resumes, reads it here and is charged once.
+    """
+
+    __tablename__ = "llm_batch_items"
+    __table_args__ = (
+        UniqueConstraint("run_id", "request_hash", name="uq_llm_batch_items_run_request"),
+        Index("ix_llm_batch_items_status", "status"),
+    )
+
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("research_runs.id", ondelete="CASCADE"))
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    task: Mapped[str] = mapped_column(String(30))
+    model: Mapped[str] = mapped_column(String(60))
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    request: Mapped[dict[str, Any] | None]  # cleared once answered: page text is not kept twice
+    status: Mapped[str] = mapped_column(String(12), default="new")  # new|submitted|succeeded|failed
+    batch_id: Mapped[str | None] = mapped_column(String(80))
+    answer: Mapped[dict[str, Any] | None]  # text, stop_reason and token counts
+    error: Mapped[str | None] = mapped_column(String(60))
+    charged: Mapped[bool] = mapped_column(default=False)
+    answered_at: Mapped[dt.datetime | None]
+
+
 class ResearchRun(UUIDPk, Timestamped, TenantScoped, Base):
     """One customer's pass through the pipeline; also the job-queue row."""
 

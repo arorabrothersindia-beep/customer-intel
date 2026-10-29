@@ -19,7 +19,7 @@ from app import audit
 from app.config import Settings, get_settings
 from app.crawl.fetcher import PageFetcher
 from app.db.session import system_session, tenant_session
-from app.llm.router import BudgetExhaustedError, Router
+from app.llm.router import AwaitingBatchError, BudgetExhaustedError, Router
 from app.models import (
     Customer,
     ImportBatch,
@@ -460,6 +460,19 @@ def _run_steps(
             db.rollback()
             _trace(db, run, name, started, clock, "budget")
             _pause_for_budget(db, run, batch, "Monthly budget reached")
+            return
+        except AwaitingBatchError:
+            # The step's model request is in a Message Batch: try the step again once the
+            # poller has the answer (it wakes the run). Not an attempt, not a failure.
+            db.rollback()
+            spent = step_spend(db, run.id, started)  # answers already read are charged
+            run.cost_inr += spent
+            _trace(db, run, name, started, clock, "stopped", cost_inr=spent)
+            run.status = "queued"
+            run.attempts = max(run.attempts - 1, 0)
+            run.next_attempt_at = _now() + dt.timedelta(seconds=settings.llm_batch_poll_seconds * 5)
+            _release(run)
+            db.commit()
             return
         except Exception as exc:
             db.rollback()

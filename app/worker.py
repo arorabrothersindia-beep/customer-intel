@@ -19,6 +19,7 @@ from app.admin.retention import run_retention
 from app.config import Settings, get_settings
 from app.crawl.fetcher import Fetcher, PageFetcher
 from app.db.session import system_session
+from app.llm.batch import BatchClient, DbBatchBroker, poll_batches
 from app.llm.ollama_provider import OllamaProvider
 from app.llm.router import LLMProvider, Router
 from app.ops import alerts, health
@@ -77,7 +78,20 @@ def make_router(settings: Settings) -> Router | None:
                 "docker compose up -d worker",
                 exc,
             )
-    return Router(providers, settings) if providers else None
+    if not providers:
+        return None
+    batches = settings.llm_batch_mode and "anthropic" in providers
+    return Router(providers, settings, batch=DbBatchBroker() if batches else None)
+
+
+def make_batch_client(settings: Settings) -> "BatchClient | None":
+    if not settings.llm_batch_mode or settings.anthropic_api_key is None:
+        return None
+    try:
+        from app.llm.anthropic_provider import AnthropicBatches
+    except ImportError:
+        return None
+    return AnthropicBatches(settings.anthropic_api_key.get_secret_value())
 
 
 def drain(
@@ -193,12 +207,22 @@ def main() -> None:
             log.info("SI-4 second-source audit: %s", audit_second_source(db, settings, sources))
             log.info("SI-5 permalink spot-check: %s", spot_check_permalinks(db, settings, fetcher))
 
+    batch_client = make_batch_client(settings)
+
+    def _batches() -> None:
+        if batch_client is not None:
+            counts = poll_batches(batch_client)
+            if any(counts.values()):
+                log.info("message batches: %s", counts)
+
+    batching = _Every(settings.llm_batch_poll_seconds, "message batches")
     heartbeat = _Every(settings.worker_heartbeat_seconds, "heartbeat")
     integrity = _Every(INTEGRITY_INTERVAL_SECONDS, "integrity checks")
     alerting = _Every(ALERT_INTERVAL_SECONDS, "alert check")
     retention = _Every(RETENTION_INTERVAL_SECONDS, "retention job")  # FR-24
     while not stop.is_set():
         heartbeat(_beat)
+        batching(_batches)
         alerting(_alerts)
         integrity(_integrity)
         retention(lambda: log.info("retention: %s", run_retention()))

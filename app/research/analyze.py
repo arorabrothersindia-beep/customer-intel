@@ -29,8 +29,24 @@ from app.admin import settings as tenant_settings
 from app.crawl.site import normalize as normalize_url
 from app.crawl.site import priority as crawl_priority
 from app.db.session import system_session
-from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableError, Router
-from app.models import Claim, Evidence, LLMCall, SocialAccount, SocialPost, Source, Tenant
+from app.llm.router import (
+    BatchKey,
+    Budget,
+    CallLog,
+    CustomerCapError,
+    LLMUnavailableError,
+    Router,
+)
+from app.models import (
+    Claim,
+    Evidence,
+    ImportBatch,
+    LLMCall,
+    SocialAccount,
+    SocialPost,
+    Source,
+    Tenant,
+)
 from app.reports.view import evidence_for
 from app.research import prompts
 from app.research.budget import month_left
@@ -201,11 +217,12 @@ def analyze_step(ctx: StepContext) -> StepResult:
             prompt_version=prompts.EXTRACT_VERSION,
             budget=budget,
             sink=sink,
+            batch_key=batch_key_for(ctx),
         )
         claims = _check_quotes(extracted.claims[:MAX_CLAIMS], by_id, ctx.customer.company_name)
         tone = _tone(ctx, extracted.tone, by_id)
         try:
-            _verify(ctx.llm, claims, budget, sink)
+            _verify(ctx.llm, claims, budget, sink, batch_key_for(ctx))
         except (LLMUnavailableError, CustomerCapError):
             # Keep what was extracted, all unverified: never pitched, still auditable.
             for claim in claims:
@@ -318,7 +335,13 @@ def _check_quotes(
     return checked
 
 
-def _verify(router: Router, claims: list[_Checked], budget: Budget, sink: Sink) -> None:
+def _verify(
+    router: Router,
+    claims: list[_Checked],
+    budget: Budget,
+    sink: Sink,
+    batch_key: BatchKey | None = None,
+) -> None:
     candidates = [c for c in claims if c.has_valid_quote]
     if not candidates:
         return
@@ -334,6 +357,7 @@ def _verify(router: Router, claims: list[_Checked], budget: Budget, sink: Sink) 
         prompt_version=prompts.VERIFY_VERSION,
         budget=budget,
         sink=sink,
+        batch_key=batch_key,
     )
     verdicts = {r.claim: r for r in result.results}
     for number, claim in enumerate(candidates, start=1):
@@ -403,6 +427,7 @@ def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> No
         prompt_version=prompts.IMAGES_VERSION,
         budget=budget,
         sink=sink,
+        batch_key=batch_key_for(ctx),
     )
     by_id = {d.id: d for d in with_images}
     now = dt.datetime.now(dt.UTC)
@@ -485,6 +510,17 @@ def content_stats(ctx: StepContext) -> dict[str, Any]:
 def tenant_month_left(ctx: StepContext) -> Decimal | None:
     tenant = ctx.db.get(Tenant, ctx.customer.tenant_id)
     return month_left(ctx.db, tenant) if tenant is not None else None
+
+
+def batch_key_for(ctx: StepContext) -> BatchKey | None:
+    """List runs send model requests through the Message Batches API (half price); a single
+    company looked up on its own is answered live."""
+    if not ctx.settings.llm_batch_mode:
+        return None
+    batch = ctx.db.get(ImportBatch, ctx.run.batch_id)
+    if batch is None or batch.row_count <= 1:
+        return None
+    return BatchKey(ctx.customer.tenant_id, ctx.run.id, ctx.customer.id)
 
 
 def ledger_sink(ctx: StepContext) -> Sink:
