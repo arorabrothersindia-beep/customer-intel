@@ -484,3 +484,28 @@ def test_an_unchanged_pitch_is_reused_not_paid_again(cipher: PiiCipher) -> None:
         assert second.dropped["reused_from_version"] == 1
         opps = db.scalars(select(Opportunity).where(Opportunity.report_id == second.id)).all()
         assert [o.product_ref for o in sorted(opps, key=lambda o: o.rank)] == ["LGD-SOL", "LGD-MEL"]
+
+
+def test_a_pitch_without_talking_points_is_asked_for_again(cipher: PiiCipher) -> None:
+    from app.reports.generate import RETRY_NOTE
+
+    class OpenerOnly(PitchModel):
+        def complete(self, **kw: Any) -> Completion:
+            done = super().complete(**kw)
+            if len(self.requests) == 1:  # the first answer leaves out the talking points
+                data = json.loads(done.text)
+                data["talking_points"] = []
+                return Completion(json.dumps(data), "end_turn", 400, 300)
+            return done
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    seed_customer_with_claims(seed, cipher)
+    save_profile_via_ui(_client("admin@lgd.test"))
+    model = OpenerOnly()
+    run_pipeline(model)
+
+    assert len(model.requests) == 2
+    assert RETRY_NOTE.strip() in model.requests[1]["content"][0]["text"]
+    with system_session() as db:
+        report = db.scalars(select(Report)).one()
+    assert len((report.pitch or {})["talking_points"]) >= 2

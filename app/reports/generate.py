@@ -36,6 +36,12 @@ MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
 PERSONAL_POINTS = 3
+MIN_POINTS = 3  # fewer talking points than this, with enough verified facts, is asked again
+RETRY_NOTE = (
+    "\n\nYour previous answer left out the talking points. Write the complete pitch: 5 to 8"
+    " talking points, exactly 3 personal points and a call script of 4 to 6 lines, each line"
+    " citing at least one verified fact."
+)
 MAX_SCRIPT_LINES = 6
 # Parts of the pitch where every line must cite at least one verified fact (the pitch audit).
 AUDITED_PARTS = ("opener", "talking_points", "personal_points", "call_script")
@@ -209,21 +215,21 @@ def report_step(ctx: StepContext) -> StepResult:
                 answered_by.append(call.model)
             ledger(call)
 
-        out = ctx.llm.run(
-            "pitch",
-            system=PITCH_SYSTEM,
-            content=[
-                {
-                    "type": "text",
-                    "text": build_prompt(claims, profile, guidance),
-                }
-            ],
-            output=PitchOut,
-            prompt_version=PITCH_VERSION,
-            budget=budget,
-            sink=sink,
-            batch_key=batch_key_for(ctx),
-        )
+        prompt = build_prompt(claims, profile, guidance)
+
+        def ask(text: str) -> PitchOut:
+            return ctx.llm.run(  # type: ignore[union-attr]  # checked above
+                "pitch", system=PITCH_SYSTEM, content=[{"type": "text", "text": text}],
+                output=PitchOut, prompt_version=PITCH_VERSION, budget=budget, sink=sink,
+                batch_key=batch_key_for(ctx),
+            )  # fmt: skip
+
+        out = ask(prompt)
+        verified = sum(1 for c in claims.values() if c.status == "verified")
+        if len(out.talking_points) < MIN_POINTS and verified >= MIN_POINTS:
+            # Found on Finn's run: Sonnet sometimes answered with an opener only, despite 12
+            # verified facts. Ask once more, saying what was missing.
+            out = ask(prompt + RETRY_NOTE)
     except CustomerCapError:
         return StepResult(gaps=["Per-customer cost cap reached; pitch was skipped"])
     except LLMUnavailableError:
