@@ -284,6 +284,17 @@ class ResearchRun(UUIDPk, Timestamped, TenantScoped, Base):
     locked_by: Mapped[str | None] = mapped_column(String(100))
     lease_until: Mapped[dt.datetime | None]
     cost_inr: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=Decimal(0))
+    # run.cost_inr when a person last re-ran it (review, refresh, regenerate): the
+    # per-customer cap applies to each such pass; automatic retries stay in the same pass.
+    pass_base_inr: Mapped[Decimal] = mapped_column(
+        Numeric(10, 4), default=Decimal(0), server_default="0"
+    )
+
+    @property
+    def pass_cost_inr(self) -> Decimal:
+        """Spent since a person last re-ran this customer (what the per-customer cap counts)."""
+        return (self.cost_inr or Decimal(0)) - (self.pass_base_inr or Decimal(0))
+
     started_at: Mapped[dt.datetime | None]
     finished_at: Mapped[dt.datetime | None]
     error: Mapped[str | None] = mapped_column(String(500))

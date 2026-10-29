@@ -15,6 +15,7 @@ from app.config import Settings
 from app.crawl.extract import PageFacts, extract
 from app.crawl.fetcher import FetchError, FetchResult, PageFetcher, decode_body
 from app.crawl.site import Crawl4AIFetcher, crawl_site, normalize
+from app.db.session import system_session
 from app.llm.router import Router
 from app.models import Customer, ProviderCall, ResearchRun, RunStatus, SocialAccount, Source
 from app.pii.crypto import cipher_for
@@ -77,15 +78,17 @@ def website_step(ctx: StepContext) -> StepResult:
         hints=hints,  # matched on this server only; never sent anywhere
         terms=ctx.settings.search_trade_terms,
     )
-    for call in result.searches:  # billable like any source call, and counted in the budget
-        ctx.db.add(
-            ProviderCall(
-                tenant_id=customer.tenant_id, run_id=ctx.run.id, customer_id=customer.id,
-                platform="web", adapter=call.adapter, operation="search", results=call.results,
-                units=1, cost_inr=call.cost_inr, latency_ms=call.latency_ms, status=call.status,
-                error_kind=call.error_kind,
-            )
-        )  # fmt: skip
+    # Billable like any source call and counted in the budget. Written in its own transaction:
+    # a search is paid for even if this step later fails and rolls back.
+    record_provider_calls([
+        ProviderCall(
+            tenant_id=customer.tenant_id, run_id=ctx.run.id, customer_id=customer.id,
+            platform="web", adapter=call.adapter, operation="search", results=call.results,
+            units=1, cost_inr=call.cost_inr, latency_ms=call.latency_ms, status=call.status,
+            error_kind=call.error_kind,
+        )
+        for call in result.searches
+    ])  # fmt: skip
     if result.page is not None:
         _capture(
             ctx, result.page, result.facts or extract(result.page.text(), result.page.final_url)
@@ -108,6 +111,15 @@ def website_step(ctx: StepContext) -> StepResult:
         # No usable site: the remaining steps skip the web and the brief uses ERP facts only.
         return StepResult(cost_inr=cost, gaps=gaps or ["No website confirmed"])
     return StepResult(cost_inr=cost, gaps=gaps)
+
+
+def record_provider_calls(rows: list[ProviderCall]) -> None:
+    """Write provider-call ledger rows at once, outside the step's transaction."""
+    if not rows:
+        return
+    with system_session() as db:
+        db.add_all(rows)
+        db.commit()
 
 
 def _capture(ctx: StepContext, page: FetchResult, facts: PageFacts) -> Source:

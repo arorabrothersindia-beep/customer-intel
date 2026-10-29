@@ -8,7 +8,7 @@ to a person in Review.
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
@@ -57,6 +57,7 @@ class SearchCall:
     latency_ms: int
     status: str
     error_kind: str | None = None
+    prior: tuple["SearchCall", ...] = ()  # earlier calls in a fallback chain, to log as well
 
 
 class WebSearch(Protocol):
@@ -256,12 +257,14 @@ class FallbackSearch:
 
     def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
         try:
-            hits, call = self._primary.search(query, country=country)
+            hits, first = self._primary.search(query, country=country)
             if hits:
-                return hits, call
+                return hits, first
         except SearchError:
-            pass
-        return self._backup.search(query, country=country)
+            first = SearchCall(self._primary.name, 0, Decimal(0), 0, "error", "unavailable")
+        hits, call = self._backup.search(query, country=country)
+        # The main search may have been billed even when it found nothing: log both.
+        return hits, replace(call, prior=(first, *call.prior))
 
 
 _PROVIDERS: dict[str, type[_HttpSearch]] = {

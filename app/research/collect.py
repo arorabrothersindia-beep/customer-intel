@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.admin import settings as tenant_settings
 from app.models import ProviderCall, SocialAccount, SocialPost
-from app.research.pipeline import StepContext, StepResult
+from app.research.pipeline import StepContext, StepResult, record_provider_calls
 from app.social.urls import COLLECTABLE
 from app.sources.base import Post, ProfileTarget
 from app.sources.chain import CollectResult, collect
@@ -39,7 +39,7 @@ def collect_step(ctx: StepContext) -> StepResult:
     for account in accounts:
         if account.collected_at is not None and account.collected_at >= fresh_after:
             continue  # 30-day cache (FR-22); a manual refresh clears collected_at
-        budget = cap - ctx.run.cost_inr - spent
+        budget = cap - ctx.run.pass_cost_inr - spent
         result = collect(
             [
                 a
@@ -60,23 +60,16 @@ def collect_step(ctx: StepContext) -> StepResult:
 
 
 def _log_calls(ctx: StepContext, account: SocialAccount, result: CollectResult) -> None:
-    for call in result.calls:
-        ctx.db.add(
-            ProviderCall(
-                tenant_id=account.tenant_id,
-                run_id=ctx.run.id,
-                customer_id=account.customer_id,
-                platform=account.platform,
-                adapter=call.adapter,
-                operation=call.operation,
-                results=call.results,
-                units=call.units,
-                cost_inr=call.cost_inr,
-                latency_ms=call.latency_ms,
-                status=call.status,
-                error_kind=call.error_kind,
-            )
+    # Own transaction: the calls were paid for even if this step later rolls back.
+    record_provider_calls([
+        ProviderCall(
+            tenant_id=account.tenant_id, run_id=ctx.run.id, customer_id=account.customer_id,
+            platform=account.platform, adapter=call.adapter, operation=call.operation,
+            results=call.results, units=call.units, cost_inr=call.cost_inr,
+            latency_ms=call.latency_ms, status=call.status, error_kind=call.error_kind,
         )
+        for call in result.calls
+    ])  # fmt: skip
 
 
 def _apply(

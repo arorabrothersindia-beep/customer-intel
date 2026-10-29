@@ -86,8 +86,8 @@ def _search_candidates(
         return [], [failed], "Website search failed; add the website in Review"
     urls = website_candidates(hits)
     if not urls:
-        return [], [call], "Website search found no site of its own for this company"
-    return [(url, "search") for url in urls], [call], None
+        return [], [*call.prior, call], "Website search found no site of its own for this company"
+    return [(url, "search") for url in urls], [*call.prior, call], None
 
 
 def resolve_website(

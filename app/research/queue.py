@@ -23,6 +23,8 @@ from app.llm.router import BudgetExhaustedError, Router
 from app.models import (
     Customer,
     ImportBatch,
+    LLMCall,
+    ProviderCall,
     ResearchRun,
     ResearchStatus,
     RunStep,
@@ -267,6 +269,7 @@ def _rerun_from(
     run.status = "queued"
     run.step = after_step
     run.attempts = 0
+    run.pass_base_inr = run.cost_inr  # a new pass: the per-customer cap starts again
     run.next_attempt_at = _now()
     run.finished_at = None
     batch = db.get(ImportBatch, run.batch_id)
@@ -319,6 +322,7 @@ def requeue_after_review(db: Session, *, customer: Customer) -> None:
     # Everything after the website step uses the site: a run that finished from ERP facts
     # alone redoes crawl, social, analysis and the report with the confirmed site.
     run.step = "website"
+    run.pass_base_inr = run.cost_inr  # a new pass: the per-customer cap starts again
     run.next_attempt_at = _now()
     run.finished_at = None
     batch = db.get(ImportBatch, run.batch_id)
@@ -459,7 +463,14 @@ def _run_steps(
             return
         except Exception as exc:
             db.rollback()
-            _trace(db, run, name, started, clock, "failed", error_kind=type(exc).__name__)
+            # Paid calls are written to the ledger as they happen; a failed step's spend still
+            # counts toward the run, so caps hold and a retry is not a free second try.
+            spent = step_spend(db, run.id, started)
+            run.cost_inr += spent
+            _trace(
+                db, run, name, started, clock, "failed", cost_inr=spent,
+                error_kind=type(exc).__name__,
+            )  # fmt: skip
             db.commit()
             raise
         _trace(
@@ -489,6 +500,19 @@ def _run_steps(
     run.finished_at = _now()
     _release(run)
     db.commit()
+
+
+def step_spend(db: Session, run_id: uuid.UUID, since: dt.datetime) -> Decimal:
+    """Spend the ledger recorded for this run since `since` (LLM and provider calls)."""
+    total = Decimal(0)
+    for table in (LLMCall, ProviderCall):
+        value = db.scalar(
+            select(func.coalesce(func.sum(table.cost_inr), 0)).where(
+                table.run_id == run_id, table.created_at >= since
+            )
+        )
+        total += Decimal(value or 0)
+    return total
 
 
 def _trace(

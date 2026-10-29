@@ -9,12 +9,15 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.crawl.fetcher import FetchResult
 from app.db.session import system_session, tenant_session
-from app.models import Customer, ImportBatch, ResearchRun
+from app.llm.router import CallLog
+from app.models import Customer, ImportBatch, ResearchRun, RunStep
+from app.research.analyze import ledger_sink
 from app.research.pipeline import Step, StepContext, StepResult
 from app.research.queue import (
     BatchControlError,
     claim_next,
     process_run,
+    regenerate_report,
     requeue_after_review,
     set_research_status,
     start_research,
@@ -332,3 +335,52 @@ def test_workers_never_touch_paused_batches() -> None:
     _control(seed, batch_id, "pause")
 
     assert claim_next("w1", get_settings()) is None
+
+
+def test_a_failed_steps_spend_counts_toward_the_run() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
+    settings = get_settings()
+
+    def pays_then_fails(ctx: StepContext) -> StepResult:
+        ledger_sink(ctx)(
+            CallLog(task="extract", provider="fake", model="m", prompt_version="v",
+                    input_tokens=10, output_tokens=5, cache_read_tokens=0,
+                    cache_write_tokens=0, cost_inr=Decimal("2.5"), latency_ms=1,
+                    status="ok")
+        )  # fmt: skip
+        raise RuntimeError("model answer could not be stored")
+
+    run_id = claim_next("w1", settings)
+    assert run_id is not None
+    process_run(run_id, worker_id="w1", fetcher=NoFetch(), settings=settings,
+                steps=[("analyze", pays_then_fails)])  # fmt: skip
+
+    with system_session() as db:
+        run = db.get(ResearchRun, run_id)
+        assert run is not None
+        assert run.status == "queued"  # retried later
+        assert run.cost_inr == Decimal("2.5")  # the paid call is not lost with the rollback
+        failed = db.scalars(select(RunStep).where(RunStep.run_id == run_id)).one()
+        assert (failed.outcome, failed.cost_inr) == ("failed", Decimal("2.5"))
+
+
+def test_a_person_rerunning_starts_a_new_cap_pass() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
+    counter: Counter[str] = Counter()
+    drain_steps(counting_steps(counter, cost=Decimal("12")))
+    with system_session() as db:
+        run = db.scalars(select(ResearchRun)).one()
+        assert (run.cost_inr, run.pass_cost_inr) == (Decimal("24"), Decimal("24"))
+
+    with tenant_session(seed.tenant_id) as db:
+        customer = db.scalars(select(Customer)).one()
+        assert regenerate_report(db, customer=customer, user_id=seed.admin_id, ip=None)
+        db.commit()
+    with system_session() as db:
+        run = db.scalars(select(ResearchRun)).one()
+        # The whole run's spend stays on record; the cap counts from here.
+        assert (run.cost_inr, run.pass_cost_inr) == (Decimal("24"), Decimal(0))
