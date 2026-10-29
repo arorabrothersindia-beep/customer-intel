@@ -23,10 +23,12 @@ class OllamaProvider:
         base_url: str,
         *,
         num_ctx: int = 16_384,
+        keep_alive: str = "30m",
         timeout: float = 600.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self._num_ctx = num_ctx
+        self._keep_alive = keep_alive
         self._client = httpx.Client(
             base_url=base_url.rstrip("/"), timeout=timeout, transport=transport
         )
@@ -65,6 +67,7 @@ class OllamaProvider:
             "messages": [{"role": "system", "content": system}, message],
             "format": schema,
             "stream": False,
+            "keep_alive": self._keep_alive,
             "options": {"num_predict": max_tokens, "num_ctx": self._num_ctx, "temperature": 0},
         }
         try:

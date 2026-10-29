@@ -101,10 +101,10 @@ class Settings(BaseSettings):
     crawler_max_bytes: int = 2 * 1024 * 1024
     crawler_timeout_seconds: float = 15.0
     crawler_max_redirects: int = 5
-    crawler_domain_interval_seconds: float = 2.0
+    crawler_domain_interval_seconds: float = 1.0  # one request a second per site
 
     # Worker / queue
-    worker_concurrency: int = 5
+    worker_concurrency: int = 8
     run_lease_seconds: int = 300
     run_max_attempts: int = 3
 
@@ -148,7 +148,8 @@ class Settings(BaseSettings):
     research_individuals: bool = False
 
     # Website crawl: same site only, best pages first (about, products, services, contact).
-    crawl_max_pages: int = Field(default=30, ge=1, le=30)
+    # Analysis reads the best 10 pages, so 12 covers them with a little slack (30 at most).
+    crawl_max_pages: int = Field(default=12, ge=1, le=30)
     crawler_backend: Literal["http", "crawl4ai"] = "http"  # crawl4ai renders JavaScript
     crawl4ai_url: str = "http://127.0.0.1:11235"  # its Docker image, reached over HTTP
 
@@ -195,6 +196,7 @@ class Settings(BaseSettings):
     # routes above ("off" works too); LLM_PITCH_MODEL=ollama/qwen2.5:3b makes it all local.
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_num_ctx: int = 16_384
+    ollama_keep_alive: str = "30m"  # keep the model loaded between calls (first load ~100 s)
     llm_local_model: str = "ollama/qwen2.5:3b"
     llm_local_vision_model: str = ""  # e.g. ollama/qwen2.5vl:3b; empty: images use the route
     llm_pitch_model: str = ""  # empty: the "pitch" route's model

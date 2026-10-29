@@ -55,7 +55,11 @@ def make_router(settings: Settings) -> Router | None:
         or settings.llm_local_vision_model
         or (settings.llm_pitch_model.startswith("ollama/"))
     ):
-        providers["ollama"] = OllamaProvider(settings.ollama_url, num_ctx=settings.ollama_num_ctx)
+        providers["ollama"] = OllamaProvider(
+            settings.ollama_url,
+            num_ctx=settings.ollama_num_ctx,
+            keep_alive=settings.ollama_keep_alive,
+        )
     if settings.anthropic_api_key is not None:
         # Imported only when a key is set: the SDK ships a compiled helper (jiter) that
         # Windows Smart App Control may block, and the rest of the worker must still run.

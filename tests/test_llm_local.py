@@ -106,6 +106,7 @@ def test_ollama_provider_sends_the_schema_and_reads_usage() -> None:
     assert body["model"] == "qwen2.5:3b"
     assert body["format"] == schema
     assert body["stream"] is False
+    assert body["keep_alive"] == "30m"  # stays loaded: the first load takes about 100 s
     assert body["options"]["num_ctx"] == 4096
     assert body["messages"][0] == {"role": "system", "content": "sys"}
 
