@@ -25,15 +25,14 @@ dependencies = [
     "python-docx>=1.1",
     "weasyprint>=63",
     "segno>=1.6",
-    "yt-dlp>=2025.1,<2026.10",
-    "ddgs==9.16.0",
+    "yt-dlp>=2026.10.26",  # YouTube changes often: keep this current, never cap it
+    "ddgs==9.16.1",
     "instaloader>=4.14,<5",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "httpx2>=0.1",
     "ruff>=0.8",
     "pyright>=1.1.390",
     "pip-audit>=2.7",
