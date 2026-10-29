@@ -1,7 +1,11 @@
 # Production stack: Caddy (HTTPS) -> app, plus worker, Postgres and encrypted off-server
 # backups. Run from this folder with the shared .env beside it (see docs/RUNBOOK.md):
 #   docker compose -p customer-intel -f compose.prod.yml up -d --build
-# Only Caddy publishes ports. Postgres and the app are reachable inside the stack only.
+# Only Caddy publishes public ports. Postgres and the app are reachable inside the stack only.
+# Optional services start when their profile is listed in COMPOSE_PROFILES in .env:
+#   monitoring  Uptime Kuma, on 127.0.0.1:3001 only (open it through an SSH tunnel)
+#   search      SearXNG, the free website search (SEARCH_PROVIDER=searxng)
+#   local-llm   Ollama, the free local model (LLM_LOCAL_MODEL=ollama/<tag>); CPU only here
 
 x-logging: &logging
   driver: json-file
@@ -107,8 +111,45 @@ services:
         condition: service_healthy
     logging: *logging
 
+  # Checks /healthz, /healthz/worker, SearXNG and Ollama from inside the stack and the public
+  # URL from outside it (docs/RUNBOOK.md, "Monitoring"). Not published beyond the server
+  # itself, so it needs no Caddy route: ssh -L 3001:127.0.0.1:3001 root@<vps>.
+  uptime-kuma:
+    image: louislam/uptime-kuma:2.5.7-slim-rootless
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - kuma_data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  searxng:
+    image: searxng/searxng:2026.10.13-22c64b8d3
+    profiles: ["search"]
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+    volumes:
+      - ./searxng:/etc/searxng
+    logging: *logging
+
+  ollama:
+    image: ollama/ollama:0.40.12
+    profiles: ["local-llm"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+    volumes:
+      - ollama_data:/root/.ollama
+    logging: *logging
+
 volumes:
   pgdata:
   caddy_data:
   caddy_config:
   backup_work:
+  kuma_data:
+  ollama_data:

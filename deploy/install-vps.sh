@@ -52,6 +52,7 @@ else
       -e "s|^PII_ENCRYPTION_KEY=__generated__|PII_ENCRYPTION_KEY=$(key)|" \
       -e "s|^PII_INDEX_KEY=__generated__|PII_INDEX_KEY=$(key)|" \
       -e "s|^RESTIC_PASSWORD=__generated__|RESTIC_PASSWORD=$(openssl rand -base64 33)|" \
+      -e "s|^SEARXNG_SECRET=__generated__|SEARXNG_SECRET=$(openssl rand -hex 32)|" \
       "$here/env.prod.example" > "$env_file"
   chmod 600 "$env_file"
   cat <<MSG
@@ -60,7 +61,9 @@ Wrote $env_file with new secrets.
 NOW, before importing any customer data:
   1. Copy PII_ENCRYPTION_KEY, PII_INDEX_KEY and RESTIC_PASSWORD into your password manager.
   2. Set RESTIC_REPOSITORY (and its credentials) for off-server backups.
-  3. Optionally set ALERT_WEBHOOK_URL and BACKUP_PING_URL.
+  3. Set SEARCH_API_KEY (Serper) and ANTHROPIC_API_KEY, or switch to the free options
+     described next to them.
+  4. Optionally set ALERT_WEBHOOK_URL and BACKUP_PING_URL.
      nano $env_file
 MSG
 fi
