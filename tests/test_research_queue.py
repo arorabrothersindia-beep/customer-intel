@@ -384,3 +384,32 @@ def test_a_person_rerunning_starts_a_new_cap_pass() -> None:
         run = db.scalars(select(ResearchRun)).one()
         # The whole run's spend stays on record; the cap counts from here.
         assert (run.cost_inr, run.pass_cost_inr) == (Decimal("24"), Decimal(0))
+
+
+def test_a_long_step_keeps_its_lease_so_no_one_else_claims_the_run() -> None:
+    import threading
+    import time
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
+    settings = get_settings().model_copy(update={"run_lease_seconds": 3})
+    stolen: list[uuid.UUID | None] = []
+
+    def slow(ctx: StepContext) -> StepResult:
+        time.sleep(5)  # longer than the lease
+        return StepResult()
+
+    def thief() -> None:
+        time.sleep(4)  # after the original lease would have run out
+        stolen.append(claim_next("w2", settings))
+
+    run_id = claim_next("w1", settings)
+    assert run_id is not None
+    other = threading.Thread(target=thief)
+    other.start()
+    process_run(run_id, worker_id="w1", fetcher=NoFetch(), settings=settings,
+                steps=[("slow", slow)])  # fmt: skip
+    other.join()
+    assert stolen == [None]
+    assert _statuses(batch_id) == Counter({"done": 1})

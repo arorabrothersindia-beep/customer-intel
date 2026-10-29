@@ -7,9 +7,11 @@ completed step. Batch controls (pause, resume, cancel, budget cap) are checked b
 
 import datetime as dt
 import logging
+import threading
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 from decimal import Decimal
 
 from sqlalchemy import func, or_, select, update
@@ -370,6 +372,41 @@ def claim_next(worker_id: str, settings: Settings) -> uuid.UUID | None:
         return run.id
 
 
+@contextmanager
+def _lease_kept(run_id: uuid.UUID, worker_id: str, settings: Settings) -> Generator[None]:
+    """Renew this worker's lease on the run while a step is working on it.
+
+    The lease used to be renewed only between steps, so a step longer than the lease (a slow
+    local model call took 25 minutes) let a second thread claim the same run and both wrote a
+    report with the same version. A small thread now extends it every third of the lease.
+    """
+    done = threading.Event()
+    every = max(settings.run_lease_seconds / 3, 1.0)
+
+    def renew() -> None:
+        while not done.wait(every):
+            try:
+                with system_session() as db:
+                    db.execute(
+                        update(ResearchRun)
+                        .where(ResearchRun.id == run_id, ResearchRun.locked_by == worker_id)
+                        .values(
+                            lease_until=_now() + dt.timedelta(seconds=settings.run_lease_seconds)
+                        )
+                    )
+                    db.commit()
+            except Exception:  # a database blip: try again at the next tick
+                log.warning("could not renew the lease on run %s", run_id)
+
+    thread = threading.Thread(target=renew, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join(timeout=5)
+
+
 def process_run(
     run_id: uuid.UUID,
     *,
@@ -384,7 +421,7 @@ def process_run(
         tenant_id = db.scalar(select(ResearchRun.tenant_id).where(ResearchRun.id == run_id))
     if tenant_id is None:
         return
-    with tenant_session(tenant_id) as db:
+    with tenant_session(tenant_id) as db, _lease_kept(run_id, worker_id, settings):
         run = db.get(ResearchRun, run_id)
         if run is None or run.locked_by != worker_id:
             return
