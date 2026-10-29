@@ -247,6 +247,15 @@ def _budget_exhausted(db: Session, batch: ImportBatch) -> bool:
     return batch_spent(db, batch) >= batch.budget_cap_inr
 
 
+def _latest_run(db: Session, customer_id: uuid.UUID) -> ResearchRun | None:
+    return db.scalar(
+        select(ResearchRun)
+        .where(ResearchRun.customer_id == customer_id)
+        .order_by(ResearchRun.created_at.desc())
+        .limit(1)
+    )
+
+
 def _rerun_from(
     db: Session,
     *,
@@ -256,17 +265,14 @@ def _rerun_from(
     user_id: uuid.UUID,
     ip: str | None,
 ) -> bool:
-    """Requeue the customer's latest finished run to continue after `after_step`.
+    """Requeue the customer's latest run to continue after `after_step`.
 
-    Returns False when the customer has no finished run to continue from.
+    Returns False when there is no run, or the latest one is still queued or running: an
+    older finished run is never revived next to it (two runs of one customer would both
+    write a report with the same version).
     """
-    run = db.scalar(
-        select(ResearchRun)
-        .where(ResearchRun.customer_id == customer.id, ResearchRun.status.in_(TERMINAL))
-        .order_by(ResearchRun.created_at.desc())
-        .limit(1)
-    )
-    if run is None or run.status == "cancelled":
+    run = _latest_run(db, customer.id)
+    if run is None or run.status not in TERMINAL or run.status == "cancelled":
         return False
     run.status = "queued"
     run.step = after_step
@@ -310,16 +316,9 @@ def regenerate_report(
 
 def requeue_after_review(db: Session, *, customer: Customer) -> None:
     """A lead resolved the review item: continue that customer's run after its last step."""
-    run = db.scalar(
-        select(ResearchRun)
-        .where(
-            ResearchRun.customer_id == customer.id, ResearchRun.status.in_(("review", "partial"))
-        )
-        .order_by(ResearchRun.created_at.desc())
-        .limit(1)
-    )
-    if run is None:
-        return
+    run = _latest_run(db, customer.id)
+    if run is None or run.status not in ("review", "partial"):
+        return  # nothing waiting, or a newer run is already on its way
     run.status = "queued"
     # Everything after the website step uses the site: a run that finished from ERP facts
     # alone redoes crawl, social, analysis and the report with the confirmed site.

@@ -413,3 +413,24 @@ def test_a_long_step_keeps_its_lease_so_no_one_else_claims_the_run() -> None:
     other.join()
     assert stolen == [None]
     assert _statuses(batch_id) == Counter({"done": 1})
+
+
+def test_rerun_never_revives_an_older_run_beside_a_busy_one() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 1)
+    start_batch(seed, batch_id)
+    drain_steps(counting_steps(Counter()))  # the first run finishes
+    with system_session() as db:
+        first = db.scalars(select(ResearchRun)).one()
+        db.add(ResearchRun(tenant_id=first.tenant_id, customer_id=first.customer_id,
+                           batch_id=first.batch_id))  # a newer run, still queued  # fmt: skip
+        db.commit()
+
+    with tenant_session(seed.tenant_id) as db:
+        customer = db.scalars(select(Customer)).one()
+        assert not regenerate_report(db, customer=customer, user_id=seed.admin_id, ip=None)
+        requeue_after_review(db, customer=customer)
+        db.commit()
+    with system_session() as db:
+        statuses = sorted(r.status for r in db.scalars(select(ResearchRun)))
+    assert statuses == ["done", "queued"]  # the old run stayed finished
