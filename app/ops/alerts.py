@@ -3,6 +3,8 @@
 A rule fires on repeated failures inside `alert_window_minutes`; with the worker checking
 every 60 s, a problem is alerted within about two minutes (PRD: within five). An alert
 stays open (one notification) until a check finds the condition gone, then it resolves.
+Slower rules watch the monthly budget, a platform's source failure rate over the last hour
+and the age of the research queue.
 """
 
 import datetime as dt
@@ -15,7 +17,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import Alert, IntegrityCheck, LLMCall, ProviderCall, RunStep
+from app.models import Alert, IntegrityCheck, LLMCall, ProviderCall, RunStep, Tenant
+from app.ops.costs import queue_state
+from app.research.budget import month_spent
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +90,9 @@ def check_rules(db: Session, settings: Settings, now: dt.datetime) -> list[Firin
                     {"failed": failed},
                 )
             )
+    firing += _budget_rules(db, settings)
+    firing += _fetch_rules(db, settings, now)
+    firing += _queue_rule(db, settings, now)
     # SI-4: any second-source mismatch in the last day is worth a look.
     for adapter, mismatches in db.execute(
         select(IntegrityCheck.primary_adapter, func.count())
@@ -106,6 +113,87 @@ def check_rules(db: Session, settings: Settings, now: dt.datetime) -> list[Firin
             )
         )
     return firing
+
+
+def _budget_rules(db: Session, settings: Settings) -> list[Firing]:
+    """A workspace at the warning share of its monthly budget, and again when it is used up
+    (research stops then, so that one is notified separately). Resolves when the month turns."""
+    firing: list[Firing] = []
+    for tenant in db.scalars(select(Tenant).where(Tenant.monthly_budget_inr > 0)):
+        budget = tenant.monthly_budget_inr
+        spent = month_spent(db, tenant.id)
+        if spent < budget * settings.monthly_budget_warn_ratio:
+            continue
+        details = {
+            "spent_inr": float(round(spent, 2)),
+            "budget_inr": float(budget),
+            "pct": int(100 * spent / budget),
+        }
+        name = tenant.name[:80]
+        firing.append(
+            Firing(
+                f"budget:{tenant.id}",
+                f"Workspace {name} has used {details['pct']}% of its monthly budget "
+                f"(Rs {spent:.2f} of Rs {budget:.2f})",
+                details,
+            )
+        )
+        if spent >= budget:
+            firing.append(
+                Firing(
+                    f"budget-stop:{tenant.id}",
+                    f"Workspace {name} has used its whole monthly budget: research is stopped "
+                    "until next month or a higher budget (Admin > Settings)",
+                    details,
+                )
+            )
+    return firing
+
+
+# A missing or private profile is an answer from the source, not a failed fetch.
+_ANSWERS = ("not_found", "private")
+
+
+def _fetch_rules(db: Session, settings: Settings, now: dt.datetime) -> list[Firing]:
+    window = settings.alert_fetch_window_minutes
+    failed = func.count().filter(
+        ProviderCall.status != "ok", func.coalesce(ProviderCall.error_kind, "").not_in(_ANSWERS)
+    )
+    firing: list[Firing] = []
+    for platform, calls, errors in db.execute(
+        select(ProviderCall.platform, func.count(), failed)
+        .where(ProviderCall.created_at >= now - dt.timedelta(minutes=window))
+        .group_by(ProviderCall.platform)
+        .execution_options(all_tenants=True)
+    ).all():
+        if (
+            calls >= settings.alert_fetch_min_calls
+            and errors / calls >= settings.alert_fetch_error_ratio
+        ):
+            firing.append(
+                Firing(
+                    f"fetch:{platform}",
+                    f"Fetching from {platform} is failing: {errors} of {calls} calls "
+                    f"in the last {window} min",
+                    {"calls": calls, "errors": errors},
+                )
+            )
+    return firing
+
+
+def _queue_rule(db: Session, settings: Settings, now: dt.datetime) -> list[Firing]:
+    queue = queue_state(db, now)
+    age = queue.age_minutes(now)
+    if age is None or age < settings.alert_queue_age_minutes:
+        return []
+    return [
+        Firing(
+            "queue:age",
+            f"Research queue is not draining: the oldest customer has waited {age} min "
+            f"({queue.ready} waiting, {queue.running} running); check the worker",
+            {"age_minutes": age, "ready": queue.ready, "running": queue.running},
+        )
+    ]
 
 
 def evaluate(db: Session, settings: Settings, *, notify: bool = True) -> list[Alert]:

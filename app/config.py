@@ -87,6 +87,17 @@ class Settings(BaseSettings):
     alert_min_failures: int = 3
     alert_error_ratio: float = 0.5
     alert_webhook_url: SecretStr | None = None
+    # Slower rules: a platform's source calls (search, social) failing at least
+    # `alert_fetch_error_ratio` of `alert_fetch_min_calls`+ calls over the longer window, which
+    # catches a steady partial outage the 5-minute rule misses ("not found" and "private"
+    # profiles are answers, not failures); and the oldest customer ready to research waiting
+    # `alert_queue_age_minutes` (paused lists don't count). A big list keeps customers waiting
+    # while it runs, so set it above the time one list takes. Budget alerts use
+    # MONTHLY_BUDGET_WARN_RATIO.
+    alert_fetch_window_minutes: int = 60
+    alert_fetch_min_calls: int = 20
+    alert_fetch_error_ratio: float = 0.3
+    alert_queue_age_minutes: int = 120
     worker_heartbeat_seconds: int = 15
     worker_stale_seconds: int = 90
 

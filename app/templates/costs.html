@@ -30,10 +30,11 @@
 <div class="stats">
   <div class="stat"><b>Rs {{ "%.2f" | format(c.total.cost_inr) }}</b><span>Spent</span></div>
   <div class="stat"><b>{{ "{:,}".format(c.total.calls) }}</b><span>Model and source calls</span></div>
-  <div class="stat {{ 'attention' if c.total.errors and c.total.ratio >= settings.alert_error_ratio }}"><b>{{ "%.1f" | format(c.total.ratio * 100) }}%</b><span>Calls failed</span></div>
-  <div class="stat"><b>{{ age if age is not none else "–" }}{% if age is not none %} min{% endif %}</b><span>Oldest waiting ({{ c.queue.ready }} ready, {{ c.queue.queued }} queued)</span></div>
+  <div class="stat {{ 'attention' if c.total.errors and c.total.ratio >= settings.alert_fetch_error_ratio }}"><b>{{ "%.1f" | format(c.total.ratio * 100) }}%</b><span>Calls failed</span></div>
+  <div class="stat {{ 'attention' if age is not none and age >= settings.alert_queue_age_minutes }}"><b>{{ age if age is not none else "–" }}{% if age is not none %} min{% endif %}</b><span>Oldest waiting ({{ c.queue.ready }} ready, {{ c.queue.queued }} queued)</span></div>
   <div class="stat {{ 'attention' if c.failed_runs }}"><b>{{ c.failed_runs | length }}{% if c.failed_runs | length == 20 %}+{% endif %}</b><span>Customers failed</span></div>
 </div>
+<p class="small muted" style="margin-top:12px">Alerts fire when the oldest customer ready to research has waited {{ settings.alert_queue_age_minutes }} minutes, when {{ "%.0f" | format(settings.alert_fetch_error_ratio * 100) }}% of a platform's source calls fail within {{ settings.alert_fetch_window_minutes }} minutes, and when a workspace reaches {{ "%.0f" | format(settings.monthly_budget_warn_ratio * 100) }}% of its monthly budget.</p>
 
 <section class="section" aria-labelledby="day-title">
   <div class="section-head"><h2 id="day-title" class="title">By day</h2></div>
