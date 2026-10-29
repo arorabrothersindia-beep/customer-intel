@@ -44,8 +44,14 @@ def test_default_social_chains_hold_no_paid_provider() -> None:
 
 def test_default_extraction_is_local() -> None:
     settings = _defaults()
-    assert settings.llm_route("extract").model.startswith("ollama/")
-    assert settings.llm_route("verify").model.startswith("ollama/")
+    # Claude Haiku first (Batch, half price) with the local model as fallback: with no
+    # Anthropic key the router skips Haiku, so the default still runs free and local.
+    for task in ("extract", "verify"):
+        route = settings.llm_route(task)
+        assert (route.model, (route.fallback_model or "").startswith("ollama/")) == (
+            "claude-haiku-5-5",
+            True,
+        )
     assert settings.llm_route("pitch").fallback_model == settings.llm_local_model
 
 

@@ -36,8 +36,11 @@ def _run(router: Router, task: str) -> tuple[Answer, list[CallLog]]:
 
 def test_routes_extraction_local_and_pitch_paid_with_local_fallback() -> None:
     settings = _settings()
-    assert settings.llm_route("extract").model == LOCAL
-    assert settings.llm_route("verify").model == LOCAL
+    extract = settings.llm_route("extract")
+    assert (extract.model, extract.fallback_model) == ("claude-haiku-5-5", LOCAL)
+    local_first = _settings(llm_prefer_local=True)
+    assert local_first.llm_route("extract").model == LOCAL
+    assert local_first.llm_route("verify").model == LOCAL
     pitch = settings.llm_route("pitch")
     assert (pitch.model, pitch.fallback_model) == ("claude-sonnet-5-5", LOCAL)
     whole_local = _settings(llm_pitch_model=LOCAL).llm_route("pitch")

@@ -212,6 +212,9 @@ class Settings(BaseSettings):
     # Message Batches API for list runs: half price, answers usually within the hour. A
     # single-company lookup always runs live. Off: every call is live.
     llm_batch_mode: bool = True
+    # Extraction and checking: Claude first with the local model as fallback (default), or the
+    # local model first (LLM_PREFER_LOCAL=true, e.g. offline or for private data).
+    llm_prefer_local: bool = False
     llm_batch_poll_seconds: int = 60
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_num_ctx: int = 16_384
@@ -235,7 +238,11 @@ class Settings(BaseSettings):
         route = self.llm_routes[task]
         local = self.local_model
         if task in ("extract", "verify") and local:
-            return route.model_copy(update={"model": local, "fallback_model": None})
+            if self.llm_prefer_local:  # everything on this machine first
+                return route.model_copy(update={"model": local, "fallback_model": None})
+            # Claude Haiku first (via Batch for lists); the local model if it can't answer, or
+            # if no Anthropic key is set (the router skips a model it has no client for).
+            return route.model_copy(update={"fallback_model": local})
         if task == "images" and self.llm_local_vision_model:
             return route.model_copy(
                 update={"model": self.llm_local_vision_model, "fallback_model": None}
