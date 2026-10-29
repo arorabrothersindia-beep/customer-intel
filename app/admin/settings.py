@@ -12,12 +12,16 @@ from sqlalchemy.orm import Session
 
 from app.models import Tenant
 
-# Adapters that can serve each platform (matches sources_<platform> in app.config).
+# Adapters that can serve each platform: every name in sources_<platform> (app.config) must be
+# here, or a tenant could not switch it off (tests/test_tenant_sources.py checks this).
 PLATFORM_ADAPTERS: dict[str, tuple[str, ...]] = {
-    "instagram": ("instagram_official", "provider_primary", "provider_fallback"),
-    "facebook": ("facebook_official", "provider_primary", "provider_fallback"),
+    "instagram": (
+        "instagram_official", "scraper_instagram", "provider_primary", "provider_fallback",
+    ),
+    "facebook": ("facebook_official", "scraper_facebook", "provider_primary", "provider_fallback"),
     "youtube": ("youtube_api", "noauth_youtube"),
-}
+    "x": ("scraper_x",),
+}  # fmt: skip
 PLATFORMS = tuple(PLATFORM_ADAPTERS)
 
 
