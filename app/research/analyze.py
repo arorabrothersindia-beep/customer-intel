@@ -35,6 +35,7 @@ from app.reports.view import evidence_for
 from app.research import prompts
 from app.research.budget import month_left
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult, same_site
+from app.research.reuse import analysis_fingerprint, copy_claims, reusable_analysis
 
 log = logging.getLogger(__name__)
 
@@ -164,6 +165,18 @@ def analyze_step(ctx: StepContext) -> StepResult:
     docs = load_docs(ctx)
     if not docs:
         return StepResult(gaps=["Nothing to analyze: no website text or posts were collected"])
+    rendered = _render(docs, ctx.settings.llm_max_input_chars)
+    images = [d.thumbnail_url for d in docs if d.kind == "post" and d.thumbnail_url]
+    fingerprint = analysis_fingerprint(rendered, images, ctx.settings)
+    earlier = reusable_analysis(ctx.db, ctx.customer.id, fingerprint)
+    if earlier is not None:
+        # Same pages, posts, prompts and models as a complete earlier analysis: reuse it.
+        if earlier.id != ctx.run.id:
+            ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
+            copy_claims(ctx.db, earlier, ctx.run)
+        ctx.db.flush()
+        ctx.run.analysis = {**(earlier.analysis or {}), "reused_from": str(earlier.id)}
+        return StepResult()
 
     budget = Budget(
         customer_left_inr=tenant_settings.customer_cap(
@@ -183,7 +196,7 @@ def analyze_step(ctx: StepContext) -> StepResult:
         extracted = ctx.llm.run(
             "extract",
             system=prompts.EXTRACT_SYSTEM,
-            content=[{"type": "text", "text": _render(docs, ctx.settings.llm_max_input_chars)}],
+            content=[{"type": "text", "text": rendered}],
             output=prompts.ExtractionOut,
             prompt_version=prompts.EXTRACT_VERSION,
             budget=budget,
@@ -212,7 +225,11 @@ def analyze_step(ctx: StepContext) -> StepResult:
         gaps.append("Images could not be analyzed")
 
     ctx.db.flush()
-    ctx.run.analysis = {**content_stats(ctx), **content_summary(ctx), "tone": tone}
+    ctx.run.analysis = {
+        **content_stats(ctx), **content_summary(ctx), "tone": tone,
+        # A later run with the same inputs reuses this, but only if nothing failed here.
+        "fingerprint": fingerprint, "complete": not gaps,
+    }  # fmt: skip
     return StepResult(cost_inr=budget.spent_inr, gaps=gaps)
 
 

@@ -27,6 +27,7 @@ from app.reports.erp_facts import ERP_FIELD, add_erp_claims, recency, tailoring
 from app.reports.profile import latest_profile
 from app.research.analyze import is_sensitive, ledger_sink, tenant_month_left
 from app.research.pipeline import StepContext, StepResult
+from app.research.reuse import claim_key, pitch_fingerprint, reuse_pitch
 
 log = logging.getLogger(__name__)
 
@@ -189,6 +190,13 @@ def report_step(ctx: StepContext) -> StepResult:
     if any(not g.startswith("ERP-only") for g in gaps) or ctx.llm is None or profile is None:
         return StepResult(gaps=gaps)
 
+    guidance = tailoring(customer, dt.datetime.now(dt.UTC).date())
+    fingerprint = pitch_fingerprint(
+        list(claims.values()), profile.id, guidance, PITCH_VERSION, ctx.settings
+    )
+    if reuse_pitch(db, report, list(claims.values()), fingerprint):
+        return StepResult(gaps=gaps)  # same facts, profile and guidance: same pitch, no cost
+
     tenant_left = tenant_month_left(ctx)
     cap = tenant_settings.customer_cap(db, customer.tenant_id, ctx.settings.per_customer_cap_inr)
     budget = Budget(cap - run.pass_cost_inr, tenant_left)
@@ -199,9 +207,7 @@ def report_step(ctx: StepContext) -> StepResult:
             content=[
                 {
                     "type": "text",
-                    "text": build_prompt(
-                        claims, profile, tailoring(customer, dt.datetime.now(dt.UTC).date())
-                    ),
+                    "text": build_prompt(claims, profile, guidance),
                 }
             ],
             output=PitchOut,
@@ -281,6 +287,9 @@ def report_step(ctx: StepContext) -> StepResult:
         "objections": objections,
         "claim_ids": {cid: str(c.id) for cid, c in claims.items()},
         "basis": "erp_only" if erp_only else "web",
+        "fingerprint": fingerprint,
+        # What each cited fact said, so a later report with the same facts can reuse this.
+        "claim_keys": {cid: list(claim_key(c)) for cid, c in claims.items()},
         "recency": recency(customer.last_sale_on, dt.datetime.now(dt.UTC).date()),
     }
     problems = audit_pitch(pitch, {str(c.id): c.status for c in claims.values()})

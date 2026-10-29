@@ -460,3 +460,27 @@ def test_every_pitch_line_cites_a_report_fact_and_the_audit_catches_one_that_doe
         "talking_points 4: no citation",
         "call_script 1: cites a fact that is not in the report",
     ]
+
+
+def test_an_unchanged_pitch_is_reused_not_paid_again(cipher: PiiCipher) -> None:
+    from app.research.queue import regenerate_report
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_customer_with_claims(seed, cipher)
+    save_profile_via_ui(_client("admin@lgd.test"))
+    model = PitchModel()
+    run_pipeline(model)
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        assert regenerate_report(db, customer=customer, user_id=seed.admin_id, ip=None)
+        db.commit()
+    run_pipeline(model)
+
+    assert len(model.requests) == 1  # the second report cost nothing
+    with system_session() as db:
+        first, second = db.scalars(select(Report).order_by(Report.version)).all()
+        assert (first.pitch or {})["talking_points"] == (second.pitch or {})["talking_points"]
+        assert second.dropped["reused_from_version"] == 1
+        opps = db.scalars(select(Opportunity).where(Opportunity.report_id == second.id)).all()
+        assert [o.product_ref for o in sorted(opps, key=lambda o: o.rank)] == ["LGD-SOL", "LGD-MEL"]

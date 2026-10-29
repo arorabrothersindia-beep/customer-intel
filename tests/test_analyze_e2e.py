@@ -342,3 +342,36 @@ def test_a_tone_without_post_evidence_is_dropped(cipher: PiiCipher) -> None:
     _run(ToneModel(["S1"]))
 
     assert _analysis()["tone"] is None
+
+
+def test_unchanged_inputs_reuse_the_analysis_without_model_calls(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = _seed(seed, cipher)
+    model = FakeModel()
+    _run(model)
+    calls_first = len(model.requests)
+    first = {(c.field, c.status, c.text) for c in _claims().values()}
+
+    with system_session() as db:  # a later run of the same customer, same pages and posts
+        old = db.scalars(select(ResearchRun)).one()
+        db.add(ResearchRun(tenant_id=seed.tenant_id, customer_id=customer_id,
+                           batch_id=old.batch_id, step="collect"))  # fmt: skip
+        batch = db.get(ImportBatch, old.batch_id)
+        assert batch is not None
+        batch.research_status = "running"
+        db.commit()
+    _run(model)
+
+    assert len(model.requests) == calls_first  # nothing paid for twice
+    with system_session() as db:
+        runs = db.scalars(select(ResearchRun).order_by(ResearchRun.created_at)).all()
+        copied = db.scalars(select(Claim).where(Claim.run_id == runs[1].id)).all()
+
+        def evidence_count(run_id: uuid.UUID) -> int:
+            ids = select(Claim.id).where(Claim.run_id == run_id)
+            return len(db.scalars(select(Evidence).where(Evidence.claim_id.in_(ids))).all())
+
+        assert {(c.field, c.status, c.text) for c in copied} == first
+        assert evidence_count(runs[1].id) == evidence_count(runs[0].id)
+        assert (runs[1].analysis or {})["reused_from"] == str(runs[0].id)
+        assert not db.scalars(select(LLMCall).where(LLMCall.run_id == runs[1].id)).all()
