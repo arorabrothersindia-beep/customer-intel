@@ -5,6 +5,7 @@ cut to fit the model's context window rather than overflowing it silently. Image
 inline (base64); image URLs are refused so nothing is fetched behind the crawler's back.
 """
 
+import threading
 from typing import Any
 
 import httpx
@@ -13,6 +14,20 @@ from app.llm.router import Completion, ProviderError
 
 PREFIX = "ollama/"
 CHARS_PER_TOKEN = 3
+
+# One local generation at a time per server: on a small GPU, parallel requests each reserve a
+# context and push the model onto the CPU (pitches took 1-4.5 minutes and extractions timed
+# out at 10 minutes with 5 in parallel; one at a time a call takes seconds). Waiting for the
+# slot is not counted against the HTTP timeout.
+_slots: dict[str, threading.Semaphore] = {}
+_slots_lock = threading.Lock()
+
+
+def _slot(base_url: str, parallel: int) -> threading.Semaphore:
+    with _slots_lock:
+        if base_url not in _slots:
+            _slots[base_url] = threading.Semaphore(parallel)
+        return _slots[base_url]
 
 
 class OllamaProvider:
@@ -24,11 +39,13 @@ class OllamaProvider:
         *,
         num_ctx: int = 16_384,
         keep_alive: str = "30m",
+        parallel: int = 1,
         timeout: float = 600.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self._num_ctx = num_ctx
         self._keep_alive = keep_alive
+        self._slot = _slot(base_url.rstrip("/"), parallel)
         self._client = httpx.Client(
             base_url=base_url.rstrip("/"), timeout=timeout, transport=transport
         )
@@ -71,7 +88,8 @@ class OllamaProvider:
             "options": {"num_predict": max_tokens, "num_ctx": self._num_ctx, "temperature": 0},
         }
         try:
-            response = self._client.post("/api/chat", json=payload)
+            with self._slot:
+                response = self._client.post("/api/chat", json=payload)
         except httpx.HTTPError as exc:
             raise ProviderError("retryable", f"ollama unreachable: {type(exc).__name__}") from exc
         if response.status_code == 404:

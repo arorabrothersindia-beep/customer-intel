@@ -159,3 +159,43 @@ def test_ollama_not_running_is_retryable_and_image_urls_are_refused() -> None:
         _ollama(down).complete(model=LOCAL, system="s", content=[image], schema={},
                                max_tokens=10, effort="low")  # fmt: skip
     assert refused.value.kind == "fatal"
+
+
+def test_local_calls_run_one_at_a_time() -> None:
+    import threading
+    import time
+
+    active: list[int] = []
+    peak: list[int] = []
+    lock = threading.Lock()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        with lock:
+            active.append(1)
+            peak.append(len(active))
+        time.sleep(0.05)
+        with lock:
+            active.pop()
+        return httpx.Response(200, json={"message": {"content": "{}"}, "done_reason": "stop"})
+
+    provider = OllamaProvider("http://one-slot.test", num_ctx=4096,
+                              transport=httpx.MockTransport(handler))  # fmt: skip
+    threads = [
+        threading.Thread(
+            target=provider.complete,
+            kwargs={
+                "model": LOCAL,
+                "system": "s",
+                "content": [],
+                "schema": {},
+                "max_tokens": 10,
+                "effort": "low",
+            },
+        )
+        for _ in range(4)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert max(peak) == 1

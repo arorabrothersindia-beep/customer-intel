@@ -59,6 +59,7 @@ def make_router(settings: Settings) -> Router | None:
             settings.ollama_url,
             num_ctx=settings.ollama_num_ctx,
             keep_alive=settings.ollama_keep_alive,
+            parallel=settings.ollama_parallel,
         )
     if settings.anthropic_api_key is not None:
         # Imported only when a key is set: the SDK ships a compiled helper (jiter) that

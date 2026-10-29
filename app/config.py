@@ -197,6 +197,7 @@ class Settings(BaseSettings):
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_num_ctx: int = 16_384
     ollama_keep_alive: str = "30m"  # keep the model loaded between calls (first load ~100 s)
+    ollama_parallel: int = 1  # local generations at once; more only with a bigger GPU
     llm_local_model: str = "ollama/qwen2.5:3b"
     llm_local_vision_model: str = ""  # e.g. ollama/qwen2.5vl:3b; empty: images use the route
     llm_pitch_model: str = ""  # empty: the "pitch" route's model
