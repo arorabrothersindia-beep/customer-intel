@@ -165,7 +165,9 @@ class Settings(BaseSettings):
     searxng_url: str = "http://127.0.0.1:8888"  # the compose "searxng" service
     search_api_key: SecretStr | None = None
     search_google_cx: str | None = None  # Programmable Search Engine id, Google only
-    search_inr_per_query: Decimal = Decimal("0.45")  # about USD 5 per 1,000 queries
+    # Serper charges about USD 0.30-1.00 per 1,000 queries: the upper end, at Rs 90 per USD.
+    search_inr_per_query: Decimal = Decimal("0.09")
+    search_cache_days: int = 90  # the same query for the same account is answered from here
     search_results: int = Field(default=5, ge=1, le=10)
 
     # LLM router (M5). Without a key the analysis step records a gap instead of failing.
@@ -180,7 +182,9 @@ class Settings(BaseSettings):
         "images": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=3000,
                            fallback_model=None),
         # Stronger tier only where the rep reads the writing (M6).
-        "pitch": LLMRoute(model="claude-sonnet-5-5", effort="medium", max_tokens=8000,
+        # Output is ~85% of the pitch's cost: low effort and a 4k ceiling (the pitch JSON is
+        # ~2k tokens) also keep the worst-case estimate inside the per-customer cap.
+        "pitch": LLMRoute(model="claude-sonnet-5-5", effort="low", max_tokens=4000,
                           fallback_model=None),
     }  # fmt: skip
     # USD per million tokens (Anthropic price page, 2026-10). Long-context price applies

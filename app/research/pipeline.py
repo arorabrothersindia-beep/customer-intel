@@ -23,6 +23,7 @@ from app.pii.crypto import cipher_for
 from app.pii.vault import matching_hints
 from app.research.inputs import ResearchInput
 from app.research.search import get_search
+from app.research.search_cache import CachedSearch
 from app.research.website import resolve_website
 from app.social.discovery import contact_pages, score_candidates, sightings_from_page
 from app.sources.base import Adapter
@@ -55,6 +56,14 @@ Step = tuple[str, Callable[[StepContext], StepResult]]
 
 def website_step(ctx: StepContext) -> StepResult:
     customer = ctx.customer
+    if (
+        customer.website_status == "confirmed"
+        and customer.resolved_website
+        and (customer.website_source != "manual")
+    ):
+        # Confirmed by an earlier run: keep it rather than search and score again. A changed
+        # website or email domain in a re-upload resets the status, so this never goes stale.
+        return StepResult()
     if customer.website_status in ("confirmed", "rejected") and customer.website_source == "manual":
         # A lead already decided; never overwrite a human decision. A rejected site ends the
         # run: nothing about this customer may be taken from it.
@@ -69,7 +78,14 @@ def website_step(ctx: StepContext) -> StepResult:
     hints = matching_hints(
         ctx.db, cipher_for(ctx.settings), customer_id=customer.id, country=customer.country
     )
-    search = get_search(ctx.settings)
+    found = get_search(ctx.settings)
+    search = (
+        CachedSearch(
+            found, tenant_id=customer.tenant_id, max_age_days=ctx.settings.search_cache_days
+        )
+        if found is not None
+        else None
+    )
     result = resolve_website(
         ResearchInput.from_customer(customer),
         ctx.fetcher,
