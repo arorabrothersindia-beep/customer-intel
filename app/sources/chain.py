@@ -9,6 +9,7 @@ definite answer (not found, private) does not.
 
 import datetime as dt
 import logging
+import threading
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Literal
@@ -100,6 +101,7 @@ def build_chains(
 
 
 _gates: dict[tuple[float, float, int, int], PlatformGate] = {}
+_gates_lock = threading.Lock()
 
 
 def scraper_gate(settings: Settings) -> PlatformGate:
@@ -110,12 +112,13 @@ def scraper_gate(settings: Settings) -> PlatformGate:
         settings.scraper_strikes_to_pause,
         settings.scraper_pause_minutes,
     )
-    if key not in _gates:
-        _gates[key] = PlatformGate(
-            min_interval=key[0], max_interval=key[1], strikes_to_pause=key[2],
-            pause_seconds=key[3] * 60,
-        )  # fmt: skip
-    return _gates[key]
+    with _gates_lock:
+        if key not in _gates:
+            _gates[key] = PlatformGate(
+                min_interval=key[0], max_interval=key[1], strikes_to_pause=key[2],
+                pause_seconds=key[3] * 60,
+            )  # fmt: skip
+        return _gates[key]
 
 
 @dataclass

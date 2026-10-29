@@ -20,6 +20,7 @@ import datetime as dt
 import html
 import itertools
 import re
+import threading
 import time
 from collections.abc import Callable
 from decimal import Decimal
@@ -134,7 +135,9 @@ class InstaloaderAdapter(_Scraper):
     ) -> None:
         super().__init__(gate)
         self._fetch = fetch or _instaloader_profile(timeout)
-        self._last: tuple[str, Any] | None = None
+        # profile() then posts() for the same handle reuse one fetch. Per thread: the adapter
+        # is shared by the worker threads, and a stale copy must never reach another run.
+        self._local = threading.local()
 
     def _profile(self, handle: str) -> Any:
         def request() -> Any:
@@ -147,15 +150,16 @@ class InstaloaderAdapter(_Scraper):
 
     def _load(self, operation: Operation, handle: str) -> Any:
         """The profile; posts() right after profile() reuses it instead of asking again."""
-        if self._last is not None and self._last[0] == handle:
-            return self._last[1]
+        last: tuple[str, Any] | None = getattr(self._local, "last", None)
+        if last is not None and last[0] == handle:
+            return last[1]
         profile = self._polite(operation, self._profile(handle))
-        self._last = (handle, profile)
+        self._local.last = (handle, profile)
         return profile
 
     def profile(self, target: ProfileTarget) -> tuple[ProfileMeta, CallRecord]:
         started = time.monotonic()
-        self._last = None  # a fresh profile() always asks
+        self._local.last = None  # a fresh profile() always asks
         profile = self._load("profile", target.handle)
         meta = ProfileMeta(
             display_name=profile.full_name or None,

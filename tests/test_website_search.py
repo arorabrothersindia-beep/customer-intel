@@ -315,6 +315,13 @@ def test_searxng_needs_no_key_and_ddgs_backs_it_up() -> None:
         hits, call = FallbackSearch(primary, backup).search("Gymshark", country=None)
         assert ([h.url for h in hits], call.adapter) == (["https://gymshark.com/"], "search:ddgs")
     assert len(asked) == 2
+    # The main search is logged too: it may be billed even when it finds nothing.
+    _, empty_call = FallbackSearch(empty, backup).search("Gymshark", country=None)
+    assert [(c.adapter, c.status, c.cost_inr) for c in empty_call.prior] == [
+        ("search:fake", "ok", Decimal("0.45"))
+    ]
+    _, down_call = FallbackSearch(down, backup).search("Gymshark", country=None)
+    assert [(c.adapter, c.status) for c in down_call.prior] == [("search:fake", "error")]
 
     settings = get_settings().model_copy(
         update={"search_provider": "searxng", "search_api_key": None, "search_fallback": None}

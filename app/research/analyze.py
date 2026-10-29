@@ -169,7 +169,7 @@ def analyze_step(ctx: StepContext) -> StepResult:
         customer_left_inr=tenant_settings.customer_cap(
             ctx.db, ctx.customer.tenant_id, ctx.settings.per_customer_cap_inr
         )
-        - ctx.run.cost_inr,
+        - ctx.run.pass_cost_inr,
         month_left_inr=tenant_month_left(ctx),
     )
     sink = ledger_sink(ctx)

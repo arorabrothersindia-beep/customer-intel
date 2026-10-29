@@ -6,9 +6,11 @@ addresses: each one is fetched and scored like any other candidate, so a weak ma
 to a person in Review.
 """
 
+import hashlib
+import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
@@ -57,6 +59,7 @@ class SearchCall:
     latency_ms: int
     status: str
     error_kind: str | None = None
+    prior: tuple["SearchCall", ...] = ()  # earlier calls in a fallback chain, to log as well
 
 
 class WebSearch(Protocol):
@@ -256,19 +259,24 @@ class FallbackSearch:
 
     def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
         try:
-            hits, call = self._primary.search(query, country=country)
+            hits, first = self._primary.search(query, country=country)
             if hits:
-                return hits, call
+                return hits, first
         except SearchError:
-            pass
-        return self._backup.search(query, country=country)
+            first = SearchCall(self._primary.name, 0, Decimal(0), 0, "error", "unavailable")
+        hits, call = self._backup.search(query, country=country)
+        # The main search may have been billed even when it found nothing: log both.
+        return hits, replace(call, prior=(first, *call.prior))
 
 
 _PROVIDERS: dict[str, type[_HttpSearch]] = {
     "brave": BraveSearch, "serper": SerperSearch, "exa": ExaSearch, "firecrawl": FirecrawlSearch,
 }  # fmt: skip
 
+# One client per configuration, shared by the worker threads. Keyed by a fingerprint of
+# the API key so the key itself is not kept as a dictionary key.
 _cache: dict[tuple[str, str, str | None], WebSearch] = {}
+_cache_lock = threading.Lock()
 
 
 def get_search(settings: Settings) -> WebSearch | None:
@@ -292,15 +300,17 @@ def _main_search(settings: Settings) -> WebSearch | None:
     if settings.search_api_key is None:
         return None
     key = settings.search_api_key.get_secret_value()
-    ident = (settings.search_provider, key, settings.search_google_cx)
-    if ident not in _cache:
-        if settings.search_provider == "google":
-            if not settings.search_google_cx:
-                return None  # Google needs a search engine id as well as the key
-            _cache[ident] = GoogleSearch(settings, key, settings.search_google_cx)
-        else:
-            _cache[ident] = _PROVIDERS[settings.search_provider](settings, key)
-    return _cache[ident]
+    fingerprint = hashlib.sha256(key.encode()).hexdigest()[:16]
+    ident = (settings.search_provider, fingerprint, settings.search_google_cx)
+    with _cache_lock:
+        if ident not in _cache:
+            if settings.search_provider == "google":
+                if not settings.search_google_cx:
+                    return None  # Google needs a search engine id as well as the key
+                _cache[ident] = GoogleSearch(settings, key, settings.search_google_cx)
+            else:
+                _cache[ident] = _PROVIDERS[settings.search_provider](settings, key)
+        return _cache[ident]
 
 
 def query_for(

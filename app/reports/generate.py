@@ -191,7 +191,7 @@ def report_step(ctx: StepContext) -> StepResult:
 
     tenant_left = tenant_month_left(ctx)
     cap = tenant_settings.customer_cap(db, customer.tenant_id, ctx.settings.per_customer_cap_inr)
-    budget = Budget(cap - run.cost_inr, tenant_left)
+    budget = Budget(cap - run.pass_cost_inr, tenant_left)
     try:
         out = ctx.llm.run(
             "pitch",
