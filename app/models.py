@@ -252,6 +252,20 @@ class Customer(UUIDPk, Timestamped, TenantScoped, Base):
     website_signals: Mapped[dict[str, Any] | None]
 
 
+class SearchCacheEntry(UUIDPk, Timestamped, TenantScoped, Base):
+    """A web search answered before, for this account: the same query within
+    `search_cache_days` is served from here instead of paying the search provider again."""
+
+    __tablename__ = "search_cache"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "query_key", name="uq_search_cache_tenant_query"),
+    )
+
+    query_key: Mapped[str] = mapped_column(String(64))  # sha256 of provider, query, country
+    provider: Mapped[str] = mapped_column(String(60))
+    hits: Mapped[dict[str, Any]]  # {"hits": [{"url": ..., "title": ...}, ...]}
+
+
 class ResearchRun(UUIDPk, Timestamped, TenantScoped, Base):
     """One customer's pass through the pipeline; also the job-queue row."""
 
