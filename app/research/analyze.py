@@ -345,21 +345,15 @@ def _verify(
     candidates = [c for c in claims if c.has_valid_quote]
     if not candidates:
         return
-    lines: list[str] = []
-    for number, claim in enumerate(candidates, start=1):
-        quotes = " | ".join(f'"{q}"' for _, q, found in claim.quotes if found)
-        lines.append(f"{number}. Claim: {claim.out.text}\n   Quotes: {quotes}")
-    result = router.run(
-        "verify",
-        system=prompts.VERIFY_SYSTEM,
-        content=[{"type": "text", "text": "<claims>\n" + "\n".join(lines) + "\n</claims>"}],
-        output=prompts.VerificationOut,
-        prompt_version=prompts.VERIFY_VERSION,
-        budget=budget,
-        sink=sink,
-        batch_key=batch_key,
-    )
-    verdicts = {r.claim: r for r in result.results}
+    verdicts = _ask_verdicts(router, candidates, budget, sink, batch_key)
+    # Found on Finn's run: at low effort the checker sometimes answered only claim 1 of 25.
+    # Ask once more for exactly the ones it skipped; any still missing stay unverified.
+    skipped = [c for n, c in enumerate(candidates, start=1) if n not in verdicts]
+    if skipped:
+        again = _ask_verdicts(router, skipped, budget, sink, batch_key)
+        for n, claim in enumerate(skipped, start=1):
+            if n in again:
+                verdicts[candidates.index(claim) + 1] = again[n]
     for number, claim in enumerate(candidates, start=1):
         verdict = verdicts.get(number)
         if verdict is None:
@@ -371,6 +365,33 @@ def _verify(
         else:
             claim.status = "unverified"
         claim.note = verdict.note[:500]
+
+
+def _ask_verdicts(
+    router: Router,
+    claims: list[_Checked],
+    budget: Budget,
+    sink: Sink,
+    batch_key: BatchKey | None,
+) -> dict[int, prompts.VerdictOut]:
+    lines: list[str] = []
+    for number, claim in enumerate(claims, start=1):
+        quotes = " | ".join(f'"{q}"' for _, q, found in claim.quotes if found)
+        lines.append(f"{number}. Claim: {claim.out.text}\n   Quotes: {quotes}")
+    count = f"There are {len(claims)} claims. Give exactly one result for each, 1 to {len(claims)}."
+    result = router.run(
+        "verify",
+        system=prompts.VERIFY_SYSTEM,
+        content=[
+            {"type": "text", "text": "<claims>\n" + "\n".join(lines) + "\n</claims>\n" + count}
+        ],
+        output=prompts.VerificationOut,
+        prompt_version=prompts.VERIFY_VERSION,
+        budget=budget,
+        sink=sink,
+        batch_key=batch_key,
+    )
+    return {r.claim: r for r in result.results if 1 <= r.claim <= len(claims)}
 
 
 def _store(ctx: StepContext, claims: list[_Checked], by_id: dict[str, Doc]) -> None:

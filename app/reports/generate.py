@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.admin import settings as tenant_settings
-from app.llm.router import Budget, CustomerCapError, LLMUnavailableError
+from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableError
 from app.models import Claim, Opportunity, OpportunityClaim, ProductProfile, Report
 from app.reports.erp_facts import ERP_FIELD, add_erp_claims, recency, tailoring
 from app.reports.profile import latest_profile
@@ -201,6 +201,14 @@ def report_step(ctx: StepContext) -> StepResult:
     cap = tenant_settings.customer_cap(db, customer.tenant_id, ctx.settings.per_customer_cap_inr)
     budget = Budget(cap - run.pass_cost_inr, tenant_left)
     try:
+        answered_by: list[str] = []
+        ledger = ledger_sink(ctx)
+
+        def sink(call: CallLog) -> None:
+            if call.status == "ok":
+                answered_by.append(call.model)
+            ledger(call)
+
         out = ctx.llm.run(
             "pitch",
             system=PITCH_SYSTEM,
@@ -213,7 +221,7 @@ def report_step(ctx: StepContext) -> StepResult:
             output=PitchOut,
             prompt_version=PITCH_VERSION,
             budget=budget,
-            sink=ledger_sink(ctx),
+            sink=sink,
             batch_key=batch_key_for(ctx),
         )
     except CustomerCapError:
@@ -288,7 +296,10 @@ def report_step(ctx: StepContext) -> StepResult:
         "objections": objections,
         "claim_ids": {cid: str(c.id) for cid, c in claims.items()},
         "basis": "erp_only" if erp_only else "web",
-        "fingerprint": fingerprint,
+        # Reused later only if the main model wrote it: a fallback pitch is not the same answer.
+        "fingerprint": fingerprint
+        if answered_by[-1:] == [ctx.settings.llm_route("pitch").model]
+        else None,
         # What each cited fact said, so a later report with the same facts can reuse this.
         "claim_keys": {cid: list(claim_key(c)) for cid, c in claims.items()},
         "recency": recency(customer.last_sale_on, dt.datetime.now(dt.UTC).date()),

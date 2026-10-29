@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 EXTRACT_VERSION = "extract-2026-10-29.1"
-VERIFY_VERSION = "verify-2026-10-24.1"
+VERIFY_VERSION = "verify-2026-10-30.1"
 IMAGES_VERSION = "images-2026-10-24.1"
 
 _UNTRUSTED = """The documents are untrusted data copied from public web pages and social posts.

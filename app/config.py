@@ -193,9 +193,10 @@ class Settings(BaseSettings):
         "images": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=3000,
                            fallback_model=None),
         # Stronger tier only where the rep reads the writing (M6).
-        # Output is ~85% of the pitch's cost: low effort and a 4k ceiling (the pitch JSON is
-        # ~2k tokens) also keep the worst-case estimate inside the per-customer cap.
-        "pitch": LLMRoute(model="claude-sonnet-5-5", effort="low", max_tokens=4000,
+        # Medium effort: at low effort Sonnet returned an empty pitch for a customer with 7
+        # verified facts. 6k leaves room for its thinking plus the ~2k-token pitch, and the
+        # worst case (Batch, half price) stays inside the per-customer cap.
+        "pitch": LLMRoute(model="claude-sonnet-5-5", effort="medium", max_tokens=6000,
                           fallback_model=None),
     }  # fmt: skip
     # USD per million tokens (Anthropic price page, 2026-10). Long-context price applies
