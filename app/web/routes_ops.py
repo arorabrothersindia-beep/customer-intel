@@ -1,22 +1,36 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import select
 
 from app.auth.service import AuthContext
 from app.models import Customer, LLMCall, ProviderCall, ResearchRun, RunStep
+from app.ops import costs
 from app.ops.health import snapshot
 from app.web.deps import AppSettings, Db, render, require_role
 
 router = APIRouter(prefix="/admin")
 Admin = Annotated[AuthContext, Depends(require_role("admin"))]
+COST_PERIODS = (1, 7, 30, 90)
 
 
 @router.get("/health")
 def health_page(request: Request, db: Db, ctx: Admin, settings: AppSettings) -> Response:
     return render(request, "health.html", ctx, s=snapshot(db, settings), settings=settings)
+
+
+@router.get("/costs")
+def costs_page(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    settings: AppSettings,
+    days: Annotated[int, Query(ge=1, le=90)] = 30,
+) -> Response:
+    report = costs.report(db, days=days)
+    return render(request, "costs.html", ctx, c=report, periods=COST_PERIODS, settings=settings)
 
 
 @router.get("/runs/{run_id}")
