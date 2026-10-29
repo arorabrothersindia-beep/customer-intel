@@ -509,3 +509,27 @@ def test_a_pitch_without_talking_points_is_asked_for_again(cipher: PiiCipher) ->
     with system_session() as db:
         report = db.scalars(select(Report)).one()
     assert len((report.pitch or {})["talking_points"]) >= 2
+
+
+def test_an_incomplete_pitch_is_never_reused(cipher: PiiCipher) -> None:
+    from app.research.queue import regenerate_report
+
+    class Empty(PitchModel):
+        def complete(self, **kw: Any) -> Completion:
+            data = json.loads(super().complete(**kw).text)
+            data["talking_points"] = []
+            return Completion(json.dumps(data), "end_turn", 400, 300)
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_customer_with_claims(seed, cipher)
+    save_profile_via_ui(_client("admin@lgd.test"))
+    empty = Empty()
+    run_pipeline(empty)  # asks twice, gets nothing usable both times
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        assert regenerate_report(db, customer=customer, user_id=seed.admin_id, ip=None)
+        db.commit()
+    model = PitchModel()
+    run_pipeline(model)
+    assert len(model.requests) == 1  # written fresh, not copied from the empty one

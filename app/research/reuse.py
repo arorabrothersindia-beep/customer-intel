@@ -23,6 +23,7 @@ from app.models import Claim, Evidence, Opportunity, OpportunityClaim, Report, R
 ERP_FIELD = "erp"  # the record's own facts are rewritten by the report step every time
 
 ClaimKey = tuple[str, str, str]  # (field, status, text)
+MIN_REUSABLE_POINTS = 3
 
 
 def _digest(parts: dict[str, Any]) -> str:
@@ -127,6 +128,8 @@ def reuse_pitch(db: Session, report: Report, claims: list[Claim], fingerprint: s
                 .limit(10)
             )
             if (r.pitch or {}).get("fingerprint") == fingerprint
+            # an incomplete pitch (no talking points) is never worth copying
+            and len((r.pitch or {}).get("talking_points") or []) >= MIN_REUSABLE_POINTS
         ),
         None,
     )
