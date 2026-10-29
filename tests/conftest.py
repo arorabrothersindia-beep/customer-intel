@@ -23,6 +23,12 @@ os.environ.setdefault("PII_INDEX_KEY", TEST_INDEX_KEY)
 os.environ["REQUIRE_ADMIN_2FA"] = "false"
 # Router tests script the routes as written; test_llm_local covers the local-model switch.
 os.environ["LLM_LOCAL_MODEL"] = "off"
+# Never a live (possibly paid) search from tests, whatever .env holds: a closed local port
+# fails at once. Tests that need search pass their own fake.
+os.environ["SEARCH_PROVIDER"] = "searxng"
+os.environ["SEARXNG_URL"] = "http://127.0.0.1:9"
+os.environ["SEARCH_FALLBACK"] = "none"
+os.environ["SOCIAL_SCRAPERS_ENABLED"] = "false"
 
 from app.config import get_settings  # noqa: E402
 from app.pii.crypto import PiiCipher  # noqa: E402

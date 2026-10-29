@@ -5,6 +5,7 @@ import json
 import httpx
 import pytest
 
+from app.crawl.extract import extract
 from app.crawl.fetcher import FetchError, FetchResult
 from app.crawl.site import Crawl4AIFetcher, crawl_site, normalize, priority
 
@@ -187,3 +188,9 @@ def test_social_links_are_checked_and_a_dead_one_goes_to_review() -> None:
     assert accounts["facebook"].match_signals["resolves"] is False
     assert accounts["facebook"].status == "review"  # never used without a person's say
     assert accounts["youtube"].match_signals["resolves"] is None  # couldn't check: not a failure
+
+
+def test_site_names_decode_leftover_html_entities() -> None:
+    org = '{"@type": "Organization", "name": "Forty-Seven &amp; Fifth"}'
+    ld = f'<script type="application/ld+json">{org}</script>'
+    assert extract(ld, "https://shop.test/").site_names[0] == "Forty-Seven & Fifth"

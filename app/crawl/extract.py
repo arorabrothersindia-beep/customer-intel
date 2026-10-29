@@ -1,5 +1,6 @@
 """Extract structured facts and visible text from an HTML page (stdlib parser only)."""
 
+import html
 import json
 import re
 from dataclasses import dataclass, field
@@ -84,7 +85,8 @@ class PageFacts:
                 names.append(self.meta[key])
         if self.title:
             names.append(self.title)
-        return [n.strip() for n in names if n.strip()]
+        # Some sites escape twice ("Forty-Seven &amp;amp; Fifth" in JSON-LD): decode what's left.
+        return [html.unescape(n).strip() for n in names if n.strip()]
 
     @property
     def same_as(self) -> list[str]:
