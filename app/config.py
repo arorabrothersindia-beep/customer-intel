@@ -194,9 +194,10 @@ class Settings(BaseSettings):
                            fallback_model=None),
         # Haiku writes the pitch too (Finn, 2026-10-30): ~20x cheaper than Sonnet. Medium
         # effort: at low effort a pitch came back empty for a customer with 7 verified facts.
-        # 6k leaves room for its thinking plus the ~2k-token pitch. LLM_PITCH_MODEL=
-        # claude-sonnet-5-5 brings the stronger tier back.
-        "pitch": LLMRoute(model="claude-haiku-5-5", effort="medium", max_tokens=6000,
+        # 12k: at 6k Haiku's thinking used it all once and the local model wrote the pitch
+        # (worst case 12k output is about Rs 0.54). LLM_PITCH_MODEL=claude-sonnet-5-5 brings
+        # the stronger tier back.
+        "pitch": LLMRoute(model="claude-haiku-5-5", effort="medium", max_tokens=12000,
                           fallback_model=None),
     }  # fmt: skip
     # USD per million tokens (Anthropic price page, 2026-10). Long-context price applies
