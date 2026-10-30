@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "about": "Template with three MADE-UP companies (the .test domains do not exist). Copy it to golden.json and replace the companies with real ones; see tests/eval/README.md. Company facts only: never a contact person, phone number or email address.",
+  "companies": [
+    {
+      "id": "fake-aurora-lab",
+      "input": {
+        "company_name": "AURORA LAB DIAMONDS LLC",
+        "city": "New York",
+        "region": "NY",
+        "country": "USA",
+        "email_domain": "auroralabdiamonds.test",
+        "website": null
+      },
+      "expected": {
+        "website": "https://www.auroralabdiamonds.test/",
+        "social": ["https://www.instagram.com/auroralabdiamonds/"],
+        "facts": [
+          "sells certified loose lab-grown diamonds",
+          "wholesale",
+          "memo and net 30 terms for retailers",
+          "diamond_type=lab_grown"
+        ]
+      },
+      "notes": "Found through the business email domain."
+    },
+    {
+      "id": "fake-bellmont-bridal",
+      "input": {
+        "company_name": "BELLMONT BRIDAL JEWELERS",
+        "city": "Austin",
+        "region": "TX",
+        "country": "USA",
+        "email_domain": null,
+        "website": null
+      },
+      "expected": {
+        "website": "https://bellmontbridal.test/",
+        "social": [
+          "https://www.instagram.com/bellmontbridal/",
+          "https://www.facebook.com/bellmontbridal",
+          "https://www.youtube.com/@bellmontbridal"
+        ],
+        "facts": [
+          "bridal focus",
+          "custom engagement rings",
+          "retail showroom",
+          "sells watches",
+          "price_tier=mid"
+        ]
+      },
+      "notes": "No email domain: found by web search. The YouTube channel and watches are not on the site, so the dry run shows a miss for each."
+    },
+    {
+      "id": "fake-cobalt-finch",
+      "input": {
+        "company_name": "COBALT & FINCH TRADING LTD",
+        "city": "Hong Kong",
+        "region": null,
+        "country": "HONG KONG",
+        "email_domain": "gmail.com",
+        "website": null
+      },
+      "expected": {
+        "website": null,
+        "social": [],
+        "facts": []
+      },
+      "notes": "Free-mail address and no website of its own: the right answer is no website."
+    }
+  ]
+}
