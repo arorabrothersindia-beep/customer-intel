@@ -519,7 +519,7 @@ def test_review_triage_reads_plainly_and_advances() -> None:
 
     seed = seed_tenant("A", "a@a.test")
     batch_id = make_batch(seed, 3)
-    signals = {"name": 0.9, "text": 0.3, "domain": 0.6, "city_on_page": True}
+    signals = {"name": 0.9, "text": 0.3, "domain": 0.6, "city_on_page": True, "phone_on_page": True}
     with system_session() as db:
         db.execute(
             update(Customer).values(
@@ -548,6 +548,8 @@ def test_review_triage_reads_plainly_and_advances() -> None:
     assert "Company name in the page text: weak match" in page
     assert "Web address looks like the name: partial match" in page
     assert "Address came from your spreadsheet" in page
+    assert "The phone number in your file appears on the site" in page
+    assert "Is this Co 0" in page  # the question the card asks
     assert "Name 0.9" not in page
     assert 'data-key="a"' in page
     assert f'id="card-{first_id}"' in page

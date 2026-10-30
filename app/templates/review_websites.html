@@ -6,66 +6,89 @@
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 {% set base = "/review/websites" %}{% if total or batch %}{% include "_review_paging.html" %}{% endif %}
 {% if customers %}
-<p class="small muted" style="margin-bottom:16px">Is this the customer's own website? Confirm it, reject it, or enter the right address.
-  <span class="kbd-hint">Keys: <kbd>J</kbd>/<kbd>K</kbd> move, <kbd>A</kbd> confirm, <kbd>R</kbd> reject.</span></p>
+<p class="small muted" style="margin-bottom:16px">We found a likely website for each of these but are not sure it is theirs. Research for them waits for your answer; the rest of the list carries on.
+  <span class="kbd-hint">Keys: <kbd>J</kbd>/<kbd>K</kbd> move, <kbd>A</kbd> yes, <kbd>R</kbd> no.</span></p>
 {% set here = base ~ "?" ~ (("page=" ~ page ~ "&") if page > 1 else "") ~ (("batch=" ~ batch) if batch else "") %}
-<div class="stack" data-triage>
-  {% for c in customers %}
-  {% set s = c.website_signals or {} %}
-  {% set after = loop.nextitem or loop.previtem %}
-  {% set next_url = here.rstrip("?&") ~ (("#card-" ~ after.id) if after else "") %}
-  <article class="tile review-card" id="card-{{ c.id }}" tabindex="-1" data-card aria-label="{{ c.company_name or 'Customer' }}">
-    <div>
-      <h2 class="subtitle">{{ c.company_name or "(no company name)" }}</h2>
-      <p class="small muted" style="margin:4px 0 0">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }} · {{ list_names.get(c.batch_id, "list") }}, row {{ c.source_row }}</p>
-    </div>
-    <div>
-      {% if c.resolved_website %}
-      <a class="candidate" href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "") }} {{ ui.icon("external") }}</a>
-      {% if s.get("site_name") %}<p class="why">The site calls itself “{{ s.site_name }}”.</p>{% endif %}
-      {% if c.website_confidence is not none %}
-      <span class="score"><span class="meter"><i style="width: {{ (100 * c.website_confidence)|round|int }}%"></i></span>{{ (100 * c.website_confidence)|round|int }}% match</span>
-      {% endif %}
-      {% else %}
-      <p class="candidate muted">No website found</p>
-      {% endif %}
-      <div class="why">
-        {% if c.website_status == "missing" %}The file has no website or business email for this customer.
-        {% else %}
-          <ul class="checks">
-            {% if s.get("no_company_name") %}{{ ui.check(false, "No company name in your file to compare with") }}{% endif %}
-            {% if "name" in s %}
-            {{ ui.check(s.name >= 0.8, "Name the site uses: " ~ ui.strength(s.name)) }}
-            {{ ui.check(s.text >= 0.8, "Company name in the page text: " ~ ui.strength(s.text)) }}
-            {{ ui.check(s.domain >= 0.8, "Web address looks like the name: " ~ ui.strength(s.domain)) }}
-            {% endif %}
-            {% if s.get("city_on_page") %}{{ ui.check(true, "The customer's city appears on the page") }}{% endif %}
-            {% if c.website_source == "supplied" %}{{ ui.check(true, "Address came from your spreadsheet") }}
-            {% elif c.website_source == "email" %}{{ ui.check(true, "Address came from the customer's business email") }}{% endif %}
-            {% if s.get("redirected_from") %}{{ ui.check(false, "Redirected here from " ~ s.redirected_from) }}{% endif %}
-            {% for a in s.get("attempts", []) %}{{ ui.check(false, a.url ~ " could not be opened: " ~ a.error) }}{% endfor %}
-          </ul>
-        {% endif %}
-      </div>
-    </div>
-    <div class="decide">
-      {% if c.resolved_website %}
-      <div class="row">
-        <form class="inline" method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="confirm"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn" data-key="a">{{ ui.icon("check") }}Confirm</button></form>
-        <form class="inline" method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn quiet" data-key="r">Reject</button></form>
-      </div>
-      {% endif %}
-      <form method="post" action="/review/websites/{{ c.id }}">
-        {{ ui.csrf() }}<input type="hidden" name="action" value="set_url"><input type="hidden" name="next" value="{{ next_url }}">
-        <label class="tiny muted" for="u-{{ c.id }}">{{ "Different website?" if c.resolved_website else "Know the website?" }}</label>
-        <div class="row" style="margin-top:6px">
-          <input id="u-{{ c.id }}" name="url" class="small-input" placeholder="https://" required>
-          <button class="btn small secondary">Use this</button>
+<div class="review-layout">
+  <aside class="card rail review-rail" aria-label="Waiting for a decision">
+    <p class="rail-title">Waiting · {{ total }}</p>
+    {% for c in customers %}
+    <a href="#card-{{ c.id }}"><span class="who"><b>{{ c.company_name or "(no company name)" }}</b><span>{% if c.website_confidence is not none %}Website match {{ (100 * c.website_confidence)|round|int }}%{% else %}No website found{% endif %}</span></span></a>
+    {% endfor %}
+  </aside>
+  <div class="stack review-main" data-triage>
+    {% for c in customers %}
+    {% set s = c.website_signals or {} %}
+    {% set after = loop.nextitem or loop.previtem %}
+    {% set next_url = here.rstrip("?&") ~ (("#card-" ~ after.id) if after else "") %}
+    {% set name = c.company_name or "this customer" %}
+    <article class="card review-card" id="card-{{ c.id }}" tabindex="-1" data-card aria-label="{{ c.company_name or 'Customer' }}">
+      <h2 class="review-q">{% if c.resolved_website %}Is this {{ name }}’s website?{% else %}Do you know {{ name }}’s website?{% endif %}</h2>
+      <div class="review-panels">
+        <div class="panel">
+          <h3 class="eyebrow">In your file</h3>
+          <dl>
+            <dt>Name</dt><dd><b>{{ c.company_name or "(no company name)" }}</b></dd>
+            {% if c.external_ref %}<dt>A/c ID</dt><dd class="mono">{{ c.external_ref }}</dd>{% endif %}
+            <dt>Place</dt><dd>{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}</dd>
+            {% if c.segment %}<dt>Segment</dt><dd>{{ c.segment }}</dd>{% endif %}
+            <dt>List</dt><dd>{{ list_names.get(c.batch_id, "list") }}, row {{ c.source_row }}</dd>
+          </dl>
         </div>
-      </form>
-    </div>
-  </article>
-  {% endfor %}
+        <div class="panel found">
+          <div class="row" style="justify-content:space-between">
+            <h3 class="eyebrow" style="margin:0">What we found</h3>
+            {% if c.website_confidence is not none %}{{ ui.badge((100 * c.website_confidence)|round|int ~ "% match", "orange" if c.website_confidence < 0.8 else "green") }}{% endif %}
+          </div>
+          {% if c.resolved_website %}
+          <a class="candidate" href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }} {{ ui.icon("external") }}</a>
+          <p class="tiny muted" style="margin:2px 0 10px">{{ {"search": "Found by Google search", "email": "From the customer's business email", "supplied": "From your spreadsheet", "manual": "Entered by your team"}.get(c.website_source, "Found during research") }} · opens in a new tab</p>
+          {% if s.get("site_name") %}<p class="why" style="margin-bottom:6px">The site calls itself “{{ s.site_name }}”.</p>{% endif %}
+          {% else %}
+          <p class="candidate muted">No website found</p>
+          {% endif %}
+          <div class="why">
+            {% if c.website_status == "missing" %}The file has no website or business email for this customer.
+            {% else %}
+              <ul class="checks">
+                {% if s.get("no_company_name") %}{{ ui.check(false, "No company name in your file to compare with") }}{% endif %}
+                {% if "name" in s %}
+                {{ ui.check(s.name >= 0.8, "Name the site uses: " ~ ui.strength(s.name)) }}
+                {{ ui.check(s.text >= 0.8, "Company name in the page text: " ~ ui.strength(s.text)) }}
+                {{ ui.check(s.domain >= 0.8, "Web address looks like the name: " ~ ui.strength(s.domain)) }}
+                {% endif %}
+                {% if s.get("phone_on_page") %}{{ ui.check(true, "The phone number in your file appears on the site") }}{% endif %}
+                {% if s.get("postcode_on_page") %}{{ ui.check(true, "The postcode in your file appears on the site") }}{% endif %}
+                {% if s.get("city_on_page") %}{{ ui.check(true, "The customer's city appears on the page") }}{% endif %}
+                {% if c.website_source == "supplied" %}{{ ui.check(true, "Address came from your spreadsheet") }}
+                {% elif c.website_source == "email" %}{{ ui.check(true, "Address came from the customer's business email") }}{% endif %}
+                {% if s.get("redirected_from") %}{{ ui.check(false, "Redirected here from " ~ s.redirected_from) }}{% endif %}
+                {% for a in s.get("attempts", []) %}{{ ui.check(false, a.url ~ " could not be opened: " ~ a.error) }}{% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="decide">
+        {% if c.resolved_website %}
+        <div class="decide-buttons">
+          <form method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="confirm"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn large block" data-key="a">{{ ui.icon("check") }}Yes, it’s theirs: research it</button></form>
+          <form method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn large quiet block" data-key="r">No, not theirs</button></form>
+        </div>
+        {% endif %}
+        <form method="post" action="/review/websites/{{ c.id }}" class="set-url">
+          {{ ui.csrf() }}<input type="hidden" name="action" value="set_url"><input type="hidden" name="next" value="{{ next_url }}">
+          <label for="u-{{ c.id }}">{{ "Know the right website? Paste it instead" if c.resolved_website else "Know the website? Paste it here" }}</label>
+          <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+            <input id="u-{{ c.id }}" name="url" type="url" placeholder="https://" required>
+            <button class="btn secondary">Use this website</button>
+          </div>
+        </form>
+        {% if c.resolved_website %}<p class="tiny muted" style="margin:10px 0 0">“No” keeps a briefing built from your record only. You can change the website later with Edit details on the customer’s row.</p>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
 </div>
 {% else %}
 {{ ui.empty("check-circle", "All caught up", "No websites need checking. New ones appear here while research runs.") }}
