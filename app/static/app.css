@@ -659,6 +659,55 @@ table.data .cname { display: block; font-weight: 600; }
 .working .what { flex: 0 0 auto; font-size: 13px; color: var(--ink-3); }
 @media (max-width: 900px) { .board .col { grid-column: auto !important; } }
 
+/* ---------- Briefing (report) ---------- */
+.briefing { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.briefing-rail { flex: 1 1 250px; max-width: 300px; position: sticky; top: calc(var(--nav-h) + 16px);
+                 max-height: calc(100vh - var(--nav-h) - 32px); overflow: auto; }
+.briefing-main { flex: 999 1 640px; min-width: 0; }
+.briefing-head { padding-bottom: 0; }
+.briefing-head .title-row, .call-head .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.briefing-head h1 { font-size: clamp(24px, 2.6vw, 30px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
+.briefing-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.briefing-title .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.briefing-head .meta { margin: 8px 0 0; font-size: 14px; color: var(--ink-3); }
+.briefing-head .summary { margin: 18px 0 0; max-width: 780px; font-size: 16px; line-height: 1.55; color: #2b303a; }
+.briefing-head .version-menu { margin-top: 8px; display: inline-block; }
+.briefing-tabs { display: flex; flex-wrap: wrap; gap: 22px; margin: 18px -24px 0; padding: 0 24px; border-top: 1px solid var(--hairline-soft); }
+.briefing-tabs a { padding: 13px 0 11px; font-size: 14px; font-weight: 500; color: var(--ink-2); border-bottom: 2px solid transparent; }
+.briefing-tabs a:hover { color: var(--ink); border-bottom-color: var(--hairline); text-decoration: none; }
+.briefing-tabs .count { color: var(--ink-3); }
+.briefing-section { margin-top: 28px; scroll-margin-top: calc(var(--nav-h) + 16px); }
+.opener-card .pitch-opener { font-size: clamp(18px, 1.9vw, 21px); line-height: 1.45; font-weight: 500; letter-spacing: -0.01em; }
+.opener-card .src { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.fit-parts { list-style: none; margin: 0; padding: 0; }
+.fit-parts li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #eef0f3; font-size: 14px; }
+.fit-parts li:first-child { border-top: 0; }
+.fit-parts b { font: 600 13px var(--mono); color: var(--blue); }
+@media (max-width: 900px) { .briefing-rail { position: static; max-width: none; max-height: none; } }
+
+/* ---------- Call mode ---------- */
+.call-head { margin-bottom: 20px; }
+.call-steps .call-progress { display: flex; gap: 6px; }
+.call-steps .call-progress i { flex: 1; height: 6px; border-radius: 3px; background: #e3e6ec; }
+.call-steps .call-progress i.on { background: var(--blue); }
+.call-steps ol { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 16px; padding: 0; }
+.call-steps a { font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.call-steps a[aria-current="step"] { color: var(--ink); }
+.say { padding: 32px 36px; border-color: #cfd8f8; }
+.say .eyebrow { color: var(--blue); }
+.say-text { margin: 0; font-size: clamp(22px, 2.6vw, 30px); line-height: 1.35; font-weight: 600; letter-spacing: -0.015em; }
+.say-list { margin: 0; padding-left: 22px; font-size: clamp(17px, 1.8vw, 20px); line-height: 1.6; }
+.ticks { display: flex; flex-direction: column; }
+.ticks .check { padding: 12px 0; border-top: 1px solid #eef0f3; font-size: 16px; line-height: 1.5; }
+.ticks .check:first-child { border-top: 0; }
+.call-step-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.call-step-nav .btn { min-height: 46px; }
+details.answer { border-top: 1px solid #eef0f3; padding: 10px 0; }
+details.answer summary { cursor: pointer; font-weight: 600; font-size: 14px; list-style: none; }
+details.answer summary::-webkit-details-marker { display: none; }
+details.answer p { margin: 6px 0 0; color: var(--ink-2); }
+@media (max-width: 760px) { .say { padding: 22px; } }
+
 /* ---------- Call queue (home) ---------- */
 .queue-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 .queue .qhead, .queue .qrow { display: grid; grid-template-columns: 52px minmax(0, 1fr) 160px 80px; gap: 16px; align-items: center; padding: 16px 20px; }

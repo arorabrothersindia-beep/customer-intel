@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -296,35 +296,47 @@ def evidence_for(db: Session, claim_ids: list[uuid.UUID]) -> dict[uuid.UUID, lis
 
 @dataclass
 class Neighbours:
-    """Where a customer sits among the reported customers of its list, for Previous / Next."""
+    """Where a customer sits among the reported customers of its list (best fit first), for
+    Previous / Next and the queue beside a briefing."""
 
     previous: uuid.UUID | None
     next: uuid.UUID | None
     position: int
     total: int
+    rail: list[Customer] = field(default_factory=list[Customer])
+
+
+RAIL_SIZE = 12
 
 
 def report_neighbours(db: Session, customer: Customer) -> Neighbours:
     reported = select(Report.customer_id).distinct().scalar_subquery()
-    ids = list(
+    ranked = list(
         db.scalars(
-            select(Customer.id)
+            select(Customer)
             .where(
                 Customer.batch_id == customer.batch_id,
                 Customer.status != "merged",
                 Customer.id.in_(reported),
             )
-            .order_by(Customer.source_row)
+            .order_by(
+                Customer.priority_score.desc().nulls_last(),
+                func.lower(Customer.company_name),
+                Customer.source_row,
+            )
         )
     )
+    ids = [c.id for c in ranked]
     if customer.id not in ids:
-        return Neighbours(None, None, 0, len(ids))
+        return Neighbours(None, None, 0, len(ids), ranked[:RAIL_SIZE])
     at = ids.index(customer.id)
+    start = min(max(at - RAIL_SIZE // 2, 0), max(len(ranked) - RAIL_SIZE, 0))
     return Neighbours(
         ids[at - 1] if at > 0 else None,
         ids[at + 1] if at + 1 < len(ids) else None,
         at + 1,
         len(ids),
+        ranked[start : start + RAIL_SIZE],
     )
 
 

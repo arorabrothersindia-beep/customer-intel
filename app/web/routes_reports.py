@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app import audit
@@ -104,23 +104,39 @@ def _report_page(
     )  # fmt: skip
 
 
+CallStep = Annotated[int, Query(ge=1, le=4)]
+
+
 def _brief_page(
-    request: Request, db: Db, ctx: AuthContext, customer: Customer, contact: Contact | None
+    request: Request,
+    db: Db,
+    ctx: AuthContext,
+    customer: Customer,
+    contact: Contact | None,
+    step: int = 1,
 ) -> Response:
-    """Call prep: what a rep needs on one phone screen just before dialling."""
+    """Call mode: one step of the call at a time (open, talking points, ask, close), with the
+    contact, objections and the best opportunity always beside it. Works on a phone."""
     return render(request, "brief.html", ctx, v=_view(db, customer), contact=contact,
                   post=latest_post(db, customer.id), around=report_neighbours(db, customer),
-                  batch=db.get(ImportBatch, customer.batch_id))  # fmt: skip
+                  batch=db.get(ImportBatch, customer.batch_id), step=step)  # fmt: skip
 
 
 @router.get("/customers/{customer_id}/brief")
-def brief_page(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
-    return _brief_page(request, db, ctx, _customer(db, customer_id), None)
+def brief_page(
+    request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID, step: CallStep = 1
+) -> Response:
+    return _brief_page(request, db, ctx, _customer(db, customer_id), None, step)
 
 
 @router.post("/customers/{customer_id}/brief", dependencies=[Csrf])
 def brief_reveal_contact(
-    request: Request, db: Db, ctx: Auth, cipher: Cipher, customer_id: uuid.UUID
+    request: Request,
+    db: Db,
+    ctx: Auth,
+    cipher: Cipher,
+    customer_id: uuid.UUID,
+    step: Annotated[int, Form(ge=1, le=4)] = 1,
 ) -> Response:
     customer = _customer(db, customer_id)
     contact = read_contact(
@@ -128,7 +144,7 @@ def brief_reveal_contact(
         purpose="call_prep",
     )  # fmt: skip
     db.commit()  # the PII view is audited even if rendering fails later
-    return _brief_page(request, db, ctx, customer, contact)
+    return _brief_page(request, db, ctx, customer, contact, step)
 
 
 @router.get("/customers/{customer_id}/report")

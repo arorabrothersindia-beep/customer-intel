@@ -1,125 +1,99 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}{{ v.customer.company_name or "Customer" }} · Report{% endblock %}
-{% macro refs(numbers) %}{% for n in numbers %}<sup class="ref"><a href="#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a></sup>{% endfor %}{% endmacro %}
-
-{% block localnav %}
-<nav class="localnav" aria-label="Report">
-  <div class="bar">
-    <span class="crumb hide-sm"><a href="/batches/{{ v.customer.batch_id }}#customers">{{ batch.file_name if batch else "List" }}</a> ›</span>
-    <p class="ln-title" aria-hidden="true">{{ v.customer.company_name or "Customer" }}</p>
-    <div class="tabs">
-      <a href="#opportunities">Opportunities</a>
-      <a href="#pitch">Pitch</a>
-      <a href="#facts">Facts</a>
-      {% if v.gaps %}<a href="#gaps">Gaps</a>{% endif %}
-    </div>
-    <div class="actions">
-      <a class="btn small quiet" href="/customers/{{ v.customer.id }}/brief">{{ ui.icon("message") }}<span class="hide-sm">Call brief</span></a>
-      <details class="menu">
-        <summary class="btn small">{{ ui.icon("download") }}Download</summary>
-        <div class="menu-panel">
-          {% set vq = ("?version=" ~ v.report.version) if v.report.version != latest_version else "" %}
-          <a href="/customers/{{ v.customer.id }}/report.pdf{{ vq }}">{{ ui.icon("doc") }}PDF</a>
-          <a href="/customers/{{ v.customer.id }}/report.docx{{ vq }}">{{ ui.icon("doc") }}Word document</a>
-        </div>
-      </details>
-    </div>
-  </div>
-</nav>
-{% endblock %}
+{% block title %}{{ v.customer.company_name or "Customer" }} · Briefing{% endblock %}
+{% macro refs(numbers) %}{% for n in numbers %}<a class="src" href="#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
 
 {% block content %}
+{% set c = v.customer %}
+{% set parts = ((c.priority_parts or {}).get("parts") or [])|sort(attribute="points", reverse=true) %}
 {% if request.query_params.get("thanks") %}<div id="feedback">{{ ui.notice("Thanks, your feedback was saved.", "success") }}</div>{% endif %}
 
-<header class="report-hero intro">
-  <h1 class="display">{{ v.customer.company_name or "Customer" }}</h1>
-  <p class="meta">
-    {% if v.customer.resolved_website %}<a href="{{ v.customer.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ v.customer.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
-    {{ [v.customer.city, v.customer.country]|select|join(", ") or "Location unknown" }}
-    · Version {{ v.report.version }}, written {{ v.report.created_at|ago }}
-    · facts researched {{ v.run.created_at|ago }}
-  </p>
-  {% if versions|length > 1 %}
-  <details class="menu version-menu">
-    <summary class="textlink small">{{ versions|length }} versions{{ ui.icon("chevron-down") }}</summary>
-    <div class="menu-panel">
-      {% for r in versions %}
-      <a href="/customers/{{ v.customer.id }}/report{% if r.version != latest_version %}?version={{ r.version }}{% endif %}" {% if r.version == v.report.version %}aria-current="page"{% endif %}>Version {{ r.version }} · {{ ui.when(r.created_at, time=false) }}{% if r.version == latest_version %} (latest){% endif %}</a>
-      {% endfor %}
-    </div>
-  </details>
-  {% endif %}
-  {% if v.summary %}<p class="summary">{{ v.summary.text }}{{ refs(v.summary.refs) }}</p>
-  {% else %}<p class="summary muted">Not enough verified facts for a summary yet.</p>{% endif %}
-</header>
-
-{% if v.report.version != latest_version %}
-<div style="margin-top:24px">{{ ui.notice("You're viewing version " ~ v.report.version ~ " of " ~ latest_version ~ ". Contact details and downloads are for this version's content.", "info") }}
-  <a class="textlink small" href="/customers/{{ v.customer.id }}/report">See the latest version{{ ui.icon("chevron-right") }}</a></div>
-{% elif products_now and v.profile_version and products_now > v.profile_version %}
-<div class="notice info" role="status" style="margin-top:24px">{{ ui.icon("info") }}
-  <div><p>Written with products version {{ v.profile_version }}; you now have version {{ products_now }}.</p>
-    {% if auth.role in ("admin", "lead") %}
-    <form method="post" action="/customers/{{ v.customer.id }}/regenerate" style="margin-top:8px">{{ ui.csrf() }}<button class="btn small secondary">{{ ui.icon("refresh") }}Rewrite with current products</button></form>
-    {% else %}<p class="small" style="margin-top:4px">Ask a sales lead to rewrite it.</p>{% endif %}</div>
-</div>
-{% endif %}
-{% if changes %}
-<details class="disclosure tile" style="margin-top:24px">
-  <summary class="small">{{ ui.icon("chevron-right") }}What changed since version {{ earlier_version }}</summary>
-  <ul class="checks disclosure-body">{% for c in changes %}<li>{{ ui.icon("info") }}<span>{{ c }}</span></li>{% endfor %}</ul>
-</details>
-{% endif %}
-
-<div class="grid-2" style="margin-top:48px">
-  <section class="tile contact-card" aria-labelledby="contact-title">
-    <h2 id="contact-title" class="subtitle" style="margin-bottom:14px">Contact</h2>
-    {% if contact %}
-    <dl>
-      <dt>Name</dt><dd>{{ contact.contact_name or "–" }}</dd>
-      <dt>Phone</dt><dd>{% if contact.phone %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% else %}–{% endif %}</dd>
-      <dt>Email</dt><dd>{% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% else %}–{% endif %}</dd>
-      <dt>Address</dt><dd>{{ contact.address or "–" }}</dd>
-    </dl>
-    <p class="tiny muted" style="margin:14px 0 0">This view was logged.</p>
-    {% else %}
-    <p class="small muted">Contact details are kept encrypted. Showing them is logged.</p>
-    <form method="post" action="/customers/{{ v.customer.id }}/contact">{{ ui.csrf() }}<button class="btn secondary">{{ ui.icon("eye") }}Show contact details</button></form>
-    {% endif %}
-  </section>
-  <section class="tile" aria-labelledby="read-title">
-    <h2 id="read-title" class="subtitle" style="margin-bottom:14px">How to read this report</h2>
-    <p class="small" style="margin-bottom:10px">Every fact comes from the customer's own website or social posts, and links to its source.</p>
-    <p class="small" style="margin-bottom:6px">{{ ui.badge("Verified", "green") }} Quoted word for word and checked.</p>
-    <p class="small" style="margin:0">{{ ui.badge("Inferred", "orange") }} Suggested by the text or read from an image. Never used alone in the pitch.</p>
-  </section>
-</div>
-
-<section id="opportunities" class="section" aria-labelledby="opp-title">
-  <div class="section-head"><h2 id="opp-title" class="headline">Opportunities</h2></div>
-  {% if v.opportunities %}
-  <div class="opps">
-    {% for o in v.opportunities %}
-    <article class="opp">
-      <span class="product">{{ o.product_name }} · {{ o.product_ref }}</span>
-      <h3>{{ o.title }}</h3>
-      <p>{{ o.rationale }}{{ refs(o.refs) }}</p>
-      {% if o.inferred %}<span>{{ ui.badge("Inferred", "orange") }}</span>{% endif %}
-    </article>
+<div class="briefing">
+  {% if around.total > 1 %}
+  <aside class="card rail briefing-rail" aria-label="Other briefings in this list">
+    <p class="rail-title">{{ batch.file_name if batch else "List" }} · {{ around.total }} ready</p>
+    {% for r in around.rail %}
+    <a href="/customers/{{ r.id }}/report" {% if r.id == c.id %}aria-current="page"{% endif %}>
+      <span class="n">{{ r.priority_score if r.priority_score is not none else "–" }}</span>
+      <span class="who"><b>{{ r.company_name or "(no company name)" }}</b><span>{{ [r.city, r.country]|select|join(", ") or "Location unknown" }}</span></span>
+    </a>
     {% endfor %}
-  </div>
-  {% else %}
-  {{ ui.empty("box", "No opportunities yet", "None could be backed by verified facts and matched to one of your products. The gaps below say why.") }}
+    {% if batch %}<a class="small" href="/queue?list={{ batch.id }}" style="justify-content:center;color:var(--blue)">Whole queue</a>{% endif %}
+  </aside>
   {% endif %}
-</section>
 
-<section id="pitch" class="section" aria-labelledby="pitch-title">
-  <div class="section-head"><h2 id="pitch-title" class="headline">Pitch</h2>
-    {% if v.opener or v.talking_points %}<button type="button" class="btn small quiet js-only" data-copy="pitch-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy pitch</span></button>{% endif %}</div>
-  {% if v.erp_only %}<p class="small muted">{{ ui.badge("ERP-only brief", "orange") }} No website or social facts could be confirmed, so this pitch rests on your customer record alone. Ask the questions; do not assume.</p>{% endif %}
-  {% if v.opener or v.talking_points %}
-<pre hidden id="pitch-text">{{ v.customer.company_name or "Customer" }}: pitch
+  <div class="briefing-main">
+    <header class="card briefing-head intro">
+      <p class="crumbs" style="margin:0 0 12px">{% if batch %}<a href="/batches/{{ c.batch_id }}#customers">{{ batch.file_name }}</a>{% else %}List{% endif %}{% if around.total %} · {{ around.position }} of {{ around.total }}{% endif %}</p>
+      <div class="briefing-title">
+        <div style="min-width:0">
+          <div class="title-row">
+            <h1>{{ c.company_name or "Customer" }}</h1>
+            {% if c.priority_score is not none %}<span class="badge blue" title="{{ parts|map(attribute='reason')|join(', ') }}">Fit {{ c.priority_score }}</span>{% endif %}
+            {% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false)) }}{% elif c.segment %}{{ ui.badge("No order with us yet") }}{% endif %}
+          </div>
+          <p class="meta">
+            {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
+            {{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}
+            · Version {{ v.report.version }}, written {{ v.report.created_at|ago }} · facts researched {{ v.run.created_at|ago }}
+          </p>
+        </div>
+        <div class="actions">
+          {% if v.opener or v.talking_points %}<button type="button" class="btn quiet js-only" data-copy="pitch-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy pitch</span></button>{% endif %}
+          <details class="menu">
+            <summary class="btn quiet">{{ ui.icon("download") }}Download</summary>
+            <div class="menu-panel">
+              {% set vq = ("?version=" ~ v.report.version) if v.report.version != latest_version else "" %}
+              <a href="/customers/{{ c.id }}/report.pdf{{ vq }}">{{ ui.icon("doc") }}PDF</a>
+              <a href="/customers/{{ c.id }}/report.docx{{ vq }}">{{ ui.icon("doc") }}Word document</a>
+            </div>
+          </details>
+          <a class="btn" href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Start call</a>
+        </div>
+      </div>
+      {% if v.summary %}<p class="summary">{{ v.summary.text }}{{ refs(v.summary.refs) }}</p>
+      {% else %}<p class="summary muted">Not enough verified facts for a summary yet.</p>{% endif %}
+      {% if versions|length > 1 %}
+      <details class="menu version-menu">
+        <summary class="textlink small">{{ versions|length }} versions{{ ui.icon("chevron-down") }}</summary>
+        <div class="menu-panel">
+          {% for r in versions %}
+          <a href="/customers/{{ c.id }}/report{% if r.version != latest_version %}?version={{ r.version }}{% endif %}" {% if r.version == v.report.version %}aria-current="page"{% endif %}>Version {{ r.version }} · {{ ui.when(r.created_at, time=false) }}{% if r.version == latest_version %} (latest){% endif %}</a>
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
+      <nav class="briefing-tabs" aria-label="Briefing sections">
+        <a href="#pitch">Pitch</a>
+        {% if v.opportunities %}<a href="#opportunities">Products to offer <span class="count">{{ v.opportunities|length }}</span></a>{% endif %}
+        <a href="#facts">Facts <span class="count">{{ v.claims_by_field.values()|map("length")|sum }}</span></a>
+        {% if v.gaps or v.issues %}<a href="#gaps">What we could not find <span class="count">{{ v.gaps|length + v.issues|length }}</span></a>{% endif %}
+      </nav>
+    </header>
+
+    {% if v.report.version != latest_version %}
+    <div style="margin-top:16px">{{ ui.notice("You're viewing version " ~ v.report.version ~ " of " ~ latest_version ~ ". Contact details and downloads are for this version's content.", "info") }}
+      <a class="textlink small" href="/customers/{{ c.id }}/report">See the latest version{{ ui.icon("chevron-right") }}</a></div>
+    {% elif products_now and v.profile_version and products_now > v.profile_version %}
+    <div class="notice info" role="status" style="margin-top:16px">{{ ui.icon("info") }}
+      <div><p>Written with products version {{ v.profile_version }}; you now have version {{ products_now }}.</p>
+        {% if auth.role in ("admin", "lead") %}
+        <form method="post" action="/customers/{{ c.id }}/regenerate" style="margin-top:8px">{{ ui.csrf() }}<button class="btn small secondary">{{ ui.icon("refresh") }}Rewrite with current products</button></form>
+        {% else %}<p class="small" style="margin-top:4px">Ask a sales lead to rewrite it.</p>{% endif %}</div>
+    </div>
+    {% endif %}
+    {% if changes %}
+    <details class="disclosure card compact" style="margin-top:16px">
+      <summary class="small">{{ ui.icon("chevron-right") }}What changed since version {{ earlier_version }}</summary>
+      <ul class="checks disclosure-body">{% for ch in changes %}<li>{{ ui.icon("info") }}<span>{{ ch }}</span></li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+
+    <section id="pitch" class="briefing-section" aria-labelledby="pitch-title">
+      <h2 id="pitch-title" class="visually-hidden">Pitch</h2>
+      {% if v.erp_only %}<p class="small muted">{{ ui.badge("ERP-only brief", "orange") }} No website or social facts could be confirmed, so this pitch rests on your customer record alone. Ask the questions; do not assume.</p>{% endif %}
+      {% if v.opener or v.talking_points %}
+<pre hidden id="pitch-text">{{ c.company_name or "Customer" }}: pitch
 {% if v.opener %}
 Opener: {{ v.opener.text }}
 {% endif %}{% if v.talking_points %}
@@ -132,204 +106,255 @@ Call script:
 If they say:
 {% for o in v.objections %}- "{{ o.objection }}": {{ o.response }}
 {% endfor %}{% endif %}</pre>
-  <div class="grid-2" style="align-items:start">
-    <div class="stack">
-      {% if v.opener %}
-      <div class="tile accent">
-        <p class="small muted" style="margin-bottom:12px">Open with</p>
-        <p class="pitch-opener">{{ v.opener.text }}{{ refs(v.opener.refs) }}</p>
-      </div>
-      {% endif %}
-      {% if v.objections %}
-      <div class="tile">
-        <h3 class="subtitle" style="margin-bottom:8px">If they say</h3>
-        <dl style="margin:0">{% for o in v.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd>{{ o.response }}{{ refs(o.refs) }}</dd></div>{% endfor %}</dl>
-      </div>
-      {% endif %}
-    </div>
-    <div class="stack">
-    {% if v.talking_points %}
-    <div class="tile">
-      <h3 class="subtitle" style="margin-bottom:8px">Talking points</h3>
-      <ol class="points">{% for p in v.talking_points %}<li><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
-    </div>
-    {% endif %}
-    {% if v.personal_points %}
-    <div class="tile">
-      <h3 class="subtitle" style="margin-bottom:8px">Only for them</h3>
-      <ol class="points">{% for p in v.personal_points %}<li><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
-    </div>
-    {% endif %}
-    {% if v.call_script %}
-    <div class="tile">
-      <h3 class="subtitle" style="margin-bottom:8px">Call script</h3>
-      <ol class="points">{% for p in v.call_script %}<li><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
-    </div>
-    {% endif %}
-    </div>
-  </div>
-  {% else %}
-  {{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. The gaps below say what is missing.") }}
-  {% endif %}
-</section>
-
-{% if v.stats %}
-<section class="section" aria-labelledby="social-title">
-  <div class="section-head"><h2 id="social-title" class="title">Social activity</h2></div>
-  <div class="table-wrap">
-    <table class="data">
-      <thead><tr><th>Platform</th><th>Posts a month</th><th>Last post</th><th class="hide-sm">Formats</th><th class="hide-sm">Top hashtags</th><th>Engagement</th></tr></thead>
-      <tbody>
-      {% for platform, s in v.stats.items() %}
-      <tr><td style="font-weight:500">{{ platform|capitalize }}</td><td class="num">{{ s.posts_per_month }}</td><td>{{ (s.last_post or "")[:10] }}</td>
-        <td class="hide-sm">{{ s.formats.keys()|join(", ") }}</td><td class="hide-sm">{{ s.top_hashtags[:5]|join(", ") }}</td>
-        <td class="num">{{ s.avg_engagement if s.avg_engagement is not none else "–" }}{% if s.engagement_trend %} <span class="muted">{{ s.engagement_trend }}</span>{% endif %}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% set a = v.run.analysis or {} %}
-  {% if a.get("tone") or a.get("themes") %}
-  <div class="grid-2" style="margin-top:16px;align-items:start">
-    {% if a.get("tone") %}
-    <div class="tile compact">
-      <h3 class="subtitle" style="margin-bottom:6px">Tone of their posts: {{ a.tone.label }}</h3>
-      <p class="small" style="margin:0 0 6px">{{ a.tone.description }}</p>
-      <p class="tiny muted" style="margin:0">Shown in {% for url in a.tone.evidence %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow">post {{ loop.index }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
-    </div>
-    {% endif %}
-    {% if a.get("themes") %}
-    <div class="tile compact">
-      <h3 class="subtitle" style="margin-bottom:6px">What they post about</h3>
-      <ul class="small" style="margin:0;padding-left:18px">{% for t in a.themes[:6] %}<li>{{ t.theme }}{% if t.evidence %} <a class="tiny" href="{{ t.evidence[0] }}" target="_blank" rel="noopener noreferrer nofollow">source</a>{% endif %}</li>{% endfor %}</ul>
-    </div>
-    {% endif %}
-  </div>
-  {% endif %}
-</section>
-{% endif %}
-
-<section id="facts" class="section" aria-labelledby="facts-title">
-  <div class="section-head"><h2 id="facts-title" class="headline">Facts</h2></div>
-  {% set field_icons = {"Products": "box", "Services": "gear", "Target markets": "target", "Recent activity": "pulse",
-                         "Locations": "pin", "Positioning": "shield", "Content themes": "message",
-                         "Certifications": "check-circle", "Sales channels": "list"} %}
-  {% if v.claims_by_field %}
-  <div class="split-accordion">
-  {% for label, items in v.claims_by_field.items() %}
-    {% set verified = items|selectattr("status", "equalto", "verified")|list|length %}
-    <details name="facts" {% if loop.first %}open{% endif %}>
-      <summary>
-        <span class="sa-icon">{{ ui.icon(field_icons.get(label, "info")) }}</span>
-        <span class="sa-title">{{ label }}</span>
-        <span class="sa-meta">{{ items|length }} fact{{ "s" if items|length != 1 }}{% if verified %} · {{ verified }} verified{% endif %}</span>
-        <span class="sa-chev">{{ ui.icon("chevron-down") }}</span>
-      </summary>
-      <div class="sa-body">
-      <ul class="facts">
-      {% for c in items %}
-        <li class="fact" id="c{{ c.number }}">
-          <div class="line">
-            <span class="n">{{ c.number }}</span>
-            <span class="text">{{ c.text }}</span>
-            {{ ui.badge(c.status|capitalize ~ (", from image" if c.basis == "image" else ""), "green" if c.status == "verified" else "orange") }}
-            {% if c.stale %}{{ ui.badge("Older than 6 months", "red") }}{% endif %}
+      <div class="with-side">
+        <div class="main stack">
+          {% if v.opener %}
+          <div class="tile accent opener-card">
+            <p class="eyebrow" style="color:#b9bfcc">Open with</p>
+            <p class="pitch-opener">“{{ v.opener.text }}”{{ refs(v.opener.refs) }}</p>
           </div>
-          <div class="mobile-badge">{{ ui.badge(c.status|capitalize ~ (", from image" if c.basis == "image" else ""), "green" if c.status == "verified" else "orange") }}{% if c.stale %} {{ ui.badge("Older than 6 months", "red") }}{% endif %}</div>
-          {% for e in c.evidence if e.quote_found or e.image_description %}
-          <p class="quote">{% if e.quote %}“{{ e.quote }}”{% else %}Image: {{ e.image_description }}{% endif %}
-            <br>{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}<span class="tiny">{{ e.label }}</span>{% endif %}{% if e.kind == "page" and e.date %}<span class="tiny muted"> · read {{ ui.when(e.date, time=false) }}</span>{% endif %}</p>
+          {% endif %}
+          {% if v.talking_points %}
+          <div class="card">
+            <h3 class="subtitle" style="margin-bottom:8px">Talking points</h3>
+            <ol class="points">{% for p in v.talking_points %}<li><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
+          </div>
+          {% endif %}
+          {% if v.personal_points %}
+          <div class="card">
+            <h3 class="subtitle" style="margin-bottom:8px">Only for them</h3>
+            <ol class="points">{% for p in v.personal_points %}<li><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
+          </div>
+          {% endif %}
+          {% if v.call_script %}
+          <div class="card">
+            <h3 class="subtitle" style="margin-bottom:14px">Call script</h3>
+            <ol class="timeline">
+              {% for p in v.call_script %}
+              <li><span class="label">{% if loop.first %}Greeting{% elif loop.last %}Close{% elif p.text.rstrip().endswith("?") %}Question{% else %}Say{% endif %}</span>{{ p.text }}{{ refs(p.refs) }}</li>
+              {% endfor %}
+            </ol>
+          </div>
+          {% endif %}
+        </div>
+        <aside class="side">
+          <section class="card contact-card" aria-labelledby="contact-title">
+            <h3 id="contact-title" class="subtitle" style="margin-bottom:6px">Contact</h3>
+            {% if contact %}
+            <dl>
+              <dt>Name</dt><dd>{{ contact.contact_name or "–" }}</dd>
+              <dt>Phone</dt><dd>{% if contact.phone %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% else %}–{% endif %}</dd>
+              <dt>Email</dt><dd>{% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% else %}–{% endif %}</dd>
+              <dt>Address</dt><dd>{{ contact.address or "–" }}</dd>
+            </dl>
+            <p class="tiny muted" style="margin:14px 0 0">This view was logged.</p>
+            {% else %}
+            <p class="small muted">Kept encrypted. Showing it is logged.</p>
+            <form method="post" action="/customers/{{ c.id }}/contact">{{ ui.csrf() }}<button class="btn secondary block">{{ ui.icon("eye") }}Show name, phone and email</button></form>
+            {% endif %}
+          </section>
+          {% if v.objections %}
+          <section class="card">
+            <h3 class="subtitle" style="margin-bottom:4px">If they say</h3>
+            <dl style="margin:0">{% for o in v.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd>{{ o.response }}{{ refs(o.refs) }}</dd></div>{% endfor %}</dl>
+          </section>
+          {% endif %}
+          {% if parts %}
+          <section class="card">
+            <h3 class="subtitle" style="margin-bottom:8px">Why fit {{ c.priority_score }}</h3>
+            <ul class="fit-parts">{% for p in parts %}<li><span>{{ p.reason|capitalize }}</span><b>+{{ p.points }}</b></li>{% endfor %}</ul>
+          </section>
+          {% endif %}
+          <section class="card compact">
+            <h3 class="subtitle" style="margin-bottom:6px">How to read this</h3>
+            <p class="small" style="margin-bottom:8px">Every fact comes from the customer's own website, posts or your record, and the numbered tags link to it.</p>
+            <p class="small" style="margin-bottom:6px">{{ ui.badge("Verified", "green") }} Quoted word for word and checked.</p>
+            <p class="small" style="margin:0">{{ ui.badge("Inferred", "orange") }} Suggested by the text or an image. Never used alone in the pitch.</p>
+          </section>
+        </aside>
+      </div>
+      {% else %}
+      {{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. The section on what we could not find says what is missing.") }}
+      {% endif %}
+    </section>
+
+    <section id="opportunities" class="briefing-section" aria-labelledby="opp-title">
+      <div class="section-head"><h2 id="opp-title" class="title">Products to offer</h2></div>
+      {% if v.opportunities %}
+      <div class="opps">
+        {% for o in v.opportunities %}
+        <article class="opp">
+          <span class="product">{{ o.product_ref }} · {{ o.product_name }}</span>
+          <h3>{{ o.title }}</h3>
+          <p>{{ o.rationale }}{{ refs(o.refs) }}</p>
+          {% if o.inferred %}<span>{{ ui.badge("Inferred", "orange") }}</span>{% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      {{ ui.empty("box", "No products matched yet", "None could be backed by verified facts and matched to one of your products. The section on what we could not find says why.") }}
+      {% endif %}
+    </section>
+
+    {% if v.stats %}
+    <section class="briefing-section" aria-labelledby="social-title">
+      <div class="section-head"><h2 id="social-title" class="title">Social activity</h2></div>
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Platform</th><th>Posts a month</th><th>Last post</th><th class="hide-sm">Formats</th><th class="hide-sm">Top hashtags</th><th>Engagement</th></tr></thead>
+          <tbody>
+          {% for platform, s in v.stats.items() %}
+          <tr><td style="font-weight:500">{{ platform|capitalize }}</td><td class="num">{{ s.posts_per_month }}</td><td>{{ (s.last_post or "")[:10] }}</td>
+            <td class="hide-sm">{{ s.formats.keys()|join(", ") }}</td><td class="hide-sm">{{ s.top_hashtags[:5]|join(", ") }}</td>
+            <td class="num">{{ s.avg_engagement if s.avg_engagement is not none else "–" }}{% if s.engagement_trend %} <span class="muted">{{ s.engagement_trend }}</span>{% endif %}</td></tr>
           {% endfor %}
-          <form class="rate" method="post" action="/feedback">
-            {{ ui.csrf() }}<input type="hidden" name="claim_id" value="{{ c.id }}">
-            <span class="tiny muted">Is this right?</span>
-            {% for verdict, label in (("useful", "Useful"), ("wrong", "Wrong"), ("outdated", "Outdated")) %}<button class="chip" name="verdict" value="{{ verdict }}">{{ label }}</button>{% endfor %}
-          </form>
-        </li>
+          </tbody>
+        </table>
+      </div>
+      {% set a = v.run.analysis or {} %}
+      {% if a.get("tone") or a.get("themes") %}
+      <div class="grid-2" style="margin-top:16px;align-items:start">
+        {% if a.get("tone") %}
+        <div class="tile compact">
+          <h3 class="subtitle" style="margin-bottom:6px">Tone of their posts: {{ a.tone.label }}</h3>
+          <p class="small" style="margin:0 0 6px">{{ a.tone.description }}</p>
+          <p class="tiny muted" style="margin:0">Shown in {% for url in a.tone.evidence %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow">post {{ loop.index }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+        </div>
+        {% endif %}
+        {% if a.get("themes") %}
+        <div class="tile compact">
+          <h3 class="subtitle" style="margin-bottom:6px">What they post about</h3>
+          <ul class="small" style="margin:0;padding-left:18px">{% for t in a.themes[:6] %}<li>{{ t.theme }}{% if t.evidence %} <a class="tiny" href="{{ t.evidence[0] }}" target="_blank" rel="noopener noreferrer nofollow">source</a>{% endif %}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section id="facts" class="briefing-section" aria-labelledby="facts-title">
+      <div class="section-head"><h2 id="facts-title" class="title">Facts we checked</h2><p class="small muted">Each one is quoted from its source</p></div>
+      {% set field_icons = {"Products": "box", "Services": "gear", "Target markets": "target", "Recent activity": "pulse",
+                             "Locations": "pin", "Positioning": "shield", "Content themes": "message",
+                             "Certifications": "check-circle", "Sales channels": "list"} %}
+      {% if v.claims_by_field %}
+      <div class="split-accordion">
+      {% for label, items in v.claims_by_field.items() %}
+        {% set verified = items|selectattr("status", "equalto", "verified")|list|length %}
+        <details name="facts" {% if loop.first %}open{% endif %}>
+          <summary>
+            <span class="sa-icon">{{ ui.icon(field_icons.get(label, "info")) }}</span>
+            <span class="sa-title">{{ label }}</span>
+            <span class="sa-meta">{{ items|length }} fact{{ "s" if items|length != 1 }}{% if verified %} · {{ verified }} verified{% endif %}</span>
+            <span class="sa-chev">{{ ui.icon("chevron-down") }}</span>
+          </summary>
+          <div class="sa-body">
+          <ul class="facts">
+          {% for cl in items %}
+            <li class="fact" id="c{{ cl.number }}">
+              <div class="line">
+                <span class="n">{{ cl.number }}</span>
+                <span class="text">{{ cl.text }}</span>
+                {{ ui.badge(cl.status|capitalize ~ (", from image" if cl.basis == "image" else ""), "green" if cl.status == "verified" else "orange") }}
+                {% if cl.stale %}{{ ui.badge("Older than 6 months", "red") }}{% endif %}
+              </div>
+              <div class="mobile-badge">{{ ui.badge(cl.status|capitalize ~ (", from image" if cl.basis == "image" else ""), "green" if cl.status == "verified" else "orange") }}{% if cl.stale %} {{ ui.badge("Older than 6 months", "red") }}{% endif %}</div>
+              {% for e in cl.evidence if e.quote_found or e.image_description %}
+              <p class="quote">{% if e.quote %}“{{ e.quote }}”{% else %}Image: {{ e.image_description }}{% endif %}
+                <br>{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}<span class="tiny">{{ e.label }}</span>{% endif %}{% if e.kind == "page" and e.date %}<span class="tiny muted"> · read {{ ui.when(e.date, time=false) }}</span>{% endif %}</p>
+              {% endfor %}
+              <form class="rate" method="post" action="/feedback">
+                {{ ui.csrf() }}<input type="hidden" name="claim_id" value="{{ cl.id }}">
+                <span class="tiny muted">Is this right?</span>
+                {% for verdict, label in (("useful", "Useful"), ("wrong", "Wrong"), ("outdated", "Outdated")) %}<button class="chip" name="verdict" value="{{ verdict }}">{{ label }}</button>{% endfor %}
+              </form>
+            </li>
+          {% endfor %}
+          </ul>
+          </div>
+        </details>
       {% endfor %}
+      </div>
+      {% else %}
+      {{ ui.empty("search", "No facts yet", "Nothing could be verified from the website or social posts. The section on what we could not find says why.") }}
+      {% endif %}
+    </section>
+
+    {% if v.accounts %}
+    <section class="briefing-section" aria-labelledby="profiles-title">
+      <div class="section-head"><h2 id="profiles-title" class="title">Social profiles</h2></div>
+      <ul class="list">
+        {% for a in v.accounts %}
+        <li>
+          <span class="grow"><span class="primary">{{ a.platform|capitalize }}</span>
+            <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow" style="margin-left:6px">{{ a.handle }}</a>
+            {% if a.activity %}<span class="small muted"> · {{ {"no_source": "posts not collected: no data source set up", "failed": "posts could not be collected", "not_found": "profile not found", "unavailable": "unavailable without a login or rate-limited"}.get(a.activity, a.activity) }}</span>{% endif %}</span>
+          <form class="inline" method="post" action="/feedback">{{ ui.csrf() }}<input type="hidden" name="account_id" value="{{ a.id }}"><button class="chip" name="verdict" value="wrong_profile">Wrong profile</button></form>
+        </li>
+        {% endfor %}
       </ul>
-      </div>
-    </details>
-  {% endfor %}
-  </div>
-  {% else %}
-  {{ ui.empty("search", "No facts yet", "Nothing could be verified from the website or social posts. The gaps below say why.") }}
-  {% endif %}
-</section>
-
-{% if v.accounts %}
-<section class="section" aria-labelledby="profiles-title">
-  <div class="section-head"><h2 id="profiles-title" class="title">Social profiles</h2></div>
-  <ul class="list">
-    {% for a in v.accounts %}
-    <li>
-      <span class="grow"><span class="primary">{{ a.platform|capitalize }}</span>
-        <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow" style="margin-left:6px">{{ a.handle }}</a>
-        {% if a.activity %}<span class="small muted"> · {{ {"no_source": "posts not collected: no data source set up", "failed": "posts could not be collected", "not_found": "profile not found", "unavailable": "unavailable without a login or rate-limited"}.get(a.activity, a.activity) }}</span>{% endif %}</span>
-      <form class="inline" method="post" action="/feedback">{{ ui.csrf() }}<input type="hidden" name="account_id" value="{{ a.id }}"><button class="chip" name="verdict" value="wrong_profile">Wrong profile</button></form>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
-
-{% if v.gaps or v.issues %}
-<section id="gaps" class="section" aria-labelledby="gaps-title">
-  <div class="section-head"><h2 id="gaps-title" class="title">What this report could not cover</h2></div>
-  <div class="grid-2" style="align-items:start">
-    {% if v.gaps %}
-    <div class="tile">
-      <p class="small muted">Listed so nobody mistakes silence for a fact.</p>
-      <ul class="gaps">{% for g in v.gaps %}<li>{{ ui.icon("alert") }}<span>{{ g }}</span></li>{% endfor %}</ul>
-    </div>
+    </section>
     {% endif %}
-    {% if v.issues %}
-    <div class="tile">
-      <h3 class="subtitle" style="margin-bottom:8px">Fix in your records</h3>
-      <ul class="gaps">{% for i in v.issues %}<li>{{ ui.icon("info") }}<span>{{ i.suggestion }}</span></li>{% endfor %}</ul>
-    </div>
+
+    {% if v.gaps or v.issues %}
+    <section id="gaps" class="briefing-section" aria-labelledby="gaps-title">
+      <div class="section-head"><h2 id="gaps-title" class="title">What we could not find</h2></div>
+      <div class="grid-2" style="align-items:start">
+        {% if v.gaps %}
+        <div class="tile">
+          <p class="small muted">Listed so nobody mistakes silence for a fact.</p>
+          <ul class="gaps">{% for g in v.gaps %}<li>{{ ui.icon("alert") }}<span>{{ g }}</span></li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+        {% if v.issues %}
+        <div class="tile">
+          <h3 class="subtitle" style="margin-bottom:8px">Fix in your records</h3>
+          <ul class="gaps">{% for i in v.issues %}<li>{{ ui.icon("info") }}<span>{{ i.suggestion }}</span></li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if v.unverified %}
+    <section class="briefing-section">
+      <details class="disclosure tile">
+        <summary class="small muted">{{ ui.icon("chevron-right") }}{{ v.unverified|length }} statement{{ "s" if v.unverified|length != 1 }} not used because they could not be verified</summary>
+        <ul class="disclosure-body small" style="margin:14px 0 0;padding-left:20px">{% for cl in v.unverified %}<li style="margin-bottom:8px">{{ cl.text }}{% for e in cl.evidence %}<div class="muted">“{{ e.quote }}”{% if not e.quote_found %} (quote not found in the source){% endif %}</div>{% endfor %}</li>{% endfor %}</ul>
+      </details>
+    </section>
+    {% endif %}
+
+    {% if around and (around.previous or around.next) %}
+    <nav class="brief-nav static" aria-label="Other reports in this list">
+      {% if around.previous %}<a class="btn quiet" href="/customers/{{ around.previous }}/report" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% else %}<span></span>{% endif %}
+      <span class="small muted num">{{ around.position }} / {{ around.total }}</span>
+      {% if around.next %}<a class="btn quiet" href="/customers/{{ around.next }}/report" rel="next">Next{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
+    </nav>
+    {% endif %}
+
+    {% if auth.role == "admin" %}
+    <section id="privacy" class="briefing-section" aria-labelledby="privacy-title">
+      <div class="section-head"><h2 id="privacy-title" class="title">Privacy</h2></div>
+      <div class="tile">
+        <div class="grid-2" style="align-items:start">
+          <div>
+            <h3 class="subtitle">Export everything held</h3>
+            <p class="small muted">For a data access request. The download is logged.</p>
+            <a class="btn quiet" href="/customers/{{ c.id }}/access-export.json">{{ ui.icon("download") }}Download as JSON</a>
+          </div>
+          <form method="post" action="/customers/{{ c.id }}/deletion-request">
+            {{ ui.csrf() }}
+            <h3 class="subtitle">Request erasure</h3>
+            <p class="small muted">Completed from the Privacy page, within 30 days.</p>
+            <label class="field"><span class="visually-hidden">Reason</span><input id="del_reason" name="reason" placeholder="Reason, for example: customer asked to be removed"></label>
+            <label class="check small" style="margin-bottom:14px"><input type="checkbox" name="suppress" value="true" checked> Also add an opt-out, so future uploads skip them</label>
+            <button class="btn danger-text">Request erasure</button>
+          </form>
+        </div>
+      </div>
+    </section>
     {% endif %}
   </div>
-</section>
-{% endif %}
-
-{% if v.unverified %}
-<section class="section">
-  <details class="disclosure tile">
-    <summary class="small muted">{{ ui.icon("chevron-right") }}{{ v.unverified|length }} statement{{ "s" if v.unverified|length != 1 }} not used because they could not be verified</summary>
-    <ul class="disclosure-body small" style="margin:14px 0 0;padding-left:20px">{% for c in v.unverified %}<li style="margin-bottom:8px">{{ c.text }}{% for e in c.evidence %}<div class="muted">“{{ e.quote }}”{% if not e.quote_found %} (quote not found in the source){% endif %}</div>{% endfor %}</li>{% endfor %}</ul>
-  </details>
-</section>
-{% endif %}
-
-{% if around and (around.previous or around.next) %}
-<nav class="brief-nav static" aria-label="Other reports in this list">
-  {% if around.previous %}<a class="btn quiet" href="/customers/{{ around.previous }}/report" rel="prev">{{ ui.icon("chevron-left") }}Previous report</a>{% else %}<span></span>{% endif %}
-  <span class="small muted num">{{ around.position }} / {{ around.total }}</span>
-  {% if around.next %}<a class="btn quiet" href="/customers/{{ around.next }}/report" rel="next">Next report{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
-</nav>
-{% endif %}
-
-{% if auth.role == "admin" %}
-<section id="privacy" class="section" aria-labelledby="privacy-title">
-  <div class="section-head"><h2 id="privacy-title" class="title">Privacy</h2></div>
-  <div class="tile">
-    <div class="grid-2" style="align-items:start">
-      <div>
-        <h3 class="subtitle">Export everything held</h3>
-        <p class="small muted">For a data access request. The download is logged.</p>
-        <a class="btn quiet" href="/customers/{{ v.customer.id }}/access-export.json">{{ ui.icon("download") }}Download as JSON</a>
-      </div>
-      <form method="post" action="/customers/{{ v.customer.id }}/deletion-request">
-        {{ ui.csrf() }}
-        <h3 class="subtitle">Request erasure</h3>
-        <p class="small muted">Completed from the Privacy page, within 30 days.</p>
-        <label class="field"><span class="visually-hidden">Reason</span><input id="del_reason" name="reason" placeholder="Reason, for example: customer asked to be removed"></label>
-        <label class="check small" style="margin-bottom:14px"><input type="checkbox" name="suppress" value="true" checked> Also add an opt-out, so future uploads skip them</label>
-        <button class="btn danger-text">Request erasure</button>
-      </form>
-    </div>
-  </div>
-</section>
-{% endif %}
+</div>
 {% endblock %}

@@ -363,7 +363,8 @@ def test_call_brief_fits_one_screen_and_steps_through_the_list(cipher: PiiCipher
         view = db.scalars(select(AuditLog).where(AuditLog.action == "pii.viewed")).one()
     assert view.details == {"purpose": "call_prep"}
 
-    # Two more reported customers in the same list: Previous / Next follow the row order.
+    # Two more reported customers in the same list: Previous / Next follow the call queue
+    # (best fit first; none is scored here, so by name).
     with system_session() as db:
         report = db.scalars(select(Report)).one()
         original = db.get(Customer, customer_id)
@@ -386,6 +387,30 @@ def test_call_brief_fits_one_screen_and_steps_through_the_list(cipher: PiiCipher
     report_page = rep.get(f"/customers/{customer_id}/report").text
     assert f'href="/customers/{later[0]}/report" rel="next"' in report_page
     assert f'href="/customers/{customer_id}/brief"' in report_page
+
+
+def test_call_mode_walks_through_the_call_one_step_at_a_time(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_customer_with_claims(seed, cipher)
+    add_user(seed, "rep@lgd.test", "rep")
+    save_profile_via_ui(_client("admin@lgd.test"))
+    run_pipeline(PitchModel())
+    rep = _client("rep@lgd.test")
+    url = f"/customers/{customer_id}/brief"
+
+    points = rep.get(f"{url}?step=2").text
+    assert '<input type="checkbox"><span>You design lab-grown engagement rings.</span>' in points
+    assert f'href="{url}?step=3"' in points  # Next: ask
+    ask = rep.get(f"{url}?step=3").text
+    assert "<li>Which ring styles sell best for you?</li>" in ask
+    assert "Hi, I&#39;m calling about your bridal launch." not in ask  # not a question
+    assert "Copy a follow-up email" in rep.get(f"{url}?step=4").text
+    assert rep.get(f"{url}?step=5").status_code == 422
+
+    revealed = rep.post(url, data={"csrf_token": _csrf(rep, url), "step": "3"})
+    assert 'href="tel:+14155552671"' in revealed.text
+    assert '<a href="/customers/' in revealed.text
+    assert 'aria-current="step">3 · Ask</a>' in revealed.text  # stays on the step it was on
 
 
 def test_report_shows_freshness_and_older_versions(cipher: PiiCipher) -> None:
