@@ -90,16 +90,11 @@ def safe_next(value: str, fallback: str, prefix: str = "/") -> str:
     return fallback
 
 
-HOMES: dict[str, str] = {
-    "rep": "/customers?show=reports&sort=recent",  # reps work from finished reports, newest first
-    "lead": "/batches",
-    "admin": "/batches",
-}
-
-
 def home_for(role: str) -> str:
-    """Where a role starts: a rep's job is calls, a lead's and admin's is lists."""
-    return HOMES.get(role, "/batches")
+    """Where every role starts: the call queue, best fit first. Leads and admins also see
+    what is waiting on them there, and reach their lists from the top bar."""
+    del role  # one home for all roles since the call-queue redesign (2026-10-30)
+    return "/queue"
 
 
 def with_done(path: str, code: str, n: int | None = None) -> str:

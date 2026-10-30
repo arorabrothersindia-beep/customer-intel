@@ -10,8 +10,9 @@ from app.auth.service import AuthContext
 from app.intake.repair import repair_customer
 from app.models import Customer, DataQualityIssue, ImportBatch
 from app.reports.exports import BATCH_COLUMNS, batch_rows, to_xlsx
+from app.research.budget import month_spent
 from app.research.queue import queue_customers, regenerate_report
-from app.web import customer_table
+from app.web import call_queue, customer_table
 from app.web.deps import (
     Auth,
     Cipher,
@@ -29,6 +30,21 @@ router = APIRouter()
 Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MAX_SELECTED = 500
+
+
+@router.get("/queue")
+def queue_page(
+    request: Request,
+    db: Db,
+    ctx: Auth,
+    list_id: Annotated[uuid.UUID | None, Query(alias="list")] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> Response:
+    """Home for every role: customers with a briefing, best fit first."""
+    staff = ctx.role in ("admin", "lead")
+    queue = call_queue.load_queue(db, list_id=list_id, page=page, for_staff=staff)
+    spent = month_spent(db, ctx.tenant_id) if staff else None
+    return render(request, "queue.html", ctx, queue=queue, staff=staff, month_spent=spent)
 
 
 @router.get("/customers")

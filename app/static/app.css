@@ -625,6 +625,38 @@ a.kcard:hover { border-color: #c9ced8; text-decoration: none; color: var(--ink);
 .with-side > .main { flex: 999 1 560px; min-width: 0; }
 .with-side > .side { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 
+/* ---------- Call queue (home) ---------- */
+.queue-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.queue .qhead, .queue .qrow { display: grid; grid-template-columns: 52px minmax(0, 1fr) 160px 80px; gap: 16px; align-items: center; padding: 16px 20px; }
+.queue .qhead { padding-top: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--hairline-soft);
+                font-size: 12px; font-weight: 500; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.queue .qhead .right { text-align: right; }
+.queue .qlist { list-style: none; margin: 0; padding: 0; }
+.queue .qlist > li + li { border-top: 1px solid #eef0f3; }
+.queue .qrow { color: var(--ink); }
+.queue .qrow:hover { background: #fafbfd; text-decoration: none; color: var(--ink); }
+.queue .rank { font: 500 15px/1 var(--mono); color: var(--ink-3); }
+.queue .who { min-width: 0; }
+.queue .who .top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.queue .name { font-size: 16px; font-weight: 600; }
+.queue .place { font-size: 13px; color: var(--ink-3); }
+.queue .why { display: block; margin-top: 4px; font-size: 14px; color: var(--ink-2); }
+.queue .meta { display: block; margin-top: 6px; font-size: 12px; color: var(--ink-3); }
+.queue .open { text-align: right; font-size: 14px; font-weight: 500; color: var(--blue); }
+@media (max-width: 760px) {
+  .queue .qhead { display: none; }
+  .queue .qrow { grid-template-columns: 34px minmax(0, 1fr); gap: 8px 12px; padding: 14px 16px; }
+  .queue .fitcol { grid-column: 2; }
+  .queue .open { display: none; }
+}
+.plain-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.plain-list li { display: flex; justify-content: space-between; gap: 8px; }
+.stack-bar { display: flex; height: 8px; border-radius: 4px; background: #ebedf1; overflow: hidden; }
+.stack-bar .ready { background: var(--blue); }
+.stack-bar .review { background: #e8a55b; }
+.big-num { margin: 10px 0 4px; font: 600 28px/1.1 var(--mono); letter-spacing: -0.02em; }
+.ink { color: var(--ink); }
+
 /* ---------- Footer ---------- */
 .footer { max-width: var(--page-w); margin: 0 auto; padding: 0 22px 40px; font-size: 12px; color: var(--ink-3); }
 

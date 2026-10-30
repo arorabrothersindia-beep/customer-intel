@@ -191,7 +191,7 @@ def test_change_password_rules_and_other_sessions_end() -> None:
         "/account/password",
         data=form | {"new": "a brand new passphrase", "confirm": "a brand new passphrase"},
     )
-    assert ok.headers["location"] == "/batches?done=password_changed"
+    assert ok.headers["location"] == "/queue?done=password_changed"
     assert laptop.get("/batches").status_code == 200  # this session survives
     assert phone.get("/batches").headers["location"].startswith("/login")  # the other one is gone
     fresh = TestClient(create_app(), follow_redirects=False)
@@ -631,23 +631,23 @@ def test_admin_changes_roles_and_names_but_keeps_an_admin() -> None:
     assert "by Priya Shah" in admin.get(f"/batches/{batch_id}").text
 
 
-def test_each_role_starts_on_its_own_page_and_returns_after_sign_in() -> None:
+def test_every_role_starts_on_the_call_queue_and_returns_after_sign_in() -> None:
     from tests.factories import add_user
 
     seed = seed_tenant("A", "a@a.test")
     add_user(seed, "rep@a.test", "rep")
     fresh = TestClient(create_app(), follow_redirects=False)
-    rep_home = "/customers?show=reports&sort=recent"
+    rep_home = "/queue"
     signed = fresh.post("/login", data={"email": "rep@a.test", "password": PASSWORD})
     assert signed.headers["location"] == rep_home
     assert fresh.get("/").headers["location"] == rep_home
-    assert f'class="brand" href="{rep_home.replace("&", "&amp;")}"' in fresh.get(rep_home).text
+    assert f'class="brand" href="{rep_home}"' in fresh.get(rep_home).text
     admin = TestClient(create_app(), follow_redirects=False)
     assert (
         admin.post("/login", data={"email": seed.admin_email, "password": PASSWORD}).headers[
             "location"
         ]
-        == "/batches"
+        == "/queue"
     )
 
     # A shared link survives sign-in; anything off-site or a sign-in page is ignored.

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Call queue · Customer Intelligence{% endblock %}
+{% block content %}
+<header class="page-head queue-head intro">
+  <div>
+    <p class="eyebrow">Call queue</p>
+    <h1 class="display">Who to call next</h1>
+    <p class="lede">{% if queue.total %}{{ "{:,}".format(queue.total) }} briefing{{ "s" if queue.total != 1 }} ready, best fit first. Every point in a pitch links to the page it came from.{% else %}Briefings appear here as customers are researched, best fit first.{% endif %}</p>
+  </div>
+  {% if queue.lists %}
+  <div class="row">
+    <form method="get" action="/queue" class="row" style="gap:8px">
+      <label class="small muted" for="queue-list">List</label>
+      <select id="queue-list" name="list" class="small-input" data-autosubmit style="width:auto">
+        <option value="">All lists</option>
+        {% for id, name in queue.lists %}<option value="{{ id }}" {% if id == queue.list_id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <noscript><button class="btn small quiet">Show</button></noscript>
+    </form>
+    {% if staff and queue.list_id %}<a class="btn quiet" href="/batch/{{ queue.list_id }}/export">{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
+  </div>
+  {% endif %}
+</header>
+
+<div class="with-side">
+  <section class="main" aria-label="Call queue">
+    {% if queue.rows %}
+    <div class="card flush queue">
+      <div class="qhead" aria-hidden="true"><span>Rank</span><span>Customer and why</span><span class="hide-sm">Fit score</span><span class="hide-sm right">Briefing</span></div>
+      <ol class="qlist">
+        {% for r in queue.rows %}{% set c = r.customer %}
+        <li>
+          <a class="qrow" href="/customers/{{ c.id }}/report">
+            <span class="rank">{{ "%02d"|format(queue.first + loop.index0) }}</span>
+            <span class="who">
+              <span class="top"><span class="name">{{ c.trading_name or c.company_name or "(no company name)" }}</span>
+                <span class="place">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}</span>
+                {% if c.website_status == "confirmed" and c.website_source == "search" and (c.website_confidence or 1) < 0.97 %}{{ ui.badge("Check website", "orange") }}{% endif %}</span>
+              {% set why = ui.fit_reasons(c.priority_parts) %}
+              {% if why|trim %}<span class="why">{{ why }}</span>{% endif %}
+              <span class="meta">{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %} · {{ r.facts }} checked fact{{ "s" if r.facts != 1 }}{% else %} · from your record{% endif %}{% if not queue.list_id and queue.lists|length > 1 %} · {{ r.list_name }}{% endif %}</span>
+            </span>
+            <span class="fitcol">{{ ui.fit(c.priority_score) }}</span>
+            <span class="open">Open →</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% if queue.pages > 1 %}
+    <div class="pager">
+      <span class="small muted num">{{ "{:,}".format(queue.first) }}–{{ "{:,}".format(queue.last) }} of {{ "{:,}".format(queue.total) }}</span>
+      <nav class="row" aria-label="Pages" style="gap:6px">
+        {% if queue.page > 1 %}<a class="btn small quiet" href="{{ queue.link(page=queue.page - 1) }}" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% endif %}
+        <span class="small muted num">Page {{ queue.page }} of {{ queue.pages }}</span>
+        {% if queue.page < queue.pages %}<a class="btn small quiet" href="{{ queue.link(page=queue.page + 1) }}" rel="next">Next{{ ui.icon("chevron-right") }}</a>{% endif %}
+      </nav>
+    </div>
+    {% endif %}
+    {% elif staff %}
+    {{ ui.empty("phone", "No briefings yet", "Upload a customer list and start research. Briefings appear here as each customer finishes.", "/batches#upload", "Upload a list") }}
+    {% else %}
+    {{ ui.empty("phone", "No briefings yet", "When a sales lead researches a customer list, the briefings appear here, best fit first.") }}
+    {% endif %}
+  </section>
+
+  {% if staff %}
+  <aside class="side" aria-label="Waiting on you">
+    {% if queue.waiting %}
+    <section class="card attention">
+      <h2 class="subtitle">Needs your decision</h2>
+      <p class="small muted" style="margin:6px 0 12px">We found a likely website but are not sure it is theirs. Confirm it and research continues.</p>
+      <ul class="plain-list small">
+        {% for c in queue.waiting %}<li><span class="truncate">{{ c.company_name or "(no company name)" }}</span>{% if c.website_confidence is not none %}<span class="muted num">{{ (100 * c.website_confidence)|round|int }}% match</span>{% endif %}</li>{% endfor %}
+      </ul>
+      <a class="btn block" href="/review/websites">Review {{ review_waiting or queue.waiting|length }} waiting</a>
+    </section>
+    {% endif %}
+    {% if queue.latest %}{% set l = queue.latest %}
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 class="subtitle">Latest list</h2>{{ ui.research_badge(l.batch.research_status) }}
+      </div>
+      <a href="/batches/{{ l.batch.id }}" style="display:block;margin-top:8px;font-weight:500">{{ l.batch.file_name }}</a>
+      <p class="small muted" style="margin:2px 0 12px">{{ l.batch.row_count }} customer{{ "s" if l.batch.row_count != 1 }} · uploaded {{ ui.when(l.batch.created_at, time=false) }}</p>
+      {% if l.total %}
+      <div class="stack-bar" aria-hidden="true"><span class="ready" style="width: {{ (100 * l.ready / l.total)|round(1) }}%"></span><span class="review" style="width: {{ (100 * l.review / l.total)|round(1) }}%"></span></div>
+      <p class="small muted" style="margin:10px 0 0"><b class="ink">{{ l.ready }}</b> ready · <b class="ink">{{ l.review }}</b> to review{% if l.running %} · <b class="ink">{{ l.running }}</b> still running{% endif %}{% if l.other %} · <b class="ink">{{ l.other }}</b> without a briefing{% endif %}</p>
+      {% else %}<p class="small muted" style="margin:0">Research has not started.</p>{% endif %}
+    </section>
+    {% endif %}
+    {% if month_spent is not none %}
+    <section class="card">
+      <h2 class="subtitle">Spend this month</h2>
+      <p class="big-num">Rs {{ "{:,.0f}".format(month_spent) }}</p>
+      {% if auth.role == "admin" %}<a class="small" href="/admin/costs">Costs and failures</a>{% endif %}
+    </section>
+    {% endif %}
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}
