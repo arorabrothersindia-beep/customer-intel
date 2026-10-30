@@ -194,7 +194,7 @@ def test_report_keeps_only_backed_content(cipher: PiiCipher) -> None:
     assert "Has 500 employees" not in prompt  # unverified never reaches the model
     for secret in SECRETS:
         assert secret not in json.dumps(model.requests[0])
-    assert model.requests[0]["model"] == "claude-sonnet-5-5"
+    assert model.requests[0]["model"] == "claude-haiku-5-5"
 
     with system_session() as db:
         report = db.scalars(select(Report)).one()

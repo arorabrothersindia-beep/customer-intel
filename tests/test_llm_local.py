@@ -42,7 +42,7 @@ def test_routes_extraction_local_and_pitch_paid_with_local_fallback() -> None:
     assert local_first.llm_route("extract").model == LOCAL
     assert local_first.llm_route("verify").model == LOCAL
     pitch = settings.llm_route("pitch")
-    assert (pitch.model, pitch.fallback_model) == ("claude-sonnet-5-5", LOCAL)
+    assert (pitch.model, pitch.fallback_model) == ("claude-haiku-5-5", LOCAL)
     whole_local = _settings(llm_pitch_model=LOCAL).llm_route("pitch")
     assert (whole_local.model, whole_local.fallback_model) == (LOCAL, None)
     assert get_settings().llm_route("extract").model == "claude-haiku-5-5"  # switch off
@@ -60,7 +60,7 @@ def test_local_calls_cost_nothing_and_are_logged() -> None:
 
 
 def test_revoked_key_falls_back_to_the_local_model_for_the_pitch() -> None:
-    paid = Named("anthropic", {"claude-sonnet-5-5": [ProviderError("fatal", "auth")]})
+    paid = Named("anthropic", {"claude-haiku-5-5": [ProviderError("fatal", "auth")]})
     local = Named("ollama", {LOCAL: [ok({"value": "pitch", "items": []})]})
     router = Router({"anthropic": paid, "ollama": local}, _settings())
 
