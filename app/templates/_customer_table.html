@@ -1,7 +1,11 @@
 {# Shared customer table. Expects: cp (CustomerPage), search_action, show_list (bool),
    can_edit, bulk_next (where bulk actions return). #}
-<div class="section-head">
-  <h2 id="customers-title" class="title">{{ table_title or "Customers" }}</h2>
+<div class="table-tools">
+  <nav class="filter-tabs" aria-label="Show customers">
+    {% for key, label in cp.filters.items() %}{% if key == "all" or cp.filter_counts[key] %}
+    <a href="{{ cp.link(show=key, page=1) }}" {% if key == cp.show %}aria-current="page"{% endif %}>{{ label }} <span class="count">{{ "{:,}".format(cp.filter_counts[key]) }}</span></a>
+    {% endif %}{% endfor %}
+  </nav>
   <form method="get" action="{{ search_action }}" class="searchbar" role="search">
     {% if cp.show != "all" %}<input type="hidden" name="show" value="{{ cp.show }}">{% endif %}
     {% if cp.issue %}<input type="hidden" name="issue" value="{{ cp.issue }}">{% endif %}
@@ -14,11 +18,6 @@
     <button class="btn small quiet">Search</button>
   </form>
 </div>
-<nav class="filter-tabs" aria-label="Show customers">
-  {% for key, label in cp.filters.items() %}{% if key == "all" or cp.filter_counts[key] %}
-  <a href="{{ cp.link(show=key, page=1) }}" {% if key == cp.show %}aria-current="page"{% endif %}>{{ label }} <span class="count">{{ "{:,}".format(cp.filter_counts[key]) }}</span></a>
-  {% endif %}{% endfor %}
-</nav>
 {% if cp.q or cp.issue %}<p class="small muted" style="margin:0 0 12px">
   {{ "{:,}".format(cp.total) }} customer{{ "s" if cp.total != 1 }}
   {% if cp.q %} matching “{{ cp.q }}”{% endif %}{% if cp.issue %} with “{{ ui.humanize(cp.issue)|lower }}”{% endif %}
@@ -29,32 +28,29 @@
 {% else %}
 {% if can_edit %}<form id="bulk-form" method="post" action="/customers/bulk">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ bulk_next }}"></form>{% endif %}
 <div class="table-wrap">
-  <table class="data" id="customer-table">
+  <table class="data customers" id="customer-table">
     <thead><tr>
       {% if can_edit %}<th class="pick"><label class="visually-hidden" for="pick-all">Select all on this page</label><input type="checkbox" id="pick-all" data-pick-all class="js-only-inline"></th>{% endif %}
-      <th>Company</th>{% if show_list %}<th class="hide-md">List</th>{% endif %}<th class="hide-md">Website</th><th class="hide-sm">Social</th><th>Research</th><th class="hide-md">Quality</th><th><span class="visually-hidden">Actions</span></th>
+      <th class="fitcell">Fit score</th><th>Customer</th>{% if show_list %}<th class="hide-md">List</th>{% endif %}<th class="hide-md">Website</th><th>Briefing</th><th><span class="visually-hidden">Actions</span></th>
     </tr></thead>
     <tbody>
     {% for c in cp.customers %}
     {% set run = cp.latest_runs.get(c.id) %}
     <tr id="row-{{ c.id }}">
       {% if can_edit %}<td class="pick"><input type="checkbox" name="customer_ids" value="{{ c.id }}" form="bulk-form" aria-label="Select {{ c.company_name or 'customer' }}"></td>{% endif %}
+      <td class="fitcell">{{ ui.fit(c.priority_score) }}</td>
       <td>
-        <span style="font-weight:500">{{ c.company_name or "(no company name)" }}</span>
-        <span class="sub">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.kind == "individual" %} · individual{% endif %}{% if not show_list %} · row {{ c.source_row }}{% endif %}</span>
+        <span class="cname">{{ c.company_name or "(no company name)" }}</span>
+        <span class="sub">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}{% if c.kind == "individual" %} · individual{% endif %}{% if not show_list %} · row {{ c.source_row }}{% endif %}</span>
         {% if c.status != "ready" %}<span style="display:block;margin-top:6px">{{ ui.customer_badge(c.status) }}</span>{% endif %}
       </td>
       {% if show_list %}<td class="hide-md small"><a href="/batches/{{ c.batch_id }}">{{ cp.list_names.get(c.batch_id, "List") }}</a></td>{% endif %}
       <td class="hide-md">
         {% set site = c.resolved_website or c.website_url or c.business_domain %}
-        {% if site %}<span class="truncate small" style="display:block;max-width:220px">{{ site.replace("https://", "").replace("http://", "") }}</span>{% else %}<span class="faint">–</span>{% endif %}
+        {% if site %}<span class="truncate" style="display:block;max-width:240px">{{ site.replace("https://", "").replace("http://", "").rstrip("/") }}</span>{% else %}<span class="faint">No website found</span>{% endif %}
         {% if c.website_status != "unresolved" %}<span class="sub">{{ ui.humanize("website_" ~ c.website_status) }}{% if c.website_confidence is not none and c.website_source != "manual" %} · {{ (100 * c.website_confidence)|round|int }}% match{% endif %}</span>{% endif %}
-      </td>
-      <td class="hide-sm">
-        {% for a in cp.profiles.get(c.id, []) %}
-        <div class="small">{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.platform|capitalize }}</a>{% if a.activity %} <span class="muted">{{ a.activity }}</span>{% endif %}
-          {% else %}<span class="muted">{{ a.platform|capitalize }}, in review</span>{% endif %}</div>
-        {% else %}<span class="faint">–</span>{% endfor %}
+        {% set accounts = cp.profiles.get(c.id, []) %}
+        {% if accounts %}<span class="sub">{% for a in accounts %}{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.platform|capitalize }}</a>{% else %}{{ a.platform|capitalize }} (in review){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}
       </td>
       <td>
         {% if run %}
@@ -62,16 +58,16 @@
         {% set gaps = run.gaps.get("items", []) %}
         {% if gaps %}
         <details class="disclosure small" style="margin-top:6px">
-          <summary class="muted">{{ ui.icon("chevron-right") }}{{ gaps|length }} gap{{ "s" if gaps|length != 1 }}</summary>
+          <summary class="muted">{{ ui.icon("chevron-right") }}{{ gaps|length }} thing{{ "s" if gaps|length != 1 }} not found</summary>
           <ul class="disclosure-body small muted" style="margin:6px 0 0;padding-left:18px">{% for gap in gaps %}<li>{{ gap }}</li>{% endfor %}</ul>
         </details>
         {% endif %}
         {% else %}<span class="faint small">Not started</span>{% endif %}
       </td>
-      <td class="hide-md">{{ ui.quality(c.quality_score) }}</td>
       <td class="right" style="white-space:nowrap">
         {% if c.id in cp.reports %}<a class="btn small" href="/customers/{{ c.id }}/report">View report</a>
-        {% if not can_edit %}<a class="btn small quiet" href="/customers/{{ c.id }}/brief">{{ ui.icon("message") }}Call brief</a>{% endif %}{% endif %}
+        {% if not can_edit %}<a class="btn small quiet" href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Call</a>{% endif %}
+        {% elif run and run.status == "review" and can_edit %}<a class="btn small quiet" href="/review/websites">Decide</a>{% endif %}
         {% if can_edit %}
         <button type="button" class="btn small quiet" popovertarget="row-menu-{{ c.id }}" aria-label="More for {{ c.company_name or 'customer' }}">{{ ui.icon("more") }}</button>
         <div class="menu-panel" popover id="row-menu-{{ c.id }}" style="min-width:280px">

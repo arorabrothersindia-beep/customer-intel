@@ -99,10 +99,23 @@
         if (!response.ok) return;
         const p = await response.json();
         if (bar && p.total) {
-          bar.firstElementChild.style.width = Math.round((100 * p.finished) / p.total) + "%";
+          const ready = bar.querySelector('[data-seg="ready"]');
+          const review = bar.querySelector('[data-seg="review"]');
+          if (ready && review) {
+            ready.style.width = ((100 * p.ready) / p.total).toFixed(1) + "%";
+            review.style.width = ((100 * p.review) / p.total).toFixed(1) + "%";
+          } else {
+            bar.firstElementChild.style.width = Math.round((100 * p.finished) / p.total) + "%";
+          }
           bar.setAttribute("aria-valuenow", p.finished);
           bar.setAttribute("aria-valuemax", p.total);
         }
+        const set = (selector, value) => { const el = live.querySelector(selector); if (el) el.textContent = value; };
+        set("[data-progress-count]", p.finished);
+        set("[data-progress-spent]", "Rs " + p.spent);
+        set('[data-count="ready"]', p.ready);
+        set('[data-count="review"]', p.review);
+        set('[data-count="todo"]', p.total - p.finished);
         if (text) text.textContent = p.finished + " of " + p.total + " customers researched · Rs " + p.spent + " spent";
         const fresh = p.finished - startFinished;
         if (banner && (fresh > 0 || p.status !== "running")) {

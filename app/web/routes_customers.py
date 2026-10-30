@@ -54,7 +54,7 @@ def customers_page(
     ctx: Auth,
     q: Annotated[str, Query(max_length=200)] = "",
     show: str = "all",
-    sort: str = "name",
+    sort: str = "priority",
     page: Annotated[int, Query(ge=1)] = 1,
     issue: Annotated[str, Query(max_length=40)] = "",
 ) -> Response:

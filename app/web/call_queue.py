@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.models import Claim, Customer, ImportBatch, Report, ResearchRun
 from app.reports.erp_facts import ERP_FIELD
 from app.research.queue import TERMINAL
-from app.web.customer_table import status_filter
+from app.web.customer_table import review_filter
 
 PAGE_SIZE = 50
 
@@ -102,12 +102,11 @@ def load_queue(db: Session, *, list_id: uuid.UUID | None, page: int, for_staff: 
         lists=[(bid, name) for bid, name in names.items() if bid in with_reports], link=link,
     )  # fmt: skip
     _count_facts(db, result.rows)
-    review = status_filter("review")
-    if for_staff and review is not None:
+    if for_staff:
         result.waiting = list(
             db.scalars(
                 select(Customer)
-                .where(Customer.status != "merged", review)
+                .where(Customer.status != "merged", review_filter())
                 .order_by(Customer.website_confidence.desc().nulls_last(), Customer.company_name)
                 .limit(3)
             )

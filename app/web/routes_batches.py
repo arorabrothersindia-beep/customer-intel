@@ -172,7 +172,10 @@ def batch_progress(db: Db, ctx: Auth, batch_id: uuid.UUID) -> dict[str, object]:
         "status": batch.research_status,
         "finished": sum(n for status, n in counts.items() if status in TERMINAL),
         "total": sum(counts.values()),
+        "ready": counts.get("done", 0) + counts.get("partial", 0),
         "review": counts.get("review", 0),
+        "queued": counts.get("queued", 0),
+        "running": counts.get("running", 0),
         "spent": f"{spent:.2f}",
     }
 
@@ -287,15 +290,17 @@ def batch_page(
     settings: AppSettings,
     q: Annotated[str, Query(max_length=200)] = "",
     show: str = "all",
-    sort: str = "name",
+    sort: str = "priority",
     page: Annotated[int, Query(ge=1)] = 1,
     issue: Annotated[str, Query(max_length=40)] = "",
+    view: Literal["table", "board"] = "table",
 ) -> Response:
     batch = _batch_or_404(db, batch_id)
     cp = customer_table.load_page(
         db, scope=[Customer.batch_id == batch.id], base_url=f"/batches/{batch.id}",
-        q=q, show=show, sort=sort, page=page, issue=issue,
+        q=q, show=show, sort=sort, page=page, issue=issue, view=view,
     )  # fmt: skip
+    board = customer_table.load_board(db, batch_id=batch.id) if view == "board" else None
     status_counts = Counter(
         dict(
             db.execute(
@@ -362,6 +367,13 @@ def batch_page(
         and batch.budget_cap_inr is not None
         and Decimal(spent or 0) >= batch.budget_cap_inr
     )
+    working = db.execute(
+        select(ResearchRun, Customer)
+        .join(Customer, Customer.id == ResearchRun.customer_id)
+        .where(ResearchRun.batch_id == batch.id, ResearchRun.status == "running")
+        .order_by(ResearchRun.started_at)
+        .limit(6)
+    ).all()
     return render(
         request,
         "batch.html",
@@ -369,6 +381,9 @@ def batch_page(
         batch=batch,
         uploader=user_labels(db).get(batch.uploaded_by),
         cp=cp,
+        board=board,
+        working=working,
+        minutes_left=_minutes_left(db, batch, settings.worker_concurrency),
         duplicates_total=duplicates_total,
         cost_estimate=cost_estimate,
         per_customer_cap=cap,
@@ -385,6 +400,29 @@ def batch_page(
         spent=spent,
         not_yet_researched=not_yet_researched or 0,
     )
+
+
+def _minutes_left(db: Db, batch: ImportBatch, workers: int) -> int | None:
+    """Rough time to finish: the average run so far, times what is left, over the workers.
+    None until two customers have finished, or when nothing is running."""
+    if batch.research_status != "running":
+        return None
+    finished = db.execute(
+        select(func.count(), func.avg(ResearchRun.finished_at - ResearchRun.started_at)).where(
+            ResearchRun.batch_id == batch.id,
+            ResearchRun.finished_at.is_not(None),
+            ResearchRun.started_at.is_not(None),
+        )
+    ).one()
+    left = db.scalar(
+        select(func.count()).where(
+            ResearchRun.batch_id == batch.id, ResearchRun.status.in_(("queued", "running"))
+        )
+    )
+    if finished[0] < 2 or finished[1] is None or not left:
+        return None
+    per_run = finished[1].total_seconds()
+    return max(1, round(per_run * -(-left // max(workers, 1)) / 60))
 
 
 @router.post("/duplicates/{candidate_id}", dependencies=[Csrf])

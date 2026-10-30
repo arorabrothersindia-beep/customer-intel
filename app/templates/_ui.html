@@ -83,19 +83,27 @@
 {{ items[:limit]|map(attribute="reason")|join(" · ")|capitalize }}
 {%- endmacro %}
 
-{# Where a customer's research run is: Website, Pages, Facts, Pitch. #}
+{# Where a customer's research is: Website, Pages, Facts, Pitch. run.step is the last step
+   that finished, so the one under way is the next. #}
+{% macro step_index(run) -%}
+{{ {"website": 1, "crawl": 1, "social": 1, "collect": 2, "analyze": 3, "report": 3, "priority": 4}.get(run.step, 0) if run else 0 }}
+{%- endmacro %}
+
 {% macro step_chips(run) -%}
-{% set order = {"website": 0, "crawl": 1, "social": 1, "collect": 1, "analyze": 2, "report": 3, "priority": 3} %}
-{% set at = order.get(run.step, 0) if run else 0 %}
+{% set at = step_index(run)|int %}
 {% set finished = run and run.status in ("done", "partial") %}
 <span class="step-chips">
 {% for label in ("Website", "Pages", "Facts", "Pitch") %}
-  {% if finished or loop.index0 < at %}{{ badge(label, "green") }}
-  {% elif run and run.status == "review" and loop.index0 == 0 %}{{ badge(label, "orange") }}
+  {% if run and run.status == "review" and loop.index0 == 0 %}{{ badge(label, "orange") }}
+  {% elif finished or loop.index0 < at %}{{ badge(label, "green") }}
   {% elif run and run.status == "running" and loop.index0 == at %}{{ badge(label, "now") }}
   {% else %}{{ badge(label) }}{% endif %}
 {% endfor %}
 </span>
+{%- endmacro %}
+
+{% macro stage(run) -%}
+{% if not run %}Not started{% elif run.status == "queued" %}Waiting its turn{% elif run.status == "running" %}{{ ("Finding the website", "Reading their pages", "Checking facts", "Writing the pitch", "Scoring")[step_index(run)|int] }}{% else %}{{ run.status|capitalize }}{% endif %}
 {%- endmacro %}
 
 {% macro notice(text, tone="info") -%}

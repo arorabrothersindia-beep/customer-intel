@@ -7,7 +7,8 @@
   <p class="lede">Every customer across all your lists. Search by name, city or website, or filter by where research stands.</p>
 </header>
 <section id="customers" aria-labelledby="customers-title">
-  {% set search_action = "/customers" %}{% set show_list = true %}{% set bulk_next = cp.link() %}{% set table_title = "All customers" %}
+  <h2 id="customers-title" class="visually-hidden">All customers</h2>
+  {% set search_action = "/customers" %}{% set show_list = true %}{% set bulk_next = cp.link() %}
   {% include "_customer_table.html" %}
 </section>
 {% endblock %}

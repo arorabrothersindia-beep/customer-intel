@@ -10,27 +10,31 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from urllib.parse import urlencode
 
-from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy import ColumnElement, exists, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Customer, DataQualityIssue, ImportBatch, Report, ResearchRun, SocialAccount
 
 PAGE_SIZE = 100
+BOARD_CARDS = 50  # per column; the table shows everything
 FILTERS: dict[str, str] = {
     "all": "All",
-    "reports": "Report ready",
-    "review": "Needs review",
+    "reports": "Ready to call",
+    "review": "Needs your decision",
+    "not_started": "Not started",
     "failed": "Failed",
     "needs_fix": "Needs fixing",
-    "not_started": "Not started",
 }
 SORTS: dict[str, str] = {
+    "priority": "Best fit first",
     "name": "Name",
     "quality": "Needs attention first",
     "row": "File order",
     "recent": "Recently researched",
 }
-_DEFAULTS: dict[str, object] = {"q": "", "show": "all", "sort": "name", "page": 1, "issue": ""}
+_DEFAULTS: dict[str, object] = {
+    "q": "", "show": "all", "sort": "priority", "page": 1, "issue": "", "view": "table",
+}  # fmt: skip
 
 
 def _latest_status() -> ColumnElement[str]:
@@ -44,11 +48,20 @@ def _latest_status() -> ColumnElement[str]:
     )
 
 
+def review_filter() -> ColumnElement[bool]:
+    """Waiting on a person: the run stopped for review, or the website needs a decision.
+    Never NULL (a customer without a run has no latest status), so it can be negated."""
+    return or_(
+        func.coalesce(_latest_status() == "review", false()),
+        Customer.website_status.in_(("review", "missing")),
+    )
+
+
 def status_filter(name: str) -> ColumnElement[bool] | None:
     latest = _latest_status()
     return {
         "reports": exists().where(Report.customer_id == Customer.id),
-        "review": or_(latest == "review", Customer.website_status.in_(("review", "missing"))),
+        "review": review_filter(),
         "failed": latest == "failed",
         "needs_fix": Customer.status == "needs_fix",
         "not_started": ~exists().where(ResearchRun.customer_id == Customer.id),
@@ -94,6 +107,7 @@ class CustomerPage:
     reports: dict[uuid.UUID, int] = field(default_factory=dict[uuid.UUID, int])
     list_names: dict[uuid.UUID, str] = field(default_factory=dict[uuid.UUID, str])
     page_size: int = PAGE_SIZE
+    view: str = "table"
     filters: dict[str, str] = field(default_factory=lambda: FILTERS)
     sorts: dict[str, str] = field(default_factory=lambda: SORTS)
 
@@ -114,12 +128,13 @@ def load_page(
     anchor: str = "customers",
     q: str = "",
     show: str = "all",
-    sort: str = "name",
+    sort: str = "priority",
     page: int = 1,
     issue: str = "",
+    view: str = "table",
 ) -> CustomerPage:
     show = show if show in FILTERS else "all"
-    sort = sort if sort in SORTS else "name"
+    sort = sort if sort in SORTS else "priority"
     searched = [*scope, *([search_filter(q)] if q.strip() else [])]
     if issue:
         searched.append(issue_filter(issue))
@@ -140,6 +155,12 @@ def load_page(
         .scalar_subquery()
     )
     order = {
+        "priority": (
+            Customer.priority_score.desc().nulls_last(),
+            Customer.company_name.is_(None),
+            func.lower(Customer.company_name),
+            Customer.source_row,
+        ),
         "name": (
             Customer.company_name.is_(None),
             func.lower(Customer.company_name),
@@ -165,6 +186,7 @@ def load_page(
             "sort": sort,
             "page": page,
             "issue": issue,
+            "view": view,
         }
         params |= changes
         query = urlencode({k: v for k, v in params.items() if v != _DEFAULTS[k]})
@@ -172,7 +194,7 @@ def load_page(
 
     result = CustomerPage(
         customers=customers, total=total, page=page, pages=pages, q=q, show=show, sort=sort,
-        issue=issue, filter_counts=filter_counts, link=link,
+        issue=issue, filter_counts=filter_counts, link=link, view=view,
     )  # fmt: skip
     if not ids:
         return result
@@ -200,3 +222,70 @@ def load_page(
         ).all()
     )
     return result
+
+
+@dataclass
+class BoardColumn:
+    customers: Sequence[Customer]
+    total: int
+
+
+@dataclass
+class Board:
+    """A list as a pipeline: still to research, waiting for a decision, ready to call."""
+
+    to_research: BoardColumn
+    decide: BoardColumn
+    ready: BoardColumn
+    no_briefing: int
+    needs_fix: int
+    latest_runs: dict[uuid.UUID, ResearchRun] = field(default_factory=dict[uuid.UUID, ResearchRun])
+
+
+def load_board(db: Session, *, batch_id: uuid.UUID) -> Board:
+    has_report = exists().where(Report.customer_id == Customer.id)
+    latest = _latest_status()
+    review = review_filter()
+    base = [Customer.batch_id == batch_id, Customer.status != "merged"]
+    pending = or_(latest.in_(("queued", "running")), latest.is_(None))
+    columns = {
+        "to_research": (
+            [~has_report, Customer.status == "ready", pending, ~review],
+            (Customer.source_row,),
+        ),
+        "decide": (
+            [~has_report, review],
+            (Customer.website_confidence.desc().nulls_last(), Customer.source_row),
+        ),
+        "ready": (
+            [has_report],
+            (Customer.priority_score.desc().nulls_last(), func.lower(Customer.company_name)),
+        ),
+    }
+    built: dict[str, BoardColumn] = {}
+    for name, (where, order) in columns.items():
+        conditions = [*base, *where]
+        built[name] = BoardColumn(
+            customers=db.scalars(
+                select(Customer).where(*conditions).order_by(*order).limit(BOARD_CARDS)
+            ).all(),
+            total=db.scalar(select(func.count()).select_from(Customer).where(*conditions)) or 0,
+        )
+    no_briefing = db.scalar(
+        select(func.count())
+        .select_from(Customer)
+        .where(*base, ~has_report, ~review, latest.in_(("failed", "cancelled", "done", "partial")))
+    )
+    needs_fix = db.scalar(
+        select(func.count()).select_from(Customer).where(*base, Customer.status == "needs_fix")
+    )
+    board = Board(
+        to_research=built["to_research"], decide=built["decide"], ready=built["ready"],
+        no_briefing=no_briefing or 0, needs_fix=needs_fix or 0,
+    )  # fmt: skip
+    ids = [c.id for col in (board.to_research, board.decide) for c in col.customers]
+    for run in db.scalars(
+        select(ResearchRun).where(ResearchRun.customer_id.in_(ids)).order_by(ResearchRun.created_at)
+    ):
+        board.latest_runs[run.customer_id] = run
+    return board

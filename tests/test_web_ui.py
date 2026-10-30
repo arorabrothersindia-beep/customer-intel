@@ -27,14 +27,18 @@ def test_progress_endpoint_reports_live_counts_per_tenant() -> None:
     client = _signed_in(seed.admin_email)
 
     before = client.get(f"/batches/{batch_id}/progress").json()
-    assert before == {"status": "running", "finished": 0, "total": 3, "review": 0, "spent": "0.00"}
+    assert before == {
+        "status": "running", "finished": 0, "total": 3, "ready": 0, "review": 0,
+        "queued": 3, "running": 0, "spent": "0.00",
+    }  # fmt: skip
     page = client.get(f"/batches/{batch_id}")
     assert f'data-progress-url="/batches/{batch_id}/progress"' in page.text
 
     drain_steps(counting_steps(Counter(), cost=Decimal("0.5")))
     after = client.get(f"/batches/{batch_id}/progress").json()
-    assert (after["status"], after["finished"], after["spent"]) == (
+    assert (after["status"], after["finished"], after["ready"], after["spent"]) == (
         "done",
+        3,
         3,
         "3.00",
     )  # 2 steps x Rs 0.50 x 3 customers
