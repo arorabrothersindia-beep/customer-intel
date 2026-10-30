@@ -256,6 +256,30 @@ def _latest_run(db: Session, customer_id: uuid.UUID) -> ResearchRun | None:
     )
 
 
+def _set_step_gaps(run: ResearchRun, step: str, gaps: Sequence[str]) -> None:
+    """Record what `step` could not cover, replacing what an earlier pass of it said.
+
+    Gaps are kept per step ("by_step"), and "items" is their concatenation for readers: a
+    re-run of a step must not keep its old messages (Finn's run showed "Pitch failed" next to
+    a pitch that a later pass had written)."""
+    by_step: dict[str, list[str]] = dict(run.gaps.get("by_step") or {})
+    by_step[step] = list(dict.fromkeys(gaps))
+    run.gaps = {"items": [g for items in by_step.values() for g in items], "by_step": by_step}
+
+
+def _forget_gaps_after(run: ResearchRun, step: str) -> None:
+    """A new pass redoes every step after `step`: drop what those steps said last time.
+    Gaps written before they were kept per step cannot be told apart, so they all go."""
+    names = [name for name, _ in DEFAULT_STEPS]
+    by_step: dict[str, list[str]] | None = run.gaps.get("by_step")
+    if by_step is None or step not in names:
+        run.gaps = {}
+        return
+    keep = set(names[: names.index(step) + 1])
+    kept = {name: items for name, items in by_step.items() if name in keep}
+    run.gaps = {"items": [g for items in kept.values() for g in items], "by_step": kept}
+
+
 def _rerun_from(
     db: Session,
     *,
@@ -276,6 +300,7 @@ def _rerun_from(
         return False
     run.status = "queued"
     run.step = after_step
+    _forget_gaps_after(run, after_step)
     run.attempts = 0
     run.pass_base_inr = run.cost_inr  # a new pass: the per-customer cap starts again
     run.next_attempt_at = _now()
@@ -323,6 +348,7 @@ def requeue_after_review(db: Session, *, customer: Customer) -> None:
     # Everything after the website step uses the site: a run that finished from ERP facts
     # alone redoes crawl, social, analysis and the report with the confirmed site.
     run.step = "website"
+    _forget_gaps_after(run, "website")
     run.pass_base_inr = run.cost_inr  # a new pass: the per-customer cap starts again
     run.next_attempt_at = _now()
     run.finished_at = None
@@ -534,8 +560,7 @@ def _run_steps(
         )
         run.step = name
         run.cost_inr += result.cost_inr
-        if result.gaps:
-            run.gaps = {"items": [*run.gaps.get("items", []), *result.gaps]}
+        _set_step_gaps(run, name, result.gaps)
         run.lease_until = _now() + dt.timedelta(seconds=settings.run_lease_seconds)
         if result.stop_with is not None:
             run.status = result.stop_with

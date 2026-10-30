@@ -71,6 +71,33 @@
 <span class="quality" title="Data quality {{ score }} of 100"><span class="meter {{ 'green' if score >= 70 else '' }}"><i style="width: {{ score }}%"></i></span><span class="small">{{ score }}</span></span>
 {%- endmacro %}
 
+{# Fit score (priority, 0-100) as a number and a bar; "–" before it is scored. #}
+{% macro fit(score) -%}
+{% if score is none %}<span class="fit none" title="Not scored yet"><b>–</b></span>
+{% else %}<span class="fit" title="Fit {{ score }} of 100"><b>{{ score }}</b><span class="bar" aria-hidden="true"><i style="width: {{ score }}%"></i></span></span>{% endif %}
+{%- endmacro %}
+
+{# The reasons behind a fit score, strongest first, as a short sentence. #}
+{% macro fit_reasons(parts, limit=2) -%}
+{% set items = ((parts or {}).get("parts") or [])|sort(attribute="points", reverse=true) %}
+{{ items[:limit]|map(attribute="reason")|join(" · ")|capitalize }}
+{%- endmacro %}
+
+{# Where a customer's research run is: Website, Pages, Facts, Pitch. #}
+{% macro step_chips(run) -%}
+{% set order = {"website": 0, "crawl": 1, "social": 1, "collect": 1, "analyze": 2, "report": 3, "priority": 3} %}
+{% set at = order.get(run.step, 0) if run else 0 %}
+{% set finished = run and run.status in ("done", "partial") %}
+<span class="step-chips">
+{% for label in ("Website", "Pages", "Facts", "Pitch") %}
+  {% if finished or loop.index0 < at %}{{ badge(label, "green") }}
+  {% elif run and run.status == "review" and loop.index0 == 0 %}{{ badge(label, "orange") }}
+  {% elif run and run.status == "running" and loop.index0 == at %}{{ badge(label, "now") }}
+  {% else %}{{ badge(label) }}{% endif %}
+{% endfor %}
+</span>
+{%- endmacro %}
+
 {% macro notice(text, tone="info") -%}
 {% set icons = {"error": "x-circle", "success": "check-circle", "warning": "alert", "info": "info"} %}
 <div class="notice {{ tone }}" role="{{ 'alert' if tone == 'error' else 'status' }}">{{ icon(icons.get(tone, "info")) }}<p>{{ text }}</p></div>

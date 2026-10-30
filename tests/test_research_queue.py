@@ -325,7 +325,7 @@ def test_review_stop_then_requeue_continues_after_step() -> None:
     with system_session() as db:
         run = db.scalars(select(ResearchRun)).one()
         assert run.status == "partial"  # the gap is still on record
-        assert run.gaps == {"items": ["Website needs a human look"]}
+        assert run.gaps["items"] == ["Website needs a human look"]
 
 
 def test_workers_never_touch_paused_batches() -> None:

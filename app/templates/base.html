@@ -19,7 +19,7 @@
 {% set path = request.url.path %}
 <header class="globalnav">
   <nav class="bar" aria-label="Main">
-    <a class="brand" href="{{ home_for(auth.role) }}">{{ ui.mark() }}Customer Intelligence</a>
+    <a class="brand" href="{{ home_for(auth.role) }}"><span class="mark-box"><svg aria-hidden="true"><use href="#i-gem"/></svg></span>Customer Intelligence</a>
     <ul class="navlinks">
       <li class="primary-link"><a class="navlink" href="/batches" {% if path.startswith('/batches') %}aria-current="page"{% endif %}>Lists</a></li>
       <li class="primary-link"><a class="navlink" href="/customers" {% if path.startswith('/customers') %}aria-current="page"{% endif %}>Customers</a></li>
@@ -51,6 +51,9 @@
           <input id="global-search" type="search" name="q" placeholder="Search customers" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
         </form>
       </li>
+      {% if auth.role in ("admin", "lead") %}
+      <li class="navupload"><a class="btn" href="/batches#upload">{{ ui.icon("upload") }}Upload list</a></li>
+      {% endif %}
       <li class="navtoggle">
         <details class="menu">
           <summary aria-label="Menu">{{ ui.icon("menu") }}</summary>
