@@ -50,6 +50,7 @@ class CallQueue:
     lists: list[tuple[uuid.UUID, str]]
     link: Callable[..., str]
     waiting: list[Customer] = field(default_factory=list[Customer])
+    waiting_total: int = 0
     latest: ListProgress | None = None
 
     @property
@@ -110,6 +111,14 @@ def load_queue(db: Session, *, list_id: uuid.UUID | None, page: int, for_staff: 
                 .order_by(Customer.website_confidence.desc().nulls_last(), Customer.company_name)
                 .limit(3)
             )
+        )
+        result.waiting_total = (
+            db.scalar(
+                select(func.count())
+                .select_from(Customer)
+                .where(Customer.status != "merged", review_filter())
+            )
+            or 0
         )
         result.latest = latest_list_progress(db)
     return result

@@ -30,8 +30,10 @@ def test_the_board_sorts_customers_by_where_their_research_stands() -> None:
         customer("Waiting Gems", 2)
         unsure = customer("Unsure Jewels", 3, website_status="review", website_confidence=0.5,
                           resolved_website="https://unsure.test")  # fmt: skip
-        for name, row, score in (("Second Best", 4, 40), ("Best Diamonds", 5, 80)):
-            c = customer(name, row, priority_score=score, website_status="confirmed")
+        # "Second Best" has no website but a briefing from the record: ready, not waiting.
+        for name, row, score, site in (("Second Best", 4, 40, "missing"),
+                                       ("Best Diamonds", 5, 80, "confirmed")):  # fmt: skip
+            c = customer(name, row, priority_score=score, website_status=site)
             run = ResearchRun(tenant_id=seed.tenant_id, customer_id=c.id, batch_id=batch.id,
                               status="done")  # fmt: skip
             db.add(run)
@@ -54,4 +56,6 @@ def test_the_board_sorts_customers_by_where_their_research_stands() -> None:
     assert positions == sorted(positions)
     assert "Is <b>unsure.test</b> their website?" in page
     assert 'id="customer-table"' not in page  # the board replaces the table
-    assert 'id="customer-table"' in client.get(f"/batches/{batch_id}").text
+    table = client.get(f"/batches/{batch_id}").text
+    assert 'id="customer-table"' in table
+    assert 'Needs your decision <span class="count">1</span>' in table  # not the record-only one

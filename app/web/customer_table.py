@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from urllib.parse import urlencode
 
-from sqlalchemy import ColumnElement, exists, false, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Customer, DataQualityIssue, ImportBatch, Report, ResearchRun, SocialAccount
@@ -49,11 +49,17 @@ def _latest_status() -> ColumnElement[str]:
 
 
 def review_filter() -> ColumnElement[bool]:
-    """Waiting on a person: the run stopped for review, or the website needs a decision.
+    """Waiting on a person: the run stopped for review, the website needs a decision, or no
+    website was found and there is no briefing yet. A customer with no website but a briefing
+    from the record is ready to call, not waiting (Finn's list counted 90 instead of 35).
     Never NULL (a customer without a run has no latest status), so it can be negated."""
     return or_(
         func.coalesce(_latest_status() == "review", false()),
-        Customer.website_status.in_(("review", "missing")),
+        Customer.website_status == "review",
+        and_(
+            Customer.website_status == "missing",
+            ~exists().where(Report.customer_id == Customer.id),
+        ),
     )
 
 

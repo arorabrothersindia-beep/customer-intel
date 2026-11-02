@@ -77,9 +77,10 @@
 {% else %}<span class="fit" title="Fit {{ score }} of 100"><b>{{ score }}</b><span class="bar" aria-hidden="true"><i style="width: {{ score }}%"></i></span></span>{% endif %}
 {%- endmacro %}
 
-{# The reasons behind a fit score, strongest first, as a short sentence. #}
+{# The reasons behind a fit score, strongest first, as a short sentence. "Has never ordered"
+   is true of most prospects and is no reason to call, so it stays in the breakdown only. #}
 {% macro fit_reasons(parts, limit=2) -%}
-{% set items = ((parts or {}).get("parts") or [])|sort(attribute="points", reverse=true) %}
+{% set items = ((parts or {}).get("parts") or [])|rejectattr("reason", "equalto", "has never ordered")|sort(attribute="points", reverse=true) %}
 {{ items[:limit]|map(attribute="reason")|join(" · ")|capitalize }}
 {%- endmacro %}
 

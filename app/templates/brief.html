@@ -6,7 +6,9 @@
 {% set opp = v.opportunities[0] if v.opportunities else none %}
 {% set points = v.personal_points[:3] or v.talking_points[:3] %}
 {% set script = v.call_script %}
-{% set questions = [] %}{% for p in script %}{% if p.text.rstrip().endswith("?") %}{% set _ = questions.append(p) %}{% endif %}{% endfor %}
+{# Ask: the questions between the greeting and the close (those have steps of their own). #}
+{% set middle = script[1:-1] if script|length > 2 else script %}
+{% set questions = [] %}{% for p in middle %}{% if p.text.rstrip().endswith("?") %}{% set _ = questions.append(p) %}{% endif %}{% endfor %}
 {% set close = script[-1] if script|length > 1 else none %}
 {% set steps = ("Open", "Talking points", "Ask", "Close") %}
 {% set here = "/customers/" ~ c.id ~ "/brief" %}

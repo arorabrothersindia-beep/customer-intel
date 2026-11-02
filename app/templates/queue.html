@@ -74,7 +74,7 @@
       <ul class="plain-list small">
         {% for c in queue.waiting %}<li><span class="truncate">{{ c.company_name or "(no company name)" }}</span>{% if c.website_confidence is not none %}<span class="muted num">{{ (100 * c.website_confidence)|round|int }}% match</span>{% endif %}</li>{% endfor %}
       </ul>
-      <a class="btn block" href="/review/websites">Review {{ review_waiting or queue.waiting|length }} waiting</a>
+      <a class="btn block" href="/review/websites">Review {{ queue.waiting_total }} website{{ "s" if queue.waiting_total != 1 }}</a>
     </section>
     {% endif %}
     {% if queue.latest %}{% set l = queue.latest %}
