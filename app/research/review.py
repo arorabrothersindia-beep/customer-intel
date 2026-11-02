@@ -1,13 +1,15 @@
 """Website review queue actions (FR-6): a lead confirms, rejects or supplies the website."""
 
+import datetime as dt
 import uuid
 from typing import Literal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
 from app.intake.normalize import normalize_website
-from app.models import Customer
+from app.models import Customer, SocialAccount
 from app.research.queue import requeue_after_review
 
 
@@ -31,6 +33,7 @@ def resolve_website_review(
     elif action == "reject":
         customer.website_status = "rejected"
         customer.resolved_website = None
+        _reject_profiles_from_site(db, customer=customer, user_id=user_id)
     else:
         normalized, _host, issue = normalize_website(url)
         if normalized is None or issue:
@@ -47,5 +50,22 @@ def resolve_website_review(
         target=str(customer.id),
         ip=ip,
     )
-    if customer.website_status == "confirmed":
-        requeue_after_review(db, customer=customer)
+    # Either way the run goes on: with the confirmed site, or (rejected) from our records alone.
+    requeue_after_review(db, customer=customer)
+
+
+def _reject_profiles_from_site(db: Session, *, customer: Customer, user_id: uuid.UUID) -> None:
+    """Profiles found through a site that turned out to be another company's are that
+    company's too. Profiles a person added or decided on stay as they are."""
+    now = dt.datetime.now(dt.UTC)
+    for account in db.scalars(
+        select(SocialAccount).where(
+            SocialAccount.customer_id == customer.id,
+            SocialAccount.status != "rejected",
+            SocialAccount.discovered_via != "manual",
+            SocialAccount.decided_by.is_(None),
+        )
+    ):
+        account.status = "rejected"
+        account.decided_by = user_id
+        account.decided_at = now

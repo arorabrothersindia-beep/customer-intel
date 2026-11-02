@@ -35,6 +35,10 @@ from app.social.verify import confirm_profile
 from app.sources.base import Adapter, ProfileTarget
 
 WEBSITE_ADAPTER = "website:1"
+REJECTED_SITE_GAP = (
+    "Website was rejected in Review, so this briefing rests on our records; "
+    "add the right website for a fuller one"
+)
 
 
 @dataclass
@@ -71,15 +75,11 @@ def website_step(ctx: StepContext) -> StepResult:
         # website or email domain in a re-upload resets the status, so this never goes stale.
         return StepResult()
     if customer.website_status in ("confirmed", "rejected") and customer.website_source == "manual":
-        # A lead already decided; never overwrite a human decision. A rejected site ends the
-        # run: nothing about this customer may be taken from it.
+        # A lead already decided; never overwrite a human decision. Nothing may be taken from
+        # a rejected site, but the run goes on like one with no website found: the later steps
+        # skip what needs a site and the briefing rests on our records.
         if customer.website_status == "rejected":
-            return StepResult(
-                stop_with="partial",
-                gaps=[
-                    "Website was rejected in Review; add the right one to research this customer"
-                ],
-            )
+            return StepResult(gaps=[REJECTED_SITE_GAP])
         return StepResult()
     hints = matching_hints(
         ctx.db, cipher_for(ctx.settings), customer_id=customer.id, country=customer.country

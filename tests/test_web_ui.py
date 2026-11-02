@@ -527,12 +527,12 @@ def test_review_triage_reads_plainly_and_advances() -> None:
                 website_confidence=0.7, website_source="supplied", website_signals=signals,
             )
         )  # fmt: skip
-        first, second, _ = db.scalars(
+        first, second, third = db.scalars(
             select(Customer).order_by(Customer.website_confidence, Customer.company_name)
         ).all()
-        db.add(
+        db.add(  # on a customer whose site stays: rejecting a site rejects its profiles too
             SocialAccount(
-                tenant_id=seed.tenant_id, customer_id=first.id, platform="instagram",
+                tenant_id=seed.tenant_id, customer_id=third.id, platform="instagram",
                 handle="co_zero", url="https://instagram.com/co_zero", match_score=0.6,
                 match_signals={"via": ["placement"], "pages": 2, "handle_similarity": 0.55},
                 status="review", discovered_via="placement", followers=1200,
