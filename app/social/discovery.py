@@ -8,10 +8,12 @@ searched, and nothing about the customer's contacts is used. Scores (0-1):
  +0.15  otherwise placed where sites put their own profiles: header, footer, nav, social block,
         contact/about page, rel=me, or an embedded page feed
  +0.05  linked from more than one page
- +0.20  scaled by how closely the handle matches the company name or domain
+ +0.20  scaled by how closely the handle matches the company or trading name, the business
+        email domain, or the confirmed website's domain
 
 Caps: a designer/agency credit ("Website designed by ...") or a recognizably personal account
-is rejected; several different handles for one platform cap each at review (0.84).
+is rejected; several different handles for one platform cap each at review (0.84). Handles that
+differ only in punctuation or case ("1800-loose-diamonds", "1800loosediamonds") are one profile.
 Thresholds (PRD, proposed): accept >= 0.85, review 0.5-0.85, reject < 0.5.
 """
 
@@ -108,11 +110,19 @@ _VIA_RANK: dict[Via, int] = {"same_as": 4, "placement": 3, "embed": 3, "contact_
 
 
 def score_candidates(
-    sightings: list[Sighting], *, company_key: str | None, domain: str | None
+    sightings: list[Sighting],
+    *,
+    company_key: str | None,
+    domain: str | None,
+    site: str | None = None,
+    names: tuple[str | None, ...] = (),
 ) -> list[Candidate]:
+    """`site` is the confirmed website (its domain is the name the business trades online
+    under, e.g. traxnyc.com for "A & S Jewelry"); `names` are other names it uses."""
     by_profile: dict[tuple[str, str], list[Sighting]] = defaultdict(list)
     for sighting in sightings:
-        by_profile[(sighting.ref.platform, sighting.ref.handle)].append(sighting)
+        by_profile[(sighting.ref.platform, compact_handle(sighting.ref.handle))].append(sighting)
+    site_label = _domain_label(site)
 
     # Competing handles: only those placed where sites put their own profiles. A press mention
     # in the body or a designer credit does not cast doubt on the footer profile.
@@ -123,11 +133,13 @@ def score_candidates(
             handles_per_platform[platform].add(handle)
 
     candidates: list[Candidate] = []
-    for (platform, handle), seen in by_profile.items():
-        ref = seen[0].ref
+    for (platform, _key), seen in by_profile.items():
+        # Spelling variants of one handle: keep the one the site presents most prominently.
+        ref = max(seen, key=lambda s: _VIA_RANK[s.via]).ref
+        handle = ref.handle
         best_via: Via = max((s.via for s in seen), key=lambda v: _VIA_RANK[v])
         pages = {s.page_url for s in seen}
-        similarity = _similarity(handle, company_key, domain)
+        similarity = _similarity(handle, (company_key, *names), (domain, site_label))
         signals: dict[str, Any] = {
             "via": sorted({s.via for s in seen}),
             "pages": len(pages),
@@ -161,18 +173,29 @@ def score_candidates(
     return sorted(candidates, key=lambda c: (c.ref.platform, -c.score))
 
 
-def _similarity(handle: str, company_key: str | None, domain: str | None) -> float:
+def compact_handle(handle: str) -> str:
+    """The handle without punctuation or case; numeric ids stay as they are."""
+    if handle.startswith(("id:", "channel:")):
+        return handle
+    return re.sub(r"[^a-z0-9]", "", handle.split("/")[-1].lower()) or handle
+
+
+def _domain_label(url: str | None) -> str | None:
+    """The name part of a website's host: https://www.traxnyc.com/ -> traxnyc."""
+    host = (urlsplit(url).hostname or "") if url and "//" in url else (url or "")
+    host = host.lower().removeprefix("www.")
+    return host.split(".")[0] if host else None
+
+
+def _similarity(
+    handle: str, names: tuple[str | None, ...], domains: tuple[str | None, ...]
+) -> float:
     if handle.startswith(("id:", "channel:")):
         return 0.0  # numeric ids say nothing about the name
-    compact_handle = re.sub(r"[^a-z0-9]", "", handle.split("/")[-1].lower())
-    if len(compact_handle) < 4:
+    compact = compact_handle(handle)
+    if len(compact) < 4:
         return 0.0
-    targets: list[str] = []
-    if company_key:
-        targets.append(re.sub(r"[^a-z0-9]", "", company_key))
-    if domain:
-        targets.append(re.sub(r"[^a-z0-9]", "", domain.split(".")[0]))
-    scores = [
-        fuzz.partial_ratio(compact_handle, target) / 100 for target in targets if len(target) >= 4
-    ]
+    targets = [re.sub(r"[^a-z0-9]", "", name.lower()) for name in names if name]
+    targets += [re.sub(r"[^a-z0-9]", "", d.lower().split(".")[0]) for d in domains if d]
+    scores = [fuzz.partial_ratio(compact, target) / 100 for target in targets if len(target) >= 4]
     return max(scores, default=0.0)

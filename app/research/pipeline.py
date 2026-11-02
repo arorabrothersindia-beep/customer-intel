@@ -25,7 +25,12 @@ from app.research.inputs import ResearchInput
 from app.research.search import get_search
 from app.research.search_cache import CachedSearch
 from app.research.website import resolve_website
-from app.social.discovery import contact_pages, score_candidates, sightings_from_page
+from app.social.discovery import (
+    compact_handle,
+    contact_pages,
+    score_candidates,
+    sightings_from_page,
+)
 from app.sources.base import Adapter
 
 WEBSITE_ADAPTER = "website:1"
@@ -286,8 +291,9 @@ def social_step(ctx: StepContext) -> StepResult:
         sightings += sightings_from_page(facts, page.final_url, "contact")
 
     candidates = score_candidates(
-        sightings, company_key=customer.company_key, domain=customer.business_domain
-    )
+        sightings, company_key=customer.company_key, domain=customer.business_domain,
+        site=customer.resolved_website, names=(customer.trading_name,),
+    )  # fmt: skip
     checked, broken = 0, list[str]()
     existing = {
         (a.platform, a.handle): a
@@ -329,6 +335,15 @@ def social_step(ctx: StepContext) -> StepResult:
                 broken.append(
                     f"{ref.platform.capitalize()} link on the website is broken ({ref.handle})"
                 )
+
+    # A spelling variant an earlier pass stored separately ("1800-loose-diamonds" next to
+    # "1800loosediamonds") is the same profile: set it aside unless a person decided on it.
+    chosen = {(c.ref.platform, compact_handle(c.ref.handle)): c.ref.handle for c in candidates}
+    for (platform, handle), account in existing.items():
+        same = chosen.get((platform, compact_handle(handle)))
+        if same is not None and same != handle and account.decided_by is None:
+            account.status = "rejected"
+            account.match_signals = {**(account.match_signals or {}), "same_profile_as": same}
 
     gaps: list[str] = list(broken)
     if not candidates:

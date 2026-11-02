@@ -119,3 +119,38 @@ def test_unrelated_handle_in_footer_needs_review() -> None:
 
     assert candidate.status == "review"
     assert 0.5 <= candidate.score < 0.85
+
+
+# Cases from Finn's 114-customer list (2026-11-02).
+TRAX = """<html><head><script type="application/ld+json">{"@type":"JewelryStore",
+ "sameAs":["https://www.instagram.com/traxnyc/","https://www.facebook.com/traxnyc"]}</script>
+</head><body><footer><a href="https://www.instagram.com/traxnyc/">Instagram</a>
+<a href="https://www.facebook.com/1800-loose-diamonds">Facebook</a>
+<a href="https://www.facebook.com/1800loosediamonds">Facebook</a></footer></body></html>"""
+
+
+def _trax() -> dict[tuple[str, str], Candidate]:
+    sightings = sightings_from_page(
+        extract(TRAX, "https://traxnyc.com/"), "https://traxnyc.com/", "home"
+    )
+    candidates = score_candidates(
+        sightings, company_key="a s jewelry", domain=None, site="https://www.traxnyc.com/",
+        names=("A & S JEWELRY",),
+    )  # fmt: skip
+    return {(c.ref.platform, c.ref.handle): c for c in candidates}
+
+
+def test_a_handle_matching_the_confirmed_website_is_accepted() -> None:
+    # "A & S Jewelry" trades online as traxnyc.com; @traxnyc on its site is clearly its own.
+    ig = _trax()[("instagram", "traxnyc")]
+    assert ig.signals["handle_similarity"] == 1.0
+    assert ig.status == "accepted"
+
+
+def test_spelling_variants_of_one_handle_are_one_profile_not_rivals() -> None:
+    facebook = [c for (platform, _), c in _trax().items() if platform == "facebook"]
+    variants = [c for c in facebook if c.ref.handle in ("1800-loose-diamonds", "1800loosediamonds")]
+    assert len(variants) == 1
+    others = [c for c in facebook if c not in variants]
+    # traxnyc and the 1800 variant are genuinely different pages: both stay in review.
+    assert all("multiple_candidates" in c.signals for c in [*variants, *others])
