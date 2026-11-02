@@ -31,7 +31,8 @@ from app.social.discovery import (
     score_candidates,
     sightings_from_page,
 )
-from app.sources.base import Adapter
+from app.social.verify import confirm_profile
+from app.sources.base import Adapter, ProfileTarget
 
 WEBSITE_ADAPTER = "website:1"
 
@@ -326,6 +327,8 @@ def social_step(ctx: StepContext) -> StepResult:
         if ref.personal:
             account.account_type = "personal"  # skipped and logged (FR-9)
             continue
+        if account.status == "review" and "multiple_candidates" not in candidate.signals:
+            _confirm_from_profile(ctx, account, ref.url)
         if checked < MAX_LINK_CHECKS and account.status != "rejected":
             checked += 1
             resolves = check_profile_url(ctx.fetcher, account.url)
@@ -352,6 +355,43 @@ def social_step(ctx: StepContext) -> StepResult:
     if waiting:
         gaps.append(f"{waiting} social profile(s) awaiting review")
     return StepResult(gaps=gaps)
+
+
+def _confirm_from_profile(ctx: StepContext, account: SocialAccount, url: str) -> None:
+    """A profile the website alone could not prove (e.g. a YouTube channel linked only by its
+    id) is looked up with a free official API; a matching title or a link back to the site
+    accepts it. Platforms without such an adapter are left in review."""
+    from app.admin import settings as tenant_settings  # local: admin imports research modules
+
+    customer = ctx.customer
+    switches = tenant_settings.for_tenant(ctx.db, customer.tenant_id)
+    adapters = [
+        a
+        for a in ctx.sources.get(account.platform, [])
+        if tenant_settings.adapter_enabled(switches, account.platform, a.name)
+    ]
+    confirmation = confirm_profile(
+        adapters,
+        ProfileTarget(account.platform, account.handle, url),
+        score=account.match_score,
+        names=(customer.company_key, customer.trading_name, customer.company_name),
+        site=customer.resolved_website,
+    )
+    if confirmation is None:
+        return
+    record_provider_calls([
+        ProviderCall(
+            tenant_id=account.tenant_id, run_id=ctx.run.id, customer_id=account.customer_id,
+            platform=account.platform, adapter=call.adapter, operation=call.operation,
+            results=call.results, units=call.units, cost_inr=call.cost_inr,
+            latency_ms=call.latency_ms, status=call.status, error_kind=call.error_kind,
+        )
+        for call in confirmation.calls
+    ])  # fmt: skip
+    account.match_score = confirmation.score
+    account.match_signals = {**(account.match_signals or {}), **confirmation.signals}
+    if confirmation.accepted:
+        account.status = "accepted"
 
 
 # The ordered step list lives in app.research.steps (it also imports later-milestone steps).

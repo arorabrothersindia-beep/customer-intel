@@ -122,7 +122,7 @@ def score_candidates(
     by_profile: dict[tuple[str, str], list[Sighting]] = defaultdict(list)
     for sighting in sightings:
         by_profile[(sighting.ref.platform, compact_handle(sighting.ref.handle))].append(sighting)
-    site_label = _domain_label(site)
+    site_label = domain_label(site)
 
     # Competing handles: only those placed where sites put their own profiles. A press mention
     # in the body or a designer credit does not cast doubt on the footer profile.
@@ -180,11 +180,24 @@ def compact_handle(handle: str) -> str:
     return re.sub(r"[^a-z0-9]", "", handle.split("/")[-1].lower()) or handle
 
 
-def _domain_label(url: str | None) -> str | None:
+def domain_label(url: str | None) -> str | None:
     """The name part of a website's host: https://www.traxnyc.com/ -> traxnyc."""
     host = (urlsplit(url).hostname or "") if url and "//" in url else (url or "")
     host = host.lower().removeprefix("www.")
     return host.split(".")[0] if host else None
+
+
+def name_similarity(
+    text: str, names: tuple[str | None, ...], domains: tuple[str | None, ...]
+) -> float:
+    """How closely a handle or profile title matches the company's names or domains, 0-1."""
+    compact = re.sub(r"[^a-z0-9]", "", text.split("/")[-1].lower())
+    if len(compact) < 4:
+        return 0.0
+    targets = [re.sub(r"[^a-z0-9]", "", name.lower()) for name in names if name]
+    targets += [re.sub(r"[^a-z0-9]", "", d.lower().split(".")[0]) for d in domains if d]
+    scores = [fuzz.partial_ratio(compact, target) / 100 for target in targets if len(target) >= 4]
+    return max(scores, default=0.0)
 
 
 def _similarity(
@@ -192,10 +205,4 @@ def _similarity(
 ) -> float:
     if handle.startswith(("id:", "channel:")):
         return 0.0  # numeric ids say nothing about the name
-    compact = compact_handle(handle)
-    if len(compact) < 4:
-        return 0.0
-    targets = [re.sub(r"[^a-z0-9]", "", name.lower()) for name in names if name]
-    targets += [re.sub(r"[^a-z0-9]", "", d.lower().split(".")[0]) for d in domains if d]
-    scores = [fuzz.partial_ratio(compact, target) / 100 for target in targets if len(target) >= 4]
-    return max(scores, default=0.0)
+    return name_similarity(handle, names, domains)
