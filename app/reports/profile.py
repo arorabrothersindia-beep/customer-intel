@@ -26,10 +26,17 @@ def parse_products(text: str) -> list[dict[str, Any]]:
     """One product per line: REF | Name | Description | Price tier (tier optional)."""
     products: list[dict[str, Any]] = []
     seen: set[str] = set()
+    first = True
     for number, line in enumerate(text.splitlines(), start=1):
         if not line.strip():
             continue
         parts = [p.strip() for p in line.split("|")]
+        # A column header copied from a spreadsheet ("REF | Name | Description | Price tier")
+        # is not a product; Finn's version 3 saved one as product "REF".
+        if first and len(parts) >= 2 and _is_header(parts[0], parts[1]):
+            first = False
+            continue
+        first = False
         if len(parts) < 3:
             raise ProfileError(f"Line {number}: use REF | Name | Description | Price tier")
         ref, name, description = parts[0].upper(), parts[1], parts[2]
@@ -53,6 +60,14 @@ def parse_products(text: str) -> list[dict[str, Any]]:
     if len(products) > MAX_PRODUCTS:
         raise ProfileError(f"At most {MAX_PRODUCTS} products")
     return products
+
+
+_HEADER_CODES = {"ref", "code", "sku", "product code", "item code", "id"}
+_HEADER_NAMES = {"name", "product", "product name", "title"}
+
+
+def _is_header(code: str, name: str) -> bool:
+    return code.lower() in _HEADER_CODES and name.lower() in _HEADER_NAMES
 
 
 def format_products(products: list[dict[str, Any]]) -> str:
