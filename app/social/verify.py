@@ -36,7 +36,11 @@ def confirm_profile(
 ) -> Confirmation | None:
     """Look the profile up with a free official adapter and return the new score, or None
     when there is no such adapter or the lookup failed (the profile then stays in review)."""
-    free = [a for a in adapters if a.estimate_cost("profile", 1) == 0 and "api" in a.name]
+    free = [
+        a
+        for a in adapters
+        if a.estimate_cost("profile", 1) == 0 and ("api" in a.name or "official" in a.name)
+    ]
     if not free:
         return None
     try:
@@ -44,13 +48,14 @@ def confirm_profile(
     except SourceError as exc:
         return Confirmation(score, {"profile_check": exc.kind}, [exc.record] if exc.record else [])
     snippet: dict[str, Any] = meta.raw.get("snippet") or {}
-    handle = str(snippet.get("customUrl") or "")
+    handle = str(snippet.get("customUrl") or meta.raw.get("username") or "")
     title = meta.display_name or ""
     label = domain_label(site)
     similarity = max(
         name_similarity(title, names, (label,)), name_similarity(handle, names, (label,))
     )
-    links_back = bool(label and label in (meta.bio or "").lower())
+    # The profile's own website field (Instagram) or its description (YouTube) naming the site.
+    links_back = bool(label and label in f"{meta.external_url or ''} {meta.bio or ''}".lower())
     signals: dict[str, Any] = {
         "profile_title": title[:120],
         "title_similarity": round(similarity, 2),

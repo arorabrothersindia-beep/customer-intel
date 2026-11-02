@@ -129,6 +129,11 @@ class Settings(BaseSettings):
     # Social sources (M4). Keys are optional: a source without a key is simply switched off,
     # and its platforms become report gaps.
     youtube_api_key: SecretStr | None = None
+    # Instagram Business Discovery (Meta Graph API), called as LGD's own Instagram business
+    # account: a Page token (does not expire while its user stays a Page admin) and that
+    # account's id. Both set: Instagram profiles and recent posts are read officially.
+    meta_access_token: SecretStr | None = None
+    meta_ig_user_id: str | None = None
     provider_primary: ProviderConfig | None = None  # cheap pay-per-result actor
     provider_fallback: ProviderConfig | None = None  # reliable provider, used on failure
     # Per-platform switches: adapters tried in order; an empty list switches a platform off.

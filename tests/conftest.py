@@ -29,6 +29,8 @@ os.environ["SEARCH_PROVIDER"] = "searxng"
 os.environ["SEARXNG_URL"] = "http://127.0.0.1:9"
 os.environ["SEARCH_FALLBACK"] = "none"
 os.environ["SOCIAL_SCRAPERS_ENABLED"] = "false"
+# Never a live Instagram call from tests, whatever .env holds; adapter tests use a fake client.
+os.environ["META_IG_USER_ID"] = "off"
 
 from app.config import get_settings  # noqa: E402
 from app.pii.crypto import PiiCipher  # noqa: E402

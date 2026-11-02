@@ -27,7 +27,7 @@ from app.sources.base import (
     SourceError,
 )
 from app.sources.noauth import NoLoginYouTubeAdapter
-from app.sources.official import PendingOfficialAdapter
+from app.sources.official import InstagramBusinessDiscoveryAdapter, PendingOfficialAdapter
 from app.sources.provider import ProviderAdapter
 from app.sources.scrapers import InstaloaderAdapter, PublicPageAdapter
 from app.sources.throttle import PlatformGate
@@ -55,6 +55,14 @@ def build_chains(
         "instagram_official": PendingOfficialAdapter("instagram_official:0"),
         "facebook_official": PendingOfficialAdapter("facebook_official:0"),
     }
+    ig_user = (settings.meta_ig_user_id or "").strip()
+    if settings.meta_access_token is not None and ig_user.lower() not in ("", "off", "none"):
+        available["instagram_official"] = InstagramBusinessDiscoveryAdapter(
+            settings.meta_access_token.get_secret_value(),
+            ig_user,
+            client=client,
+            posts_per_profile=settings.posts_per_profile,
+        )
     # No-login YouTube fallback (Agent-Reach's method): only used where SOURCES_YOUTUBE lists it.
     available["noauth_youtube"] = NoLoginYouTubeAdapter(timeout=settings.source_timeout_seconds)
     if settings.youtube_api_key is not None:
