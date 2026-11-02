@@ -1,8 +1,9 @@
 """YouTube Data API v3 adapter (official, free within the daily quota).
 
 Calls: channels.list (1 unit), playlistItems.list (1 unit), videos.list (1 unit).
-Legacy /c/ custom URLs cannot be resolved without search.list (100 units), so they become
-a gap asking for the channel's @handle or /channel/ URL instead.
+Legacy /c/ custom URLs have no exact lookup short of search.list (100 units). Most became
+@handles of the same name in 2022, so /c/name is tried as @name (1 unit); only if that finds
+nothing does it become a gap asking for the channel's @handle or /channel/ URL.
 """
 
 import re
@@ -97,11 +98,17 @@ class YouTubeAdapter:
             params["id"] = handle.removeprefix("channel:")
         elif handle.startswith("user/"):
             params["forUsername"] = handle.removeprefix("user/")
+        elif handle.startswith("c/") and handle.removeprefix("c/"):
+            params["forHandle"] = "@" + handle.removeprefix("c/")  # usually the same name
         else:
             raise SourceError(
                 "not_found", "Legacy custom URL; add the channel's @handle or /channel/ URL instead"
             )
         items = dicts(self._get("channels", params).get("items"))
+        if not items and handle.startswith("c/"):
+            raise SourceError(
+                "not_found", "Legacy custom URL; add the channel's @handle or /channel/ URL instead"
+            )
         if not items:
             raise SourceError("not_found", "YouTube channel not found")
         self._channels[target.handle] = items[0]

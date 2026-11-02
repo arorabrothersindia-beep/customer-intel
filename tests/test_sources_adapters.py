@@ -82,6 +82,19 @@ def test_youtube_missing_channel_and_legacy_url() -> None:
     assert "@handle" in str(legacy.value)
 
 
+def test_a_legacy_custom_url_is_tried_as_a_handle_of_the_same_name() -> None:
+    recorder = Recorder()
+    adapter = YouTubeAdapter("k", client=client(youtube_api(VIDEOS), recorder))
+
+    meta, call = adapter.profile(
+        ProfileTarget("youtube", "c/acmejewels", "https://www.youtube.com/c/acmejewels")
+    )
+
+    assert meta.display_name == "Acme Jewels"
+    assert call.units == 1  # one channels.list, not a 100-unit search
+    assert "forHandle=%40acmejewels" in str(recorder.requests[0].url)
+
+
 def _provider(routes: dict[str, object], recorder: Recorder | None = None) -> ProviderAdapter:
     config = ProviderConfig.model_validate_json(
         provider_config_json(
