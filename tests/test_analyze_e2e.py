@@ -344,6 +344,34 @@ def test_a_tone_without_post_evidence_is_dropped(cipher: PiiCipher) -> None:
     assert _analysis()["tone"] is None
 
 
+def test_a_rerun_with_no_sources_left_drops_the_old_facts(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = _seed(seed, cipher)
+    _run(FakeModel())
+    assert _claims()
+
+    with system_session() as db:  # the website turned out to be another company's
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        customer.website_status, customer.website_source = "rejected", "manual"
+        customer.resolved_website = None
+        for account in db.scalars(select(SocialAccount)):
+            account.status = "rejected"
+        run = db.scalars(select(ResearchRun)).one()
+        run.status, run.step, run.finished_at = "queued", "collect", None
+        run.next_attempt_at = dt.datetime.now(dt.UTC)
+        batch = db.get(ImportBatch, run.batch_id)
+        assert batch is not None
+        batch.research_status = "running"
+        db.commit()
+    _run(FakeModel())
+
+    assert not _claims()
+    with system_session() as db:
+        run = db.scalars(select(ResearchRun)).one()
+        assert "Nothing to analyze" in " ".join(run.gaps["items"])
+
+
 def test_unchanged_inputs_reuse_the_analysis_without_model_calls(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
     customer_id = _seed(seed, cipher)

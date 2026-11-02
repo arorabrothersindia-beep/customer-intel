@@ -180,6 +180,9 @@ def analyze_step(ctx: StepContext) -> StepResult:
         return StepResult(gaps=["Analysis skipped: the language model is switched off"])
     docs = load_docs(ctx)
     if not docs:
+        # A rerun whose sources are gone (a website rejected after the first pass) must not
+        # keep the facts that pass took from them.
+        ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
         return StepResult(gaps=["Nothing to analyze: no website text or posts were collected"])
     rendered = _render(docs, ctx.settings.llm_max_input_chars)
     images = [d.thumbnail_url for d in docs if d.kind == "post" and d.thumbnail_url]
