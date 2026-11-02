@@ -17,6 +17,7 @@ from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
 from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
+from app.web.customer_table import website_waiting
 
 SESSION_COOKIE = "ci_session"
 
@@ -243,7 +244,7 @@ def review_waiting(tenant_id: uuid.UUID) -> int:
         websites = db.scalar(
             select(func.count())
             .select_from(Customer)
-            .where(Customer.website_status.in_(("review", "missing")), Customer.status != "merged")
+            .where(website_waiting(), Customer.status != "merged")
         )
         profiles = db.scalar(
             select(func.count())

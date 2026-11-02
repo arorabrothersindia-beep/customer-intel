@@ -53,8 +53,14 @@ def review_filter() -> ColumnElement[bool]:
     website was found and there is no briefing yet. A customer with no website but a briefing
     from the record is ready to call, not waiting (Finn's list counted 90 instead of 35).
     Never NULL (a customer without a run has no latest status), so it can be negated."""
+    return or_(func.coalesce(_latest_status() == "review", false()), website_waiting())
+
+
+def website_waiting() -> ColumnElement[bool]:
+    """A website question that holds the customer up: a likely site to confirm, or no site
+    and no briefing yet. A customer with no site but a briefing from the record is optional
+    on the Review page, not waiting (Finn's Review tab said 47 with nothing to decide)."""
     return or_(
-        func.coalesce(_latest_status() == "review", false()),
         Customer.website_status == "review",
         and_(
             Customer.website_status == "missing",

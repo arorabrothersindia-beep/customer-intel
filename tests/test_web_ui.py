@@ -511,6 +511,39 @@ def test_duplicates_compare_side_by_side() -> None:
     assert "Keep row 3" in page
 
 
+def test_review_counts_only_websites_that_hold_a_customer_up() -> None:
+    from sqlalchemy import select
+
+    from app.db.session import system_session
+    from app.models import Customer, Report, ResearchRun
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 3)
+    with system_session() as db:
+        unsure, no_site, briefed = db.scalars(select(Customer).order_by(Customer.source_row)).all()
+        unsure.website_status, unsure.resolved_website = "review", "https://co.test"
+        unsure.website_confidence = 0.6
+        no_site.website_status = briefed.website_status = "missing"
+        run = ResearchRun(tenant_id=seed.tenant_id, customer_id=briefed.id, batch_id=batch_id,
+                          status="partial", step="priority")  # fmt: skip
+        db.add(run)
+        db.flush()
+        db.add(Report(tenant_id=seed.tenant_id, run_id=run.id, customer_id=briefed.id, version=1,
+                      summary_claims=[], pitch={}, dropped={}))  # fmt: skip
+        db.commit()
+        briefed_name = briefed.company_name
+    client = _signed_in(seed.admin_email)
+
+    page = client.get("/review/websites").text
+    assert 'Websites<span class="count">2</span>' in page  # not 3: one is already briefed
+    assert '<span class="visually-hidden">, 2 waiting</span>' in page
+    assert "Waiting · 2" in page
+    assert "Optional · no website found · 1" in page
+    # The briefed customer is still offered, after the ones that wait.
+    assert page.index("Optional · no website found") < page.index(f"<b>{briefed_name}</b>")
+    assert "Optional: they already have a briefing from your record" in page
+
+
 def test_review_triage_reads_plainly_and_advances() -> None:
     from sqlalchemy import select, update
 

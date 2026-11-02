@@ -18,6 +18,7 @@ from app.research.queue import (
 )
 from app.research.review import ReviewError, resolve_website_review
 from app.social.review import ProfileReviewError, add_profile, decide_profile
+from app.web.customer_table import website_waiting
 from app.web.deps import Csrf, Db, client_ip, render, require_role, safe_next, with_done
 
 router = APIRouter()
@@ -88,7 +89,7 @@ def _review_counts(db: Db) -> dict[str, int]:
     websites = db.scalar(
         select(func.count())
         .select_from(Customer)
-        .where(Customer.website_status.in_(("review", "missing")), Customer.status != "merged")
+        .where(website_waiting(), Customer.status != "merged")
     )
     profiles = db.scalar(
         select(func.count()).select_from(SocialAccount).where(SocialAccount.status == "review")
@@ -97,6 +98,8 @@ def _review_counts(db: Db) -> dict[str, int]:
 
 
 REVIEW_PAGE_SIZE = 50
+# Listed on the page: waiting customers, then the optional ones (no site found, but a briefing
+# from the record) where pasting a website adds a full briefing.
 _WEBSITE_PENDING = (Customer.website_status.in_(("review", "missing")), Customer.status != "merged")
 
 
@@ -131,14 +134,26 @@ def _websites_page(
 ) -> Response:
     where = (*_WEBSITE_PENDING, *((Customer.batch_id == batch,) if batch else ()))
     total = db.scalar(select(func.count()).select_from(Customer).where(*where)) or 0
+    waiting = (
+        db.scalar(select(func.count()).select_from(Customer).where(*where, website_waiting())) or 0
+    )
     page, pages = _paging(total, page)
     customers = db.scalars(
         select(Customer)
         .where(*where)
-        .order_by(Customer.website_confidence.desc().nulls_last(), Customer.company_name)
+        .order_by(
+            website_waiting().desc(),
+            Customer.website_confidence.desc().nulls_last(),
+            Customer.company_name,
+        )
         .offset((page - 1) * REVIEW_PAGE_SIZE)
         .limit(REVIEW_PAGE_SIZE)
     ).all()
+    waiting_ids = set(
+        db.scalars(
+            select(Customer.id).where(Customer.id.in_([c.id for c in customers]), website_waiting())
+        )
+    )
     lists = _queue_lists(db, _WEBSITE_PENDING)
     response = render(
         request,
@@ -148,6 +163,8 @@ def _websites_page(
         error=error,
         counts=_review_counts(db),
         total=total,
+        waiting=waiting,
+        waiting_ids=waiting_ids,
         page=page,
         pages=pages,
         page_size=REVIEW_PAGE_SIZE,

@@ -11,8 +11,9 @@
 {% set here = base ~ "?" ~ (("page=" ~ page ~ "&") if page > 1 else "") ~ (("batch=" ~ batch) if batch else "") %}
 <div class="review-layout">
   <aside class="card rail review-rail" aria-label="Waiting for a decision">
-    <p class="rail-title">Waiting · {{ total }}</p>
+    <p class="rail-title">Waiting · {{ waiting }}</p>
     {% for c in customers %}
+    {% if c.id not in waiting_ids and (loop.first or loop.previtem.id in waiting_ids) %}<p class="rail-title">Optional · no website found · {{ total - waiting }}</p>{% endif %}
     <a href="#card-{{ c.id }}"><span class="who"><b>{{ c.company_name or "(no company name)" }}</b><span>{% if c.website_confidence is not none %}Website match {{ (100 * c.website_confidence)|round|int }}%{% else %}No website found{% endif %}</span></span></a>
     {% endfor %}
   </aside>
@@ -48,7 +49,7 @@
           <p class="candidate muted">No website found</p>
           {% endif %}
           <div class="why">
-            {% if c.website_status == "missing" %}The file has no website or business email for this customer.
+            {% if c.website_status == "missing" %}The file has no website or business email for this customer.{% if c.id not in waiting_ids %} Optional: they already have a briefing from your record, and a website adds a full one.{% endif %}
             {% else %}
               <ul class="checks">
                 {% if s.get("no_company_name") %}{{ ui.check(false, "No company name in your file to compare with") }}{% endif %}
