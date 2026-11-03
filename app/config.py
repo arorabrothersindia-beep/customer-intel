@@ -155,6 +155,10 @@ class Settings(BaseSettings):
     scraper_pause_minutes: int = 360
     posts_per_profile: int = Field(default=12, ge=1, le=30)
     social_cache_days: int = 30
+    # Once a day the worker refreshes customers with accepted profiles whose research is older
+    # than social_cache_days: new posts, then analysis and briefing (app/research/refresh.py).
+    social_auto_refresh: bool = True
+    social_refresh_per_day: int = Field(default=50, ge=1, le=1000)
     inactive_after_days: int = 365
     per_customer_cap_inr: Decimal = Decimal(15)
     source_timeout_seconds: float = 120.0

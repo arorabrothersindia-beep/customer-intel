@@ -25,6 +25,7 @@ from app.llm.router import LLMProvider, Router
 from app.ops import alerts, health
 from app.research.pipeline import Step
 from app.research.queue import claim_next, process_run
+from app.research.refresh import refresh_due_profiles
 from app.research.steps import DEFAULT_STEPS
 from app.sources.base import Adapter
 from app.sources.chain import build_chains
@@ -35,6 +36,7 @@ IDLE_SLEEP_SECONDS = 2.0
 RETENTION_INTERVAL_SECONDS = 24 * 3600
 ALERT_INTERVAL_SECONDS = 60
 INTEGRITY_INTERVAL_SECONDS = 3600
+REFRESH_INTERVAL_SECONDS = 24 * 3600  # checks daily; each customer is refreshed monthly
 
 
 def make_fetcher(settings: Settings) -> Fetcher:
@@ -215,17 +217,24 @@ def main() -> None:
             if any(counts.values()):
                 log.info("message batches: %s", counts)
 
+    def _refresh() -> None:
+        with system_session() as db:
+            refresh_due_profiles(db, settings, sources)
+            db.commit()
+
     batching = _Every(settings.llm_batch_poll_seconds, "message batches")
     heartbeat = _Every(settings.worker_heartbeat_seconds, "heartbeat")
     integrity = _Every(INTEGRITY_INTERVAL_SECONDS, "integrity checks")
     alerting = _Every(ALERT_INTERVAL_SECONDS, "alert check")
     retention = _Every(RETENTION_INTERVAL_SECONDS, "retention job")  # FR-24
+    refreshing = _Every(REFRESH_INTERVAL_SECONDS, "monthly profile refresh")
     while not stop.is_set():
         heartbeat(_beat)
         batching(_batches)
         alerting(_alerts)
         integrity(_integrity)
         retention(lambda: log.info("retention: %s", run_retention()))
+        refreshing(_refresh)
         stop.wait(1.0)
     for thread in threads:
         thread.join(timeout=settings.crawler_timeout_seconds + 5)

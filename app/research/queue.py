@@ -286,7 +286,7 @@ def _rerun_from(
     customer: Customer,
     after_step: str,
     action: str,
-    user_id: uuid.UUID,
+    user_id: uuid.UUID | None,  # None: the worker's own schedule
     ip: str | None,
 ) -> bool:
     """Requeue the customer's latest run to continue after `after_step`.
@@ -334,10 +334,19 @@ def requeue_after_profile(
     """A lead accepted a profile in Review: collect it, then analysis and the briefing again.
     Unchanged inputs reuse the earlier analysis and pitch, so a profile with no posts to read
     costs nothing (Finn accepted 11 profiles and no briefing changed: nothing reran)."""
+    return rerun_after_social(
+        db, customer=customer, action="research.after_profile", user_id=user_id, ip=ip
+    )
+
+
+def rerun_after_social(
+    db: Session, *, customer: Customer, action: str, user_id: uuid.UUID | None, ip: str | None
+) -> bool:
+    """Collect the accepted profiles again (what is older than the cache), then analysis and
+    the briefing: after a profile decision, and for the monthly refresh."""
     return _rerun_from(
-        db, customer=customer, after_step="social", action="research.after_profile",
-        user_id=user_id, ip=ip,
-    )  # fmt: skip
+        db, customer=customer, after_step="social", action=action, user_id=user_id, ip=ip
+    )
 
 
 def regenerate_report(
