@@ -592,3 +592,57 @@ def test_rep_feedback_on_claims_and_profiles(cipher: PiiCipher) -> None:
         },
     )
     assert response.status_code == 404
+
+
+def test_a_wrong_profile_flag_can_be_undone_by_its_author_or_an_admin(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_report_customer(seed, cipher)
+    _enrich(seed, customer_id)
+    add_user(seed, "rep@lgd.test", "rep")
+    add_user(seed, "rep2@lgd.test", "rep")
+    with system_session() as db:
+        account = db.scalars(select(SocialAccount)).one()
+    rep = _client("rep@lgd.test")
+    token = _csrf(rep, "/batches")
+    report = f"/customers/{customer_id}/report"
+
+    page = rep.get(report).text
+    assert 'data-confirm="Flag ' in page  # asked first, so a stray click does nothing
+    rep.post(
+        "/feedback",
+        data={"csrf_token": token, "account_id": str(account.id), "verdict": "wrong_profile"},
+    )
+    page = rep.get(report).text
+    assert "Flagged as wrong" in page
+    undo = re.search(r'action="/feedback/([0-9a-f-]+)/undo"', page)
+    assert undo
+    with system_session() as db:
+        still = db.get(SocialAccount, account.id)
+        assert still is not None
+        assert still.status == "accepted"  # a flag changes nothing
+
+    other = _client("rep2@lgd.test")
+    denied = other.post(
+        f"/feedback/{undo.group(1)}/undo", data={"csrf_token": _csrf(other, "/batches")}
+    )
+    assert denied.status_code == 403
+    done = rep.post(f"/feedback/{undo.group(1)}/undo", data={"csrf_token": token, "next": report})
+    assert done.headers["location"] == f"{report}?done=feedback_removed"
+    assert "Flagged as wrong" not in rep.get(report).text
+    with system_session() as db:
+        assert db.scalars(select(AuditLog).where(AuditLog.action == "feedback.removed")).one()
+
+    rep.post(
+        "/feedback",
+        data={"csrf_token": token, "account_id": str(account.id), "verdict": "wrong_profile"},
+    )
+    admin = _client("admin@lgd.test")
+    page = admin.get("/admin/feedback").text
+    flag = re.search(r'action="/feedback/([0-9a-f-]+)/undo"', page)
+    assert flag  # admins remove any flag from Rep feedback
+    removed = admin.post(
+        f"/feedback/{flag.group(1)}/undo",
+        data={"csrf_token": _csrf(admin, "/batches"), "next": "/admin/feedback"},
+    )
+    assert removed.headers["location"] == "/admin/feedback?done=feedback_removed"
+    assert flag.group(1) not in admin.get("/admin/feedback").text

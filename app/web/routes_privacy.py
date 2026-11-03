@@ -41,6 +41,8 @@ from app.web.deps import (
     download_name,
     render,
     require_role,
+    safe_next,
+    with_done,
 )
 
 router = APIRouter()
@@ -405,6 +407,31 @@ def add_feedback(
     )
     db.commit()
     return RedirectResponse(f"/customers/{customer_id}/report?thanks=1#feedback", status_code=303)
+
+
+@router.post("/feedback/{feedback_id}/undo", dependencies=[Csrf])
+def undo_feedback(
+    request: Request,
+    db: Db,
+    ctx: Auth,
+    feedback_id: uuid.UUID,
+    next: Annotated[str, Form(max_length=2000)] = "",
+) -> Response:
+    """Take back a flag clicked by mistake: whoever left it, or an admin."""
+    feedback = db.get(Feedback, feedback_id)
+    if feedback is None:
+        raise HTTPException(status_code=404)
+    if feedback.user_id != ctx.user_id and ctx.role != "admin":
+        raise HTTPException(status_code=403)
+    customer_id, verdict = feedback.customer_id, feedback.verdict
+    db.delete(feedback)
+    audit.record(
+        db, tenant_id=ctx.tenant_id, user_id=ctx.user_id, action="feedback.removed",
+        target=str(feedback_id), ip=client_ip(request), details={"verdict": verdict},
+    )  # fmt: skip
+    db.commit()
+    back = safe_next(next, f"/customers/{customer_id}/report#profiles-title")
+    return RedirectResponse(with_done(back, "feedback_removed"), status_code=303)
 
 
 @router.get("/admin/feedback")

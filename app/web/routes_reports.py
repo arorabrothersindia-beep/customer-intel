@@ -3,10 +3,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
+from sqlalchemy import select
 
 from app import audit
 from app.auth.service import AuthContext
-from app.models import Customer, ImportBatch
+from app.models import Customer, Feedback, ImportBatch
 from app.pii.vault import Contact, read_contact
 from app.reports.exports import (
     AUDIT_COLUMNS,
@@ -101,7 +102,23 @@ def _report_page(
         changes=what_changed(build_view(db, customer, earlier), view) if earlier else [],
         earlier_version=earlier.version if earlier else None,
         products_now=products.version if products else None,
+        flags=_profile_flags(db, customer.id),
     )  # fmt: skip
+
+
+def _profile_flags(db: Db, customer_id: uuid.UUID) -> dict[uuid.UUID, Feedback]:
+    """Open "wrong profile" flags on this customer's profiles, by profile."""
+    return {
+        f.account_id: f
+        for f in db.scalars(
+            select(Feedback).where(
+                Feedback.customer_id == customer_id,
+                Feedback.verdict == "wrong_profile",
+                Feedback.account_id.is_not(None),
+            )
+        )
+        if f.account_id is not None
+    }
 
 
 CallStep = Annotated[int, Query(ge=1, le=4)]

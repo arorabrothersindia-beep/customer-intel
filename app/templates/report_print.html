@@ -112,7 +112,7 @@
   <h2>Social profiles</h2>
   <ul>{% for a in v.accounts %}<li>{{ a.platform }}: <a href="{{ a.url }}" rel="noopener noreferrer nofollow">{{ a.handle }}</a>
     {% if a.activity %}<span class="muted">({{ a.activity }})</span>{% endif %}
-    {% if not printable %}<form class="inline fb" method="post" action="/feedback">
+    {% if not printable %}<form class="inline fb" method="post" action="/feedback" data-confirm="Flag this profile as not this company's? An admin reviews it on Rep feedback.">
       <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}"><input type="hidden" name="account_id" value="{{ a.id }}">
       <button class="secondary" name="verdict" value="wrong_profile">Wrong profile</button></form>{% endif %}</li>{% endfor %}</ul>
 </section>

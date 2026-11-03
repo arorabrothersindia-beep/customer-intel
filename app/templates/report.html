@@ -300,7 +300,12 @@ If they say:
             <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.handle }}{{ ui.icon("external") }}</a>
             {% if state %}{{ ui.badge(state[0], state[1]) }}{% if state[2] %}<span class="small muted">{{ state[2] }}</span>{% endif %}
             {% elif a.activity %}<span class="small muted">{{ ui.humanize(a.activity) }}</span>{% endif %}</span>
-          <form class="inline" method="post" action="/feedback">{{ ui.csrf() }}<input type="hidden" name="account_id" value="{{ a.id }}"><button class="chip" name="verdict" value="wrong_profile">Wrong profile</button></form>
+          {% set flag = flags.get(a.id) %}
+          {% if flag %}
+          <span class="row" style="gap:8px">{{ ui.badge("Flagged as wrong", "red") }}{% if flag.user_id == auth.user_id or auth.role == "admin" %}<form class="inline" method="post" action="/feedback/{{ flag.id }}/undo">{{ ui.csrf() }}<input type="hidden" name="next" value="/customers/{{ c.id }}/report#profiles-title"><button class="chip">Undo</button></form>{% endif %}</span>
+          {% else %}
+          <form class="inline" method="post" action="/feedback" data-confirm="Flag {{ platform_name(a.platform) }} {{ a.handle }} as not this company's profile? An admin reviews it on Rep feedback; you can undo it here.">{{ ui.csrf() }}<input type="hidden" name="account_id" value="{{ a.id }}"><button class="chip" name="verdict" value="wrong_profile">Wrong profile</button></form>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>
