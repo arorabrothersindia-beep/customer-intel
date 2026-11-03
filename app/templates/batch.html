@@ -47,7 +47,7 @@
   <div class="with-side" style="gap:28px">
     <div class="main" style="flex-basis:420px">
       {% if finished.total %}
-      <p class="small" style="margin:0;font-weight:600;color:var(--blue)">{% if batch.research_status == "running" %}Researching · usually 1–2 minutes per customer{% elif batch.research_status == "paused" %}Paused{% elif batch.research_status == "cancelled" %}Cancelled{% else %}Research finished{% endif %}</p>
+      <p class="small" style="margin:0;font-weight:600;color:var(--ink-2)">{% if batch.research_status == "running" %}Researching · usually 1–2 minutes per customer{% elif batch.research_status == "paused" %}Paused{% elif batch.research_status == "cancelled" %}Cancelled{% else %}Research finished{% endif %}</p>
       <div class="row" style="justify-content:space-between;align-items:flex-end;gap:20px">
         <p class="headline-num"><span data-progress-count>{{ finished.n }}</span> <small>of {{ finished.total }} done</small></p>
         <div class="figures">
@@ -59,8 +59,8 @@
         <i class="ready" data-seg="ready" style="width: {{ (100 * ready_n / finished.total)|round(1) }}%"></i><i class="review" data-seg="review" style="width: {{ (100 * needs_review / finished.total)|round(1) }}%"></i>
       </div>
       <div class="legend">
-        <span><i style="background:var(--blue)"></i><span data-count="ready">{{ ready_n }}</span>&nbsp;briefings ready</span>
-        <span><i style="background:#e8a55b"></i><span data-count="review">{{ needs_review }}</span>&nbsp;waiting for your decision</span>
+        <span><i style="background:var(--success)"></i><span data-count="ready">{{ ready_n }}</span>&nbsp;briefings ready</span>
+        <span><i style="background:var(--warning)"></i><span data-count="review">{{ needs_review }}</span>&nbsp;waiting for your decision</span>
         <span><i style="background:#d9dce2"></i><span data-count="todo">{{ finished.total - finished.n }}</span>&nbsp;still to do</span>
       </div>
       <p class="visually-hidden" role="status" aria-atomic="true" data-progress-text>{{ finished.n }} of {{ finished.total }} customers researched · Rs {{ "%.2f"|format(spent) }} spent</p>
@@ -96,7 +96,7 @@
         <label class="field"><span>Spending limit for this list</span>
           <input id="cap" name="budget_cap_inr" inputmode="decimal" placeholder="{% if e and e.expected_inr is not none %}Suggested: {{ "{:.0f}".format(e.expected_inr * 5 / 4) }}{% else %}No limit (Rs){% endif %}">
           <span class="hint">Optional. Research pauses when it reaches this amount, and you can raise it then.</span></label>
-        <button class="btn large block">{{ ui.icon("play") }}Start research on {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</button>
+        <button class="btn accent large block">{{ ui.icon("play") }}Start research on {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</button>
       </form>
       {% elif batch.research_status in ("running", "paused") %}
       <div class="row" style="justify-content:flex-end">
@@ -153,7 +153,7 @@
   {% if board %}
   <div class="board">
     <section class="col" aria-labelledby="col-research">
-      <h2 id="col-research"><span class="swatch" style="background:#7aa2f7"></span>{{ "Researching" if batch.research_status == "running" else "Not researched yet" }}<span class="count">{{ board.to_research.total }}</span></h2>
+      <h2 id="col-research"><span class="swatch" style="background:var(--accent)"></span>{{ "Researching" if batch.research_status == "running" else "Not researched yet" }}<span class="count">{{ board.to_research.total }}</span></h2>
       {% for c in board.to_research.customers %}{% set run = board.latest_runs.get(c.id) %}
       <div class="kcard">
         <b>{{ c.company_name or "(no company name)" }}</b>
@@ -165,7 +165,7 @@
       {% if board.to_research.total > board.to_research.customers|length %}<a class="small" href="{{ cp.link(view='table', show='not_started', page=1) }}">Show all {{ board.to_research.total }}</a>{% endif %}
     </section>
     <section class="col attention" aria-labelledby="col-decide">
-      <h2 id="col-decide"><span class="swatch" style="background:#e8a55b"></span>Needs your decision<span class="count">{{ board.decide.total }}</span></h2>
+      <h2 id="col-decide"><span class="swatch" style="background:var(--warning)"></span>Needs your decision<span class="count">{{ board.decide.total }}</span></h2>
       {% for c in board.decide.customers %}
       <a class="kcard" href="/review/websites">
         <b>{{ c.company_name or "(no company name)" }}</b>
@@ -175,7 +175,7 @@
       {% else %}<p class="small muted" style="margin:4px">Nothing waiting on you.</p>{% endfor %}
     </section>
     <section class="col" aria-labelledby="col-ready" style="grid-column: span 2">
-      <h2 id="col-ready"><span class="swatch" style="background:var(--green)"></span>Ready to call · best fit first<span class="count">{{ board.ready.total }}</span></h2>
+      <h2 id="col-ready"><span class="swatch" style="background:var(--success)"></span>Ready to call · best fit first<span class="count">{{ board.ready.total }}</span></h2>
       <div class="board" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px">
         {% for c in board.ready.customers %}
         <a class="kcard" href="/customers/{{ c.id }}/report">

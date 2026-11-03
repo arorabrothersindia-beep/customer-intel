@@ -39,7 +39,7 @@
     <tr id="row-{{ c.id }}">
       {% if can_edit %}<td class="pick"><input type="checkbox" name="customer_ids" value="{{ c.id }}" form="bulk-form" aria-label="Select {{ c.company_name or 'customer' }}"></td>{% endif %}
       <td class="fitcell">{{ ui.fit(c.priority_score) }}</td>
-      <td>
+      <td class="c-name">
         <span class="cname">{{ c.company_name or "(no company name)" }}</span>
         <span class="sub">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}{% if c.kind == "individual" %} · individual{% endif %}{% if not show_list %} · row {{ c.source_row }}{% endif %}</span>
         {% if c.status != "ready" %}<span style="display:block;margin-top:6px">{{ ui.customer_badge(c.status) }}</span>{% endif %}
@@ -52,7 +52,7 @@
         {% set accounts = cp.profiles.get(c.id, []) %}
         {% if accounts %}<span class="sub">{% for a in accounts %}{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.platform|capitalize }}</a>{% else %}{{ a.platform|capitalize }} (in review){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}
       </td>
-      <td>
+      <td class="c-brief">
         {% if run %}
         {{ ui.run_badge(run.status) }}
         {% set gaps = run.gaps.get("items", []) %}
@@ -64,8 +64,8 @@
         {% endif %}
         {% else %}<span class="faint small">Not started</span>{% endif %}
       </td>
-      <td class="right" style="white-space:nowrap">
-        {% if c.id in cp.reports %}<a class="btn small" href="/customers/{{ c.id }}/report">View report</a>
+      <td class="right c-actions" style="white-space:nowrap">
+        {% if c.id in cp.reports %}<a class="btn small secondary" href="/customers/{{ c.id }}/report">View report</a>
         {% if not can_edit %}<a class="btn small quiet" href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Call</a>{% endif %}
         {% elif run and run.status == "review" and can_edit %}<a class="btn small quiet" href="/review/websites">Decide</a>{% endif %}
         {% if can_edit %}

@@ -6,7 +6,7 @@
   <div class="bar">
     <span class="crumb"><a href="/batches">Lists</a> ›</span>
     <h1>{{ batch.file_name }}</h1>
-    <div class="actions"><button class="btn small" form="mapping-form">Import {{ batch.row_count }} rows</button></div>
+    <div class="actions"><button class="btn accent small" form="mapping-form">Import {{ batch.row_count }} rows</button></div>
   </div>
 </nav>
 {% endblock %}
@@ -57,6 +57,6 @@
       <input id="template_name" name="template_name" maxlength="100" placeholder="Name it, for example CRM export">
       <span class="hint">Optional. Next upload from the same system, pick it from "Use a saved mapping".</span></label>
   </div>
-  <div class="form-actions"><button class="btn large">Import {{ batch.row_count }} rows</button></div>
+  <div class="form-actions"><button class="btn accent large">Import {{ batch.row_count }} rows</button></div>
 </form>
 {% endblock %}

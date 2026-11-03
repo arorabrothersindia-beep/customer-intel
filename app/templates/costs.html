@@ -6,7 +6,7 @@
 {%- endmacro %}
 {% macro usage_table(rows, first, tokens=true, calls_label="Calls", errors_label="Errors") -%}
 <div class="table-wrap"><table class="data">
-  <thead><tr><th>{{ first }}</th><th class="right">{{ calls_label }}</th><th class="right">{{ errors_label }}</th><th class="right">Error rate</th>{% if tokens %}<th class="right">Tokens in</th><th class="right">Tokens out</th>{% endif %}<th class="right">Cost</th></tr></thead>
+  <thead><tr><th data-sort="text">{{ first }}</th><th class="right" data-sort="num">{{ calls_label }}</th><th class="right" data-sort="num">{{ errors_label }}</th><th class="right" data-sort="num">Error rate</th>{% if tokens %}<th class="right" data-sort="num">Tokens in</th><th class="right" data-sort="num">Tokens out</th>{% endif %}<th class="right" data-sort="num">Cost</th></tr></thead>
   <tbody>{% for u in rows %}<tr>
     <td>{{ caller(u) if caller else u.name }}</td>
     <td class="right num">{{ "{:,}".format(u.calls) }}</td>

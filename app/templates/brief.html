@@ -66,7 +66,7 @@
       {% if contact %}
       <p class="primary" style="margin:0 0 10px;font-weight:600">{{ contact.contact_name or "No contact name" }}</p>
       <div class="row" style="gap:8px">
-        {% if contact.phone %}<a class="btn" href="tel:{{ contact.phone }}">{{ ui.icon("phone") }}Call {{ contact.phone }}</a>{% endif %}
+        {% if contact.phone %}<a class="btn accent" href="tel:{{ contact.phone }}">{{ ui.icon("phone") }}Call {{ contact.phone }}</a>{% endif %}
         {% if contact.email %}<a class="btn secondary" href="mailto:{{ contact.email }}">Email {{ contact.email }}</a>{% endif %}
         {% if not contact.phone and not contact.email %}<span class="small muted">No phone or email on file.</span>{% endif %}
       </div>

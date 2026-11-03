@@ -15,7 +15,7 @@
 <section aria-labelledby="t-steps">
   <div class="section-head"><h2 id="t-steps" class="title">Steps</h2></div>
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Started (UTC)</th><th>Step</th><th class="right">Attempt</th><th>Outcome</th><th class="right">Time</th><th class="right">Cost</th><th class="right">Gaps</th><th>Error</th></tr></thead>
+    <thead><tr><th data-sort="text">Started (UTC)</th><th data-sort="text">Step</th><th class="right" data-sort="num">Attempt</th><th data-sort="text">Outcome</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th><th class="right" data-sort="num">Gaps</th><th data-sort="text">Error</th></tr></thead>
     <tbody>
     {% for st in steps %}<tr><td class="num">{{ st.started_at.strftime("%d %b %H:%M:%S") }}</td><td>{{ st.step|capitalize }}</td><td class="right num">{{ st.attempt }}</td>
       <td>{{ ui.badge(st.outcome|capitalize, {"ok": "green", "failed": "red"}.get(st.outcome, "orange")) }}</td>
@@ -27,7 +27,7 @@
 <section class="section" aria-labelledby="t-src">
   <div class="section-head"><h2 id="t-src" class="title">Source calls</h2></div>
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Platform</th><th>Source</th><th>Operation</th><th class="right">Results</th><th>Status</th><th class="right">Time</th><th class="right">Cost</th></tr></thead>
+    <thead><tr><th data-sort="text">Platform</th><th data-sort="text">Source</th><th data-sort="text">Operation</th><th class="right" data-sort="num">Results</th><th data-sort="text">Status</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th></tr></thead>
     <tbody>
     {% for c in provider_calls %}<tr><td>{{ c.platform|capitalize }}</td><td>{{ c.adapter }}</td><td>{{ c.operation }}</td><td class="right num">{{ c.results }}</td><td>{{ c.status }}{% if c.error_kind %} ({{ c.error_kind }}){% endif %}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
     {% else %}<tr><td colspan="7" class="muted">None.</td></tr>{% endfor %}
@@ -37,7 +37,7 @@
 <section class="section" aria-labelledby="t-llm">
   <div class="section-head"><h2 id="t-llm" class="title">Model calls</h2></div>
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Task</th><th>Model</th><th class="right">Tokens in / out</th><th>Status</th><th class="right">Time</th><th class="right">Cost</th></tr></thead>
+    <thead><tr><th data-sort="text">Task</th><th data-sort="text">Model</th><th class="right" data-sort="num">Tokens in / out</th><th data-sort="text">Status</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th></tr></thead>
     <tbody>
     {% for c in llm_calls %}<tr><td>{{ c.task|capitalize }}</td><td>{{ c.model }}</td><td class="right num">{{ c.input_tokens }} / {{ c.output_tokens }}</td><td>{{ c.status }}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
     {% else %}<tr><td colspan="6" class="muted">None.</td></tr>{% endfor %}

@@ -62,7 +62,7 @@
       </div>
       <div class="decide">
         <div class="decide-buttons">
-          <form method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="accept"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn large block" data-key="a">{{ ui.icon("check") }}Yes, accept it</button></form>
+          <form method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="accept"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn accent large block" data-key="a">{{ ui.icon("check") }}Yes, accept it</button></form>
           <form method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn large quiet block" data-key="r">No, not theirs</button></form>
         </div>
       </div>

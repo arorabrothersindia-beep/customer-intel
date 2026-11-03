@@ -48,7 +48,7 @@
               <a href="/customers/{{ c.id }}/report.docx{{ vq }}">{{ ui.icon("doc") }}Word document</a>
             </div>
           </details>
-          <a class="btn" href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Start call</a>
+          <a class="btn accent" href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Start call</a>
         </div>
       </div>
       {% if v.summary %}<p class="summary">{{ v.summary.text }}{{ refs(v.summary.refs) }}</p>

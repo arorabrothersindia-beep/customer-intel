@@ -21,7 +21,7 @@
   <div class="section-head"><h2 id="steps-title" class="title">Research steps</h2></div>
   {% if s.steps %}
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Step</th><th class="right">Runs</th><th class="right">Failed</th><th class="right">Average time</th></tr></thead>
+    <thead><tr><th data-sort="text">Step</th><th class="right" data-sort="num">Runs</th><th class="right" data-sort="num">Failed</th><th class="right" data-sort="num">Average time</th></tr></thead>
     <tbody>{% for st in s.steps %}<tr><td>{{ st.step|capitalize }}</td><td class="right num">{{ st.runs }}</td><td class="right num">{% if st.failed %}<span style="color:var(--red)">{{ st.failed }}</span>{% else %}0{% endif %}</td><td class="right num">{{ "%.1f" | format(st.avg_ms / 1000) }} s</td></tr>{% endfor %}</tbody>
   </table></div>
   {% else %}{{ ui.empty("pulse", "Nothing ran today", "Step timings appear here while research runs.") }}{% endif %}
@@ -31,7 +31,7 @@
   <div class="section-head"><h2 id="src-title" class="title">Sources and models</h2></div>
   {% if s.providers or s.models %}
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Source or model</th><th class="right">Calls</th><th class="right">Errors</th><th class="right">Error rate</th></tr></thead>
+    <thead><tr><th data-sort="text">Source or model</th><th class="right" data-sort="num">Calls</th><th class="right" data-sort="num">Errors</th><th class="right" data-sort="num">Error rate</th></tr></thead>
     <tbody>{% for r in s.providers + s.models %}<tr><td>{{ r.name }}</td><td class="right num">{{ r.calls }}</td><td class="right num">{{ r.errors }}</td>
       <td class="right">{% set pct = "%.0f" | format(r.ratio * 100) %}{% if r.ratio >= settings.alert_error_ratio and r.errors %}{{ ui.badge(pct ~ "%", "red") }}{% else %}<span class="num">{{ pct }}%</span>{% endif %}</td></tr>{% endfor %}</tbody>
   </table></div>

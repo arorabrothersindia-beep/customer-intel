@@ -110,7 +110,7 @@
     ok.addEventListener("click", () => done(true));
     dialog.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
     dialog.showModal();
-    ok.focus();
+    (danger ? cancel : ok).focus();  // a destructive action never confirms on a stray Enter
   });
   const confirmed = new WeakSet();
 
