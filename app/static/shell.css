@@ -2,23 +2,22 @@
    icons (cookie ui_sidebar, rendered by the server so it never flashes) and becomes an
    off-canvas drawer below 900px. */
 
-.app-shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100vh;
-             transition: grid-template-columns 200ms var(--ease); }
+.app-shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100vh; }
 .app-shell.is-collapsed { grid-template-columns: var(--sidebar-w-collapsed) minmax(0, 1fr); }
 .app-main { min-width: 0; display: flex; flex-direction: column; }
 
 /* ---------- Sidebar ---------- */
 .sidebar {
   position: sticky; top: 0; height: 100vh; overflow-y: auto; overflow-x: hidden;
-  display: flex; flex-direction: column; gap: 2px; padding: 12px 10px;
+  display: flex; flex-direction: column; gap: 2px; padding: 12px 12px;
   background: var(--surface); border-right: 1px solid var(--border); scrollbar-width: thin;
 }
-.sidebar .brand { height: 40px; margin: 0 0 10px; padding: 0 8px; gap: 10px; font-size: 14px; white-space: nowrap;
+.sidebar .brand { height: 40px; margin: 0 0 12px; padding: 0 8px; gap: 12px; font-size: 14px; white-space: nowrap;
                   color: var(--ink); }
 .sidebar .brand:hover { color: var(--ink); }
 .sb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .sb-item {
-  display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px;
+  display: flex; align-items: center; gap: 12px; width: 100%; height: 34px; padding: 0 12px;
   border: 0; border-radius: 8px; background: none; color: var(--ink); cursor: pointer;
   font: 400 13.5px/1 var(--font); letter-spacing: -0.003em; text-align: left; white-space: nowrap;
   transition: background-color var(--dur) var(--ease);
@@ -30,8 +29,8 @@
 .sb-item .navcount { margin-left: auto; }
 .sb-label { overflow: hidden; text-overflow: ellipsis; }
 .sb-group > summary {
-  list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  margin-top: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer;
+  list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 12px; padding: 8px 12px; border-radius: 8px; cursor: pointer;
   font-size: 12px; font-weight: 500; color: var(--ink-2);
 }
 .sb-group > summary::-webkit-details-marker { display: none; }
@@ -42,7 +41,14 @@
 .sb-foot { margin-top: auto; padding-top: 12px; }
 
 .is-collapsed .sidebar { padding: 12px 8px; }
-.is-collapsed .sb-label, .is-collapsed .sidebar .navcount { display: none; }
+/* Collapsed, labels leave the screen but not the page: screen readers still name every icon,
+   and app.js shows the label beside the icon on hover and focus. */
+.is-collapsed .sb-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.is-collapsed .sb-item { position: relative; }
+.is-collapsed .sidebar .navcount { position: absolute; top: 2px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px;
+                                   font-size: 10px; background: var(--accent); color: var(--on-ink); }
+.sb-tip { position: fixed; z-index: 90; padding: 4px 8px; border-radius: 8px; background: var(--ink); color: var(--on-ink);
+          font-size: 12.5px; line-height: 1.4; white-space: nowrap; pointer-events: none; box-shadow: var(--shadow-overlay); }
 .is-collapsed .sidebar .brand { justify-content: center; padding: 0; }
 .is-collapsed .sb-item { justify-content: center; padding: 0; }
 .is-collapsed .sb-group > summary { display: none; }
@@ -55,7 +61,7 @@
   display: flex; align-items: center; gap: 12px; padding: 0 var(--s7);
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.topbar-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; }
+.topbar-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .topbar-crumbs a { color: var(--ink-2); }
 .topbar-crumbs a:hover { color: var(--ink); text-decoration: none; }
 .topbar-crumbs .sep { color: var(--ink-4); }
@@ -63,7 +69,7 @@
 .topbar-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .topbar-search { position: relative; display: flex; align-items: center; margin: 0; }
 .topbar-search .icon { position: absolute; left: 11px; font-size: 16px; color: var(--ink-2); pointer-events: none; }
-.topbar-search input { width: 240px; min-height: var(--control-h); padding-left: 34px; font-size: 13.5px; }
+.topbar-search input { width: 240px; min-height: var(--control-h); padding-left: 36px; font-size: 13.5px; }
 .iconbtn {
   position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
   border: 0; border-radius: var(--radius); background: none; color: var(--ink); cursor: pointer;
@@ -80,14 +86,14 @@
 .notify-panel a .icon { margin-top: 2px; }
 .notify-panel a b { display: block; font-weight: 500; }
 .notify-panel a span span { display: block; margin-top: 2px; }
-.notify-empty { margin: 4px 10px 10px; }
+.notify-empty { margin: 4px 12px 12px; }
 .menu-toggle { display: none; }
 
 /* Page title bars sit under the top bar. */
 .localnav { top: var(--nav-h); }
 
 /* ---------- Drawer (phones and small tablets) ---------- */
-.drawer-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(23, 23, 23, 0.24); }
+.drawer-scrim { position: fixed; inset: 0; z-index: 70; background: var(--scrim); }
 @media (max-width: 899px) {
   .app-shell, .app-shell.is-collapsed { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
@@ -96,13 +102,13 @@
   }
   .drawer-open .sidebar { transform: none; box-shadow: var(--shadow-overlay); }
   /* The drawer always shows labels, even when the desktop sidebar is collapsed. */
-  .is-collapsed .sidebar { padding: 12px 10px; }
+  .is-collapsed .sidebar { padding: 12px 12px; }
   .is-collapsed .sb-label, .is-collapsed .sidebar .navcount { display: revert; }
   .is-collapsed .sidebar .brand { justify-content: flex-start; padding: 0 8px; }
-  .is-collapsed .sb-item { justify-content: flex-start; padding: 0 10px; }
+  .is-collapsed .sb-item { justify-content: flex-start; padding: 0 12px; }
   .is-collapsed .sb-group > summary { display: flex; }
   .sb-collapse { display: none; }
-  .menu-toggle { display: inline-grid; margin-left: -6px; }
+  .menu-toggle { display: inline-grid; margin-left: -8px; }
   .topbar { padding: 0 var(--s4); gap: 8px; }
   .topbar-search input { width: 180px; }
 }

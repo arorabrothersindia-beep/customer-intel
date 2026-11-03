@@ -31,7 +31,7 @@
   <div class="stat"><b>{{ (c.total.cost_inr)|inr(2) }}</b><span>Spent</span></div>
   <div class="stat"><b>{{ "{:,}".format(c.total.calls) }}</b><span>Model and source calls</span></div>
   <div class="stat {{ 'attention' if c.total.errors and c.total.ratio >= settings.alert_fetch_error_ratio }}"><b>{{ "%.1f" | format(c.total.ratio * 100) }}%</b><span>Calls failed</span></div>
-  <div class="stat {{ 'attention' if age is not none and age >= settings.alert_queue_age_minutes }}"><b>{{ age if age is not none else "–" }}{% if age is not none %} min{% endif %}</b><span>Oldest waiting ({{ c.queue.ready }} ready, {{ c.queue.queued }} queued)</span></div>
+  <div class="stat {{ 'attention' if age is not none and age >= settings.alert_queue_age_minutes }}"><b>{{ age if age is not none else "None" }}{% if age is not none %} min{% endif %}</b><span>Oldest waiting ({{ c.queue.ready }} ready, {{ c.queue.queued }} queued)</span></div>
   <div class="stat {{ 'attention' if c.failed_runs }}"><b>{{ c.failed_runs | length }}{% if c.failed_runs | length == 20 %}+{% endif %}</b><span>Customers failed</span></div>
 </div>
 <p class="small muted" style="margin-top:12px">Alerts fire when the oldest customer ready to research has waited {{ settings.alert_queue_age_minutes }} minutes, when {{ "%.0f" | format(settings.alert_fetch_error_ratio * 100) }}% of a platform's source calls fail within {{ settings.alert_fetch_window_minutes }} minutes, and when a workspace reaches {{ "%.0f" | format(settings.monthly_budget_warn_ratio * 100) }}% of its monthly budget.</p>
@@ -70,7 +70,7 @@
   <ul class="list">
     {% for f in c.failed_runs %}
     <li><a class="rowlink" href="/admin/runs/{{ f.run_id }}">
-      <span class="grow"><span class="primary">{{ f.customer }}</span><span class="small muted" style="display:block">{{ f.error or "error" }} · {{ f.attempts }} attempt{{ "s" if f.attempts != 1 }} · {{ ui.when(f.at) }} UTC</span></span>
+      <span class="grow"><span class="primary">{{ f.customer }}</span><span class="small muted" style="display:block">{{ f.error or "error" }}<span class="sep">, </span>{{ f.attempts }} attempt{{ "s" if f.attempts != 1 }}<span class="sep">, </span>{{ ui.when(f.at) }} UTC</span></span>
       <span class="small">Trace</span><span class="chev">{{ ui.icon("chevron-right") }}</span></a></li>
     {% endfor %}
   </ul>

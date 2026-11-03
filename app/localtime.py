@@ -6,9 +6,12 @@ state has no single zone, so no time is shown rather than a guess.
 """
 
 import datetime as dt
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 from zoneinfo import ZoneInfo
+
+from app.fmt import local
 
 _EAST = ("CT", "DE", "DC", "FL", "GA", "IN", "KY", "ME", "MD", "MA", "MI", "NH", "NJ", "NY", "NC",
          "OH", "PA", "RI", "SC", "VT", "VA", "WV")  # fmt: skip
@@ -48,8 +51,19 @@ class LocalTime:
     @property
     def clock(self) -> str:
         """'9:40 am'."""
-        hour = self.when.hour % 12 or 12
-        return f"{hour}:{self.when:%M} {'am' if self.when.hour < 12 else 'pm'}"
+        return clock(self.when)
+
+    @property
+    def opens_at(self) -> dt.datetime:
+        """When business hours next start there (now, while they are open)."""
+        if self.open_now:
+            return self.when
+        day = self.when.replace(hour=OPEN_HOUR, minute=0, second=0, microsecond=0)
+        if self.when.hour >= OPEN_HOUR:
+            day += dt.timedelta(days=1)
+        while day.weekday() >= 5:
+            day += dt.timedelta(days=1)
+        return day
 
     @property
     def open_now(self) -> bool:
@@ -59,6 +73,27 @@ class LocalTime:
     def day_note(self) -> str:
         """'' on a weekday, else 'Saturday' or 'Sunday'."""
         return "" if self.when.weekday() < 5 else self.when.strftime("%A")
+
+
+def clock(when: dt.datetime) -> str:
+    """'9:40 am', '12:05 pm' (portable: no %-I on Windows)."""
+    hour = when.hour % 12 or 12
+    return f"{hour}:{when:%M} {'am' if when.hour < 12 else 'pm'}"
+
+
+def open_pairs(pairs: Iterable[tuple[str | None, str | None]], now: dt.datetime | None = None
+               ) -> list[tuple[str | None, str | None]]:  # fmt: skip
+    """The (country, region) pairs whose customers are inside business hours right now."""
+    now = now or dt.datetime.now(dt.UTC)
+    found: list[tuple[str | None, str | None]] = []
+    for country, region in pairs:
+        zone = zone_for(country, region)
+        if zone is None:
+            continue
+        here = now.astimezone(ZoneInfo(zone))
+        if here.weekday() < 5 and OPEN_HOUR <= here.hour < CLOSE_HOUR:
+            found.append((country, region))
+    return found
 
 
 def zone_for(country: str | None, region: str | None) -> str | None:
@@ -71,6 +106,15 @@ def zone_for(country: str | None, region: str | None) -> str | None:
     if country == "US":
         return None  # several zones; better nothing than a wrong time
     return _COUNTRY.get(country)
+
+
+def opens_for_team(lt: LocalTime) -> str:
+    """When a closed customer opens, in the team's time: '7:30 pm your time', or with the day
+    ('Mon 7:30 pm your time') when that is not today for the team."""
+    team = local(lt.opens_at) or lt.opens_at
+    now = local(lt.when) or lt.when
+    day = "" if team.date() == now.date() else team.strftime("%a ")
+    return f"{day}{clock(team)} your time"
 
 
 def local_time(customer: Any, now: dt.datetime | None = None) -> LocalTime | None:

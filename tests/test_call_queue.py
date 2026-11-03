@@ -61,7 +61,7 @@ def test_the_queue_puts_the_best_fit_first_and_says_why() -> None:
     order = [page.index(name) for name in ("Top Fit Diamonds", "Low Fit Jewels", "Not Scored Yet")]
     assert order == sorted(order)
     assert "No Briefing Co" not in page
-    assert "Already sells lab-grown diamonds · wholesaler: buys in volume" in page  # top two
+    assert "Already sells lab-grown diamonds, wholesaler: buys in volume" in page  # top two
     assert "3 checked facts" in page
     assert "Needs your decision" not in page  # staff only
     assert "Spend this month" not in page

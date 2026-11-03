@@ -64,7 +64,7 @@
         <span class="muted" style="font-size:26px">{{ ui.icon("sheet") }}</span>
         <span class="grow">
           <span class="primary truncate" style="display:block">{{ b.file_name }}</span>
-          <span class="small muted">{{ b.row_count }} row{{ "s" if b.row_count != 1 }} · uploaded {{ ui.when(b.created_at, time=false) }}{% if people.get(b.uploaded_by) %} by {{ people[b.uploaded_by] }}{% endif %}{% if reports.get(b.id) %} · {{ reports[b.id] }} report{{ "s" if reports[b.id] != 1 }}{% endif %}</span>
+          <span class="small muted">{{ b.row_count }} row{{ "s" if b.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(b.created_at, time=false) }}{% if people.get(b.uploaded_by) %} by {{ people[b.uploaded_by] }}{% endif %}{% if reports.get(b.id) %}<span class="sep">, </span>{{ reports[b.id] }} report{{ "s" if reports[b.id] != 1 }}{% endif %}</span>
         </span>
         {% if total %}
         <span class="hide-sm" style="width:140px">

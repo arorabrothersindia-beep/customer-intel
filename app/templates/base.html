@@ -37,9 +37,10 @@
       <label class="visually-hidden" for="global-search">Search all customers</label>
       {{ ui.icon("search") }}
       <input id="global-search" type="search" name="q" placeholder="Search customers" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
+      <kbd class="js-only" title="Go to anything">Ctrl K</kbd>
     </form>
     {% if auth.role in ("admin", "lead") %}
-    <a class="btn accent small topbar-upload" href="/batches#upload">{{ ui.icon("upload") }}Upload list</a>
+    <a class="btn secondary small topbar-upload" href="/batches#upload">{{ ui.icon("upload") }}Upload list</a>
     {% endif %}
     {% set alerts = (1 if review_waiting else 0) + (1 if budget_alert else 0) %}
     <details class="menu">

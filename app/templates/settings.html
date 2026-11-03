@@ -22,9 +22,9 @@
     <div class="meter {{ '' if pct >= 80 else 'green' }}" style="margin-top:14px"><i style="width: {{ pct }}%"></i></div>
     {% endif %}
     {% if by_task or by_platform %}
-    <ul class="list" style="margin-top:20px;background:var(--fill)">
-      {% for task, cost, n in by_task %}<li style="min-height:48px"><span class="grow">{{ ui.humanize(task) }} <span class="small muted">· {{ n }} model call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
-      {% for platform, cost, n in by_platform %}<li style="min-height:48px"><span class="grow">{{ platform_name(platform) }} <span class="small muted">· {{ n }} source call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
+    <ul class="list" style="margin-top:20px">
+      {% for task, cost, n in by_task %}<li style="min-height:48px"><span class="grow">{{ ui.humanize(task) }} <span class="sep">, </span><span class="small muted">{{ n }} model call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
+      {% for platform, cost, n in by_platform %}<li style="min-height:48px"><span class="grow">{{ platform_name(platform) }} <span class="sep">, </span><span class="small muted">{{ n }} source call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
     </ul>
     {% else %}<p class="small muted" style="margin:14px 0 0">Nothing spent yet this month.</p>{% endif %}
   </div>
@@ -35,10 +35,10 @@
   <section class="section" aria-labelledby="limits-title">
     <div class="section-head"><h2 id="limits-title" class="title">Spending limits</h2></div>
     <div class="tile">
-      <label class="field"><span>Monthly budget (Rs)</span>
+      <label class="field"><span>Monthly budget (₹)</span>
         <input id="budget" name="monthly_budget_inr" value="{{ tenant.monthly_budget_inr }}" inputmode="decimal">
         <span class="hint">0 means no limit. You're warned at 80%; research pauses at 100%.</span></label>
-      <label class="field" style="margin-bottom:0"><span>Most to spend on one customer (Rs)</span>
+      <label class="field" style="margin-bottom:0"><span>Most to spend on one customer (₹)</span>
         <input id="cap" name="per_customer_cap_inr" value="{{ s.per_customer_cap_inr or '' }}" inputmode="decimal" placeholder="{{ default_cap if default_cap else '15' }}">
         <span class="hint">Leave empty for the default of {{ (default_cap if default_cap else 15)|inr(0) }}.</span></label>
     </div>

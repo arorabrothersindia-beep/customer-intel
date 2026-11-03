@@ -4,29 +4,53 @@
 {% block content %}
 <header class="page-head queue-head intro">
   <div>
-    <p class="eyebrow">Call queue</p>
     <h1 class="display">Who to call next</h1>
     <p class="lede">{% if queue.total %}{{ "{:,}".format(queue.total) }} briefing{{ "s" if queue.total != 1 }} ready, best fit first. Every point in a pitch links to the page it came from.{% else %}Briefings appear here as customers are researched, best fit first.{% endif %}</p>
   </div>
-  {% if queue.lists %}
-  <div class="row">
-    <form method="get" action="/queue" class="row" style="gap:8px">
-      <label class="small muted" for="queue-list">List</label>
-      <select id="queue-list" name="list" class="small-input" data-autosubmit style="width:auto">
-        <option value="">All lists</option>
-        {% for id, name in queue.lists %}<option value="{{ id }}" {% if id == queue.list_id %}selected{% endif %}>{{ name }}</option>{% endfor %}
-      </select>
-      <noscript><button class="btn small quiet">Show</button></noscript>
-    </form>
-    {% if staff and queue.list_id %}<a class="btn quiet" href="/batch/{{ queue.list_id }}/export">{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
-  </div>
-  {% endif %}
+  {% if staff and queue.list_id %}<a class="btn quiet" href="/batch/{{ queue.list_id }}/export">{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
 </header>
 
+{% set f = queue.filters %}
+{% if queue.lists or queue.total or f.active %}
+<form method="get" action="/queue" class="queue-filters" aria-label="Filter the queue">
+  {% if queue.show_all %}<input type="hidden" name="all" value="1">{% endif %}
+  <label class="check toggle"><input type="checkbox" name="now" value="1" data-autosubmit {% if f.now %}checked{% endif %}> Callable now</label>
+  <label class="check toggle"><input type="checkbox" name="fresh" value="1" data-autosubmit {% if f.fresh %}checked{% endif %}> Not called yet</label>
+  {% if queue.lists|length > 1 %}
+  <label class="visually-hidden" for="queue-list">List</label>
+  <select id="queue-list" name="list" class="small-input" data-autosubmit>
+    <option value="">All lists</option>
+    {% for id, name in queue.lists %}<option value="{{ id }}" {% if id == queue.list_id %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  {% elif queue.list_id %}<input type="hidden" name="list" value="{{ queue.list_id }}">{% endif %}
+  {% if queue.segments %}
+  <label class="visually-hidden" for="queue-segment">Segment</label>
+  <select id="queue-segment" name="segment" class="small-input" data-autosubmit>
+    <option value="">All segments</option>
+    {% for s in queue.segments %}<option {% if s == f.segment %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <label class="visually-hidden" for="queue-fit">Fit</label>
+  <select id="queue-fit" name="fit" class="small-input" data-autosubmit>
+    <option value="">Any fit</option>
+    {% for n in fit_steps %}<option value="{{ n }}" {% if n == f.min_fit %}selected{% endif %}>Fit {{ n }} or more</option>{% endfor %}
+  </select>
+  {% if queue.states %}
+  <label class="visually-hidden" for="queue-state">State</label>
+  <select id="queue-state" name="state" class="small-input" data-autosubmit>
+    <option value="">All states</option>
+    {% for s in queue.states %}<option {% if s == f.state|upper %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <noscript><button class="btn small secondary">Show</button></noscript>
+  {% if f.active %}<a class="small" href="{{ queue.link(segment='', fit='', state='', fresh='', now='', page=1) }}">Clear filters</a>{% endif %}
+</form>
+{% endif %}
+
 {% macro last_call(call) -%}
-{% if call %}<span class="meta last-call">Called {{ ui.when(call.created_at, time=false) }} · {{ outcomes[call.outcome].label|lower }}{% if call.note %} · “{{ call.note|truncate(80) }}”{% endif %}</span>{% endif %}
+{% if call %}<span class="meta last-call">Called {{ ui.when(call.created_at, time=false) }}<span class="sep">, </span>{{ outcomes[call.outcome].label|lower }}{% if call.note %}<span class="sep">, </span>“{{ call.note|truncate(80) }}”{% endif %}</span>{% endif %}
 {%- endmacro %}
-<div class="with-side">
+<div class="with-side queue-layout">
   <section class="main" aria-label="Call queue">
     {% if queue.resting %}
     <p class="small muted resting-note">{% if queue.show_all %}Showing everyone, including {{ queue.resting }} called recently. <a href="{{ queue.link(all='', page=1) }}">Hide them</a>{% else %}{{ queue.resting }} customer{{ "s" if queue.resting != 1 }} called recently {{ "are" if queue.resting != 1 else "is" }} hidden until due again. <a href="{{ queue.link(all=1, page=1) }}">Show them</a>{% endif %}</p>
@@ -44,7 +68,7 @@
               {{ last_call(r.last_call) }}
             </span>
             <span class="fitcol">{{ ui.badge(("Today" if r.last_call.follow_up_on == today else "Since " ~ (r.last_call.follow_up_on|day)), "orange" if r.last_call.follow_up_on < today else "blue") }}</span>
-            <span class="open">Call →</span>
+            <span class="open">Call</span>
           </a>
         </li>
         {% endfor %}
@@ -58,18 +82,19 @@
         {% for r in queue.rows %}{% set c = r.customer %}
         <li>
           <a class="qrow" href="/customers/{{ c.id }}/report">
-            <span class="rank">{{ "%02d"|format(queue.first + loop.index0) }}</span>
+            <span class="rank">{{ queue.first + loop.index0 }}</span>
             <span class="who">
               <span class="top"><span class="name">{{ c.trading_name or c.company_name or "(no company name)" }}</span>
                 <span class="place">{{ place(c) or "Location unknown" }}</span>
                 {% if c.website_status == "confirmed" and c.website_source == "search" and (c.website_confidence or 1) < 0.97 %}{{ ui.badge("Check website", "orange") }}{% endif %}</span>
               {% set why = ui.fit_reasons(c.priority_parts) %}
               {% if why|trim %}<span class="why">{{ why }}</span>{% endif %}
-              <span class="meta">{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %} · {{ r.facts }} checked fact{{ "s" if r.facts != 1 }}{% else %} · from your record{% endif %}{% if not queue.list_id and queue.lists|length > 1 %} · {{ r.list_name }}{% endif %}</span>
+              <span class="meta">{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %}<span class="sep">, </span>{{ r.facts }} checked fact{{ "s" if r.facts != 1 }}{% else %}<span class="sep">, </span>from your record{% endif %}{% if not queue.list_id and queue.lists|length > 1 %}<span class="sep">, </span>{{ r.list_name }}{% endif %}</span>
+              {% set lt = local_time(c) %}{% if lt %}<span class="meta when{{ ' open' if lt.open_now }}"><i class="open-dot{{ ' on' if lt.open_now }}" aria-hidden="true"></i>{{ lt.clock }} there{% if not lt.open_now %}<span class="sep">, </span>opens {{ opens_for_team(lt) }}{% endif %}</span>{% endif %}
               {{ last_call(r.last_call) }}
             </span>
             <span class="fitcol">{{ ui.fit(c.priority_score) }}</span>
-            <span class="open">Open →</span>
+            <span class="open">Open briefing</span>
           </a>
         </li>
         {% endfor %}
@@ -77,7 +102,7 @@
     </div>
     {% if queue.pages > 1 %}
     <div class="pager">
-      <span class="small muted num">{{ "{:,}".format(queue.first) }}–{{ "{:,}".format(queue.last) }} of {{ "{:,}".format(queue.total) }}</span>
+      <span class="small muted num">{{ "{:,}".format(queue.first) }} to {{ "{:,}".format(queue.last) }} of {{ "{:,}".format(queue.total) }}</span>
       <nav class="row" aria-label="Pages" style="gap:6px">
         {% if queue.page > 1 %}<a class="btn small quiet" href="{{ queue.link(page=queue.page - 1) }}" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% endif %}
         <span class="small muted num">Page {{ queue.page }} of {{ queue.pages }}</span>
@@ -85,6 +110,8 @@
       </nav>
     </div>
     {% endif %}
+    {% elif f.active %}
+    {{ ui.empty("search", "No one matches these filters", "Nobody in the queue fits all of them right now. Loosen one, or clear them.", queue.link(segment='', fit='', state='', fresh='', now='', page=1), "Clear filters") }}
     {% elif staff %}
     {{ ui.empty("phone", "No briefings yet", "Upload a customer list and start research. Briefings appear here as each customer finishes.", "/batches#upload", "Upload a list") }}
     {% else %}
@@ -101,7 +128,7 @@
       <ul class="plain-list small">
         {% for c in queue.waiting %}<li><span class="truncate">{{ c.company_name or "(no company name)" }}</span>{% if c.website_confidence is not none %}<span class="muted num">{{ (100 * c.website_confidence)|round|int }}% match</span>{% endif %}</li>{% endfor %}
       </ul>
-      <a class="btn block" href="/review/websites">Review {{ queue.waiting_total }} website{{ "s" if queue.waiting_total != 1 }}</a>
+      <a class="btn secondary block" href="/review/websites">Review {{ queue.waiting_total }} website{{ "s" if queue.waiting_total != 1 }}</a>
     </section>
     {% endif %}
     {% if queue.latest %}{% set l = queue.latest %}
@@ -110,10 +137,10 @@
         <h2 class="subtitle">Latest list</h2>{{ ui.research_badge(l.batch.research_status) }}
       </div>
       <a href="/batches/{{ l.batch.id }}" style="display:block;margin-top:8px;font-weight:500">{{ l.batch.file_name }}</a>
-      <p class="small muted" style="margin:2px 0 12px">{{ l.batch.row_count }} customer{{ "s" if l.batch.row_count != 1 }} · uploaded {{ ui.when(l.batch.created_at, time=false) }}</p>
+      <p class="small muted" style="margin:2px 0 12px">{{ l.batch.row_count }} customer{{ "s" if l.batch.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(l.batch.created_at, time=false) }}</p>
       {% if l.total %}
       <div class="stack-bar" aria-hidden="true"><span class="ready" style="width: {{ (100 * l.ready / l.total)|round(1) }}%"></span><span class="review" style="width: {{ (100 * l.review / l.total)|round(1) }}%"></span></div>
-      <p class="small muted" style="margin:10px 0 0"><b class="ink">{{ l.ready }}</b> ready · <b class="ink">{{ l.review }}</b> to review{% if l.running %} · <b class="ink">{{ l.running }}</b> still running{% endif %}{% if l.other %} · <b class="ink">{{ l.other }}</b> without a briefing{% endif %}</p>
+      <p class="small muted" style="margin:10px 0 0"><b class="ink">{{ l.ready }}</b> ready<span class="sep">, </span><b class="ink">{{ l.review }}</b> to review{% if l.running %}<span class="sep">, </span><b class="ink">{{ l.running }}</b> still running{% endif %}{% if l.other %}<span class="sep">, </span><b class="ink">{{ l.other }}</b> without a briefing{% endif %}</p>
       {% else %}<p class="small muted" style="margin:0">Research has not started.</p>{% endif %}
     </section>
     {% endif %}

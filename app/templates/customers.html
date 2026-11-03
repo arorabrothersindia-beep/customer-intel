@@ -8,7 +8,7 @@
 </header>
 <section id="customers" aria-labelledby="customers-title">
   <h2 id="customers-title" class="visually-hidden">All customers</h2>
-  {% set search_action = "/customers" %}{% set show_list = true %}{% set bulk_next = cp.link() %}
+  {% set search_action = "/customers" %}{% set show_list = cp.list_names|length > 1 %}{% set show_row = false %}{% set bulk_next = cp.link() %}
   {% include "_customer_table.html" %}
 </section>
 {% endblock %}

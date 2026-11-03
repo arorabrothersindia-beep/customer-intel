@@ -130,12 +130,12 @@ def test_list_pages_and_searches_every_customer() -> None:
 
     first = client.get(f"/batches/{batch_id}")
     assert len(rows.findall(first.text)) == 100
-    assert "1–100 of 250" in first.text  # noqa: RUF001  (page text uses an en dash)
+    assert "1 to 100 of 250" in first.text  # the page range
     assert "Page 1 of 3" in first.text
 
     last = client.get(f"/batches/{batch_id}?page=3")
     assert len(rows.findall(last.text)) == 50
-    assert "201–250 of 250" in last.text  # noqa: RUF001  (page text uses an en dash)
+    assert "201 to 250 of 250" in last.text  # the page range
 
     found = client.get(f"/batches/{batch_id}?q=Co+249")
     assert ">Co 249<" in found.text
@@ -165,11 +165,11 @@ def test_review_queue_pages_and_filters_by_list() -> None:
     client = _signed_in(seed.admin_email)
 
     page1 = client.get("/review/websites")
-    assert "1–50 of 65" in page1.text  # noqa: RUF001  (page text uses an en dash)
+    assert "1 to 50 of 65" in page1.text  # the page range
     page2 = client.get("/review/websites?page=2")
-    assert "51–65 of 65" in page2.text  # noqa: RUF001  (page text uses an en dash)
+    assert "51 to 65 of 65" in page2.text  # the page range
     only_two = client.get(f"/review/websites?batch={two}")
-    assert "1–5 of 5" in only_two.text  # noqa: RUF001  (page text uses an en dash)
+    assert "1 to 5 of 5" in only_two.text  # the page range
     assert str(one) in only_two.text  # still offered in the list filter
 
 
@@ -362,10 +362,10 @@ def test_customers_index_searches_across_lists() -> None:
     client = _signed_in(seed.admin_email)
 
     page = client.get("/customers").text
-    assert "1–5 of 5" in page  # noqa: RUF001  both lists, not the other workspace
+    assert "1 to 5 of 5" in page  # both lists, not the other workspace
     assert page.count('href="/batches/') >= 5  # list column links back
     found = client.get("/customers?q=Co+1").text
-    assert "1–2 of 2" in found  # noqa: RUF001  "Co 1" in each list
+    assert "1 to 2 of 2" in found  # "Co 1" in each list
     assert 'id="global-search"' in found
 
 
@@ -449,7 +449,7 @@ def test_lead_fixes_customer_details_in_the_app() -> None:
     assert f"/customers/{cid}/edit?next=" in table
     assert f"/batches/{batch_id}?issue=missing_name" in table.replace("&amp;", "&")
     filtered = client.get(f"/batches/{batch_id}?issue=missing_name").text
-    assert "1–1 of 1" in filtered  # noqa: RUF001  only the affected row
+    assert "1 to 1 of 1" in filtered  # only the affected row
 
     page = client.get(f"/customers/{cid}/edit")
     assert page.status_code == 200
@@ -537,10 +537,10 @@ def test_review_counts_only_websites_that_hold_a_customer_up() -> None:
     page = client.get("/review/websites").text
     assert 'Websites<span class="count">2</span>' in page  # not 3: one is already briefed
     assert '<span class="visually-hidden">, 2 waiting</span>' in page
-    assert "Waiting · 2" in page
-    assert "Optional · no website found · 1" in page
+    assert "2 waiting" in page
+    assert "1 optional, no website found" in page
     # The briefed customer is still offered, after the ones that wait.
-    assert page.index("Optional · no website found") < page.index(f"<b>{briefed_name}</b>")
+    assert page.index("optional, no website found") < page.index(f"<b>{briefed_name}</b>")
     assert "Optional: they already have a briefing from your record" in page
 
 
@@ -696,7 +696,7 @@ def test_reps_start_on_the_call_queue_staff_on_the_dashboard_and_return_after_si
     assert admin.get("/").headers["location"] == "/dashboard"
     home = admin.get("/dashboard").text
     assert 'class="brand" href="/dashboard"' in home
-    assert 'href="/dashboard" title="Dashboard" aria-current="page"' in home
+    assert 'href="/dashboard" aria-current="page"' in home
 
     # A shared link survives sign-in; anything off-site or a sign-in page is ignored.
     visitor = TestClient(create_app(), follow_redirects=False)

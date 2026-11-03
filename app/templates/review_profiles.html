@@ -11,9 +11,9 @@
 {% set here = base ~ "?" ~ (("page=" ~ page ~ "&") if page > 1 else "") ~ (("batch=" ~ batch) if batch else "") %}
 <div class="review-layout">
   <aside class="card rail review-rail" aria-label="Waiting for a decision">
-    <p class="rail-title">Waiting · {{ total }}</p>
+    <p class="rail-title">{{ total }} waiting</p>
     {% for account, customer in rows %}
-    <a href="#card-{{ account.id }}"><span class="who"><b>{{ customer.company_name or "(no company name)" }}</b><span>{{ platform_name(account.platform) }} · {{ (100 * account.match_score)|round|int }}% match</span></span></a>
+    <a href="#card-{{ account.id }}"><span class="who"><b>{{ customer.company_name or "(no company name)" }}</b><span>{{ platform_name(account.platform) }}<span class="sep">, </span>{{ (100 * account.match_score)|round|int }}% match</span></span></a>
     {% endfor %}
   </aside>
   <div class="stack review-main" data-triage>
@@ -41,12 +41,12 @@
             <h3 class="eyebrow" style="margin:0">What we found</h3>
             {{ ui.badge((100 * account.match_score)|round|int ~ "% match", "orange" if account.match_score < 0.8 else "green") }}
           </div>
-          <a class="candidate" href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(account.platform) }} · {{ account.handle }} {{ ui.icon("external") }}</a>
+          <a class="candidate" href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(account.platform) }}<span class="sep">, </span>{{ account.handle }} {{ ui.icon("external") }}</a>
           {% if meta.get("display_name") or meta.get("bio") %}
           <div class="profile-preview">
             {% if meta.get("display_name") %}<b>{{ meta.display_name }}</b>{% endif %}
             {% if meta.get("bio") %}<p>{{ meta.bio|truncate(180) }}</p>{% endif %}
-            <span class="tiny muted">{{ [meta.get("category"), meta.get("location"), ("{:,} followers".format(account.followers) if account.followers is not none else none), (account.account_type ~ " account" if account.account_type != "unknown" else none)]|select|join(" · ") }}</span>
+            <span class="tiny muted">{{ [meta.get("category"), meta.get("location"), ("{:,} followers".format(account.followers) if account.followers is not none else none), (account.account_type ~ " account" if account.account_type != "unknown" else none)]|select|join(", ") }}</span>
           </div>
           {% endif %}
           {% set via = s.get("via") or [account.discovered_via] %}

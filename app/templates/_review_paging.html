@@ -11,7 +11,7 @@
   </form>
   {% if total %}
   <nav class="row" aria-label="Pages" style="gap:6px">
-    <span class="small muted num">{{ "{:,}".format((page - 1) * page_size + 1) }}–{{ "{:,}".format([page * page_size, total]|min) }} of {{ "{:,}".format(total) }}</span>
+    <span class="small muted num">{{ "{:,}".format((page - 1) * page_size + 1) }} to {{ "{:,}".format([page * page_size, total]|min) }} of {{ "{:,}".format(total) }}</span>
     {% if page > 1 %}<a class="btn small quiet" href="{{ base }}?page={{ page - 1 }}{{ qs }}" rel="prev">Previous</a>{% endif %}
     {% if page < pages %}<a class="btn small quiet" href="{{ base }}?page={{ page + 1 }}{{ qs }}" rel="next">Next</a>{% endif %}
   </nav>

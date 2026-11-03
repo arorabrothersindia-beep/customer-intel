@@ -4,18 +4,22 @@
   <meta charset="utf-8">
   <title>{% block title %}Report{% endblock %}</title>
   <style>
-    @page { size: A4; margin: 18mm 16mm; @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt; color: #666; } }
-    body { font: 10pt/1.45 "DejaVu Sans", Arial, sans-serif; color: #1d2330; }
-    h1 { font-size: 18pt; margin: 0 0 4pt; } h2 { font-size: 12.5pt; margin: 16pt 0 6pt; border-bottom: 1px solid #ddd; padding-bottom: 2pt; }
+    /* Print palette: the app's own tokens (D72), tuned for paper. */
+    :root { --ink: #171717; --ink-2: #555a63; --ink-3: #3b4352; --line: #dddddd; --line-soft: #e5e7eb; --accent: #3e6ae1;
+            --tint: #eef1f6; --warn-tint: #fff3dc; --warn: #8a5a00; --ok-tint: #e3f5ea; --ok: #1e7a50; --bad-tint: #fde8e6; --bad: #b33a3a; }
+    @page { size: A4; margin: 18mm 16mm; @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt; } }
+    body { font: 10pt/1.45 "DejaVu Sans", Arial, sans-serif; color: var(--ink); }
+    h1 { font-size: 18pt; margin: 0 0 4pt; } h2 { font-size: 12.5pt; margin: 16pt 0 6pt; border-bottom: 1px solid var(--line); padding-bottom: 2pt; }
     h3 { font-size: 10.5pt; margin: 10pt 0 4pt; }
-    a { color: #2f5bd3; text-decoration: none; }
-    .muted { color: #5c6577; } .small { font-size: 8.5pt; }
-    .pill { display: inline-block; padding: 0 5pt; border-radius: 6pt; font-size: 8pt; background: #eef1f6; }
-    .pill.warning { background: #fff3dc; color: #a15c00; } .pill.ready { background: #e3f5ea; color: #1b7a3d; }
-    .pill.blocker { background: #fde8e6; color: #b42318; }
-    table { width: 100%; border-collapse: collapse; font-size: 8.5pt; } th, td { text-align: left; padding: 3pt; border-bottom: 1px solid #e5e7eb; }
-    .ev { font-size: 8.5pt; color: #3b4352; margin: 2pt 0 0 14pt; }
-    .num { color: #5c6577; } sup a { font-size: 7pt; }
+    a { color: var(--accent); text-decoration: none; }
+    .muted { color: var(--ink-2); } .small { font-size: 8.5pt; }
+    .pill { display: inline-block; padding: 0 5pt; border-radius: 6pt; font-size: 8pt; background: var(--tint); }
+    .pill.warning { background: var(--warn-tint); color: var(--warn); } .pill.ready { background: var(--ok-tint); color: var(--ok); }
+    .pill.blocker { background: var(--bad-tint); color: var(--bad); }
+    table { width: 100%; border-collapse: collapse; font-size: 8.5pt; } th, td { text-align: left; padding: 3pt; border-bottom: 1px solid var(--line-soft); }
+    .ev { font-size: 8.5pt; color: var(--ink-3); margin: 2pt 0 0 14pt; }
+    .num { color: var(--ink-2); } sup a { font-size: 7pt; }
+    .sep { display: inline-block; width: 1px; height: 8pt; margin: 0 5pt; font-size: 0; background: var(--line); }
     li { margin-bottom: 4pt; } dt { font-weight: bold; margin-top: 6pt; } dd { margin: 2pt 0 0 12pt; }
     section { page-break-inside: auto; } h2, h3 { page-break-after: avoid; }
   </style>

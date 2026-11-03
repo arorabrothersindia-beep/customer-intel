@@ -11,16 +11,35 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from urllib.parse import urlencode
 
-from sqlalchemy import exists, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app import calls
+from app.localtime import open_pairs
 from app.models import CallLog, Claim, Customer, ImportBatch, Report, ResearchRun
 from app.reports.erp_facts import ERP_FIELD
 from app.research.queue import TERMINAL
 from app.web.customer_table import review_filter
 
 PAGE_SIZE = 50
+
+
+FIT_STEPS = (50, 70, 80)  # the minimum-fit choices offered
+
+
+@dataclass(frozen=True)
+class QueueFilters:
+    """Narrow the queue; every field lives in the URL so a lead can send a rep the exact list."""
+
+    segment: str = ""
+    min_fit: int = 0
+    state: str = ""  # a US state or Canadian province code
+    fresh: bool = False  # not called yet
+    now: bool = False  # inside their business hours right now
+
+    @property
+    def active(self) -> bool:
+        return bool(self.segment or self.min_fit or self.state or self.fresh or self.now)
 
 
 @dataclass
@@ -57,6 +76,9 @@ class CallQueue:
     follow_ups: list[QueueRow] = field(default_factory=list[QueueRow])  # due today or earlier
     resting: int = 0  # called recently and not due yet (hidden unless show_all)
     show_all: bool = False
+    filters: QueueFilters = field(default_factory=QueueFilters)
+    segments: list[str] = field(default_factory=list[str])
+    states: list[str] = field(default_factory=list[str])
 
     @property
     def first(self) -> int:
@@ -67,16 +89,56 @@ class CallQueue:
         return (self.page - 1) * PAGE_SIZE + len(self.rows)
 
 
+def _matches(
+    db: Session, f: QueueFilters, base: list[ColumnElement[bool]], called: set[uuid.UUID]
+) -> list[ColumnElement[bool]]:
+    """SQL conditions for the chosen filters (D72)."""
+    conds: list[ColumnElement[bool]] = []
+    if f.segment:
+        conds.append(Customer.segment == f.segment)
+    if f.min_fit:
+        conds.append(Customer.priority_score >= f.min_fit)
+    if f.state:
+        conds.append(func.upper(Customer.region) == f.state.upper())
+    if f.fresh and called:
+        conds.append(Customer.id.notin_(called))
+    if f.now:
+        pairs = db.execute(select(Customer.country, Customer.region).where(*base).distinct()).all()
+        open_now = open_pairs((country, region) for country, region in pairs)
+
+        def same(
+            column: InstrumentedAttribute[str | None], value: str | None
+        ) -> ColumnElement[bool]:
+            return column.is_(None) if value is None else column == value
+
+        conds.append(
+            or_(*(and_(same(Customer.country, c), same(Customer.region, r)) for c, r in open_now))
+            if open_now
+            else false()
+        )
+    return conds
+
+
 def load_queue(
-    db: Session, *, list_id: uuid.UUID | None, page: int, for_staff: bool, show_all: bool = False
+    db: Session,
+    *,
+    list_id: uuid.UUID | None,
+    page: int,
+    for_staff: bool,
+    show_all: bool = False,
+    filters: QueueFilters | None = None,
 ) -> CallQueue:
+    f = filters or QueueFilters()
     has_report = exists().where(Report.customer_id == Customer.id)
-    scope = [Customer.status != "merged", has_report]
+    base = [Customer.status != "merged", has_report]
+    scope = list(base)
     if list_id is not None:
         scope.append(Customer.batch_id == list_id)
     # D70: a customer called recently waits until due again; follow-ups that are due lead.
     today = calls.today()
     called = calls.latest_calls(db)
+    narrowing = _matches(db, f, scope, set(called))
+    scope += narrowing
     due = {
         cid for cid, c in called.items() if c.follow_up_on is not None and c.follow_up_on <= today
     }
@@ -111,11 +173,14 @@ def load_queue(
 
     def link(**changes: object) -> str:
         params: dict[str, object] = {
-            "list": list_id or "",
-            "page": page,
-            "all": 1 if show_all else "",
-        } | changes
-        query = urlencode({k: v for k, v in params.items() if v not in ("", None, 1)})
+            "list": list_id or "", "page": page, "all": 1 if show_all else "",
+            "segment": f.segment, "fit": f.min_fit or "", "state": f.state,
+            "fresh": 1 if f.fresh else "", "now": 1 if f.now else "",
+        } | changes  # fmt: skip
+        defaults = {"page": 1}
+        query = urlencode(
+            {k: v for k, v in params.items() if v not in ("", None, False) and defaults.get(k) != v}
+        )
         return "/queue" + (f"?{query}" if query else "")
 
     result = CallQueue(
@@ -125,12 +190,19 @@ def load_queue(
     )  # fmt: skip
     _count_facts(db, result.rows)
     result.show_all = show_all
+    result.filters = f
+    result.segments = sorted(
+        s for s in db.scalars(select(Customer.segment).where(*base).distinct()) if s
+    )
+    result.states = sorted(
+        {r.upper() for r in db.scalars(select(Customer.region).where(*base).distinct()) if r}
+    )
     result.resting = len(resting - due)
     if due:
         follow = db.scalars(
             select(Customer).where(
                 Customer.id.in_(due), Customer.status != "merged",
-                *([Customer.batch_id == list_id] if list_id is not None else []),
+                *([Customer.batch_id == list_id] if list_id is not None else []), *narrowing,
             )
         ).all()  # fmt: skip
         rows = [QueueRow(c, 0, names.get(c.batch_id, "List"), called[c.id]) for c in follow]

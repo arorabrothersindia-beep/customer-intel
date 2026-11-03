@@ -16,7 +16,7 @@
     <span class="grow" style="min-width:240px">
       <span class="primary" style="display:block">{{ f.subject_text }}</span>
       {% if f.note %}<span class="small" style="display:block">{{ f.note }}</span>{% endif %}
-      <span class="small muted"><a href="/customers/{{ f.customer_id }}/report">{{ company or "(no name)" }}</a> · {{ ui.when(f.created_at, time=false) }}</span>
+      <span class="small muted"><a href="/customers/{{ f.customer_id }}/report">{{ company or "(no name)" }}</a><span class="sep">, </span>{{ ui.when(f.created_at, time=false) }}</span>
     </span>
     <form class="inline" method="post" action="/feedback/{{ f.id }}/undo" data-confirm="Remove this flag? Use it when it was left by mistake.">{{ ui.csrf() }}<input type="hidden" name="next" value="/admin/feedback"><button class="btn small secondary">Remove</button></form>
   </li>

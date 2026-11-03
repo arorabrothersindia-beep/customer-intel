@@ -59,7 +59,7 @@
       <label class="field"><span>Country</span><input id="country" name="country" maxlength="2" placeholder="IN" style="max-width:90px">
         <span class="hint">Only for phone numbers without a + prefix.</span></label>
       <label class="field"><span>Reason</span><input id="reason" name="reason" value="Opt-out request" maxlength="200"></label>
-      <button class="btn" style="width:100%">Check who it affects</button>
+      <button class="btn secondary block">Check who it affects</button>
     </form>
     {% endif %}
   </div>
@@ -71,7 +71,7 @@
   <form method="get" action="/admin/privacy#del-title" class="searchbar" role="search" style="margin:16px 0">
     <label class="visually-hidden" for="privacy-q">Find a customer</label>
     <input id="privacy-q" type="search" name="q" value="{{ q }}" placeholder="Company, website, city or customer ID" maxlength="200">
-    <button class="btn small">Find</button>
+    <button class="btn small secondary">Find</button>
   </form>
   {% if q %}
   {% if found %}
@@ -79,7 +79,7 @@
     {% for c, list_name in found %}
     <li style="flex-wrap:wrap">
       <span class="grow" style="min-width:220px"><span class="primary">{{ c.company_name or "(no company name)" }}</span>
-        <span class="small muted" style="display:block">{{ list_name }}, row {{ c.source_row }}{% if c.city %} · {{ place(c) }}{% endif %}</span></span>
+        <span class="small muted" style="display:block">{{ list_name }}, row {{ c.source_row }}{% if c.city %}<span class="sep">, </span>{{ place(c) }}{% endif %}</span></span>
       <a class="btn small quiet" href="/customers/{{ c.id }}/access-export.json">{{ ui.icon("download") }}Export data</a>
       {% if c.id in requested %}{{ ui.badge("Erasure requested", "orange") }}
       {% else %}
@@ -104,8 +104,8 @@
     <li style="flex-wrap:wrap;align-items:flex-start">
       <span class="grow" style="min-width:240px">
         <span class="primary">{{ r.subject_label }}</span>
-        <span class="small muted" style="display:block">{{ r.reason }}{% if r.suppress %} · also opted out{% endif %}</span>
-        <span class="tiny muted">Requested {{ ui.when(r.requested_at, time=false) }} · due {{ ui.when(r.due_at, time=false) }}</span>
+        <span class="small muted" style="display:block">{{ r.reason }}{% if r.suppress %}<span class="sep">, </span>also opted out{% endif %}</span>
+        <span class="tiny muted">Requested {{ ui.when(r.requested_at, time=false) }}<span class="sep">, </span>due {{ ui.when(r.due_at, time=false) }}</span>
       </span>
       {% if r.status == "completed" %}
       <span style="text-align:right">{{ ui.badge("Erased " ~ ui.when(r.completed_at, time=false), "green") }}

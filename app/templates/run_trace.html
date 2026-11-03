@@ -10,7 +10,7 @@
 {% block content %}
 <header class="page-head intro">
   <h2 class="headline">Research run</h2>
-  <div class="row" style="margin-top:14px">{{ ui.run_badge(run.status) }}<span class="muted">Attempt {{ run.attempts }} · {{ (run.cost_inr)|inr(2) }}</span></div>
+  <div class="row" style="margin-top:14px">{{ ui.run_badge(run.status) }}<span class="muted">Attempt {{ run.attempts }}<span class="sep">, </span>{{ (run.cost_inr)|inr(2) }}</span></div>
   {% if run.error %}<div style="margin-top:16px">{{ ui.notice(run.error, "error") }}</div>{% endif %}
 </header>
 <section aria-labelledby="t-steps">

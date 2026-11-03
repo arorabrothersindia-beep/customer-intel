@@ -20,9 +20,9 @@
       <textarea id="proof_points" name="proof_points" rows="3" placeholder="IGI certificate on every stone over 0.3 ct. Two-day shipping.">{{ form.proof_points }}</textarea>
       <span class="hint">Optional. Proof points the pitch can lean on.</span></label>
   </div>
-  <div class="tile" style="margin-top:20px">
+  <div class="tile" style="margin-top:20px" data-products-editor>
     <label class="field" style="margin-bottom:0"><span>Products</span>
-      <span class="hint" style="margin:0 0 10px">One per line: code | name | description | price tier</span>
+      <span class="hint" style="margin:0 0 10px" data-products-hint>One per line: code | name | description | price tier</span>
       <textarea id="products" name="products" rows="8" required style="font-family:var(--mono);font-size:15px;letter-spacing:0"
         placeholder="LGD-SOL | Lab-grown solitaires | IGI-certified 0.5-3 ct round and oval stones | mid">{{ form.products }}</textarea></label>
   </div>

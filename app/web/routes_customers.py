@@ -1,15 +1,16 @@
 import uuid
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
-from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import select
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from sqlalchemy import exists, func, or_, select
 
 from app import calls
 from app.admin import deletion
 from app.auth.service import AuthContext
 from app.intake.repair import repair_customer
-from app.models import Customer, DataQualityIssue, ImportBatch
+from app.models import Customer, DataQualityIssue, ImportBatch, Report
 from app.reports.exports import BATCH_COLUMNS, batch_rows, to_xlsx
 from app.research.budget import month_spent
 from app.research.queue import queue_customers, regenerate_report
@@ -21,6 +22,7 @@ from app.web.deps import (
     Db,
     client_ip,
     download_name,
+    place,
     render,
     require_role,
     safe_next,
@@ -39,6 +41,44 @@ def dashboard_page(request: Request, db: Db, ctx: Lead) -> Response:
     return render(request, "dashboard.html", ctx, dash=dashboard.load_dashboard(db, ctx.tenant_id))
 
 
+@router.get("/lookup")
+def lookup(
+    db: Db, ctx: Auth, q: Annotated[str, Query(min_length=1, max_length=100)]
+) -> JSONResponse:
+    """Matches for the command palette (Ctrl+K, D72): customers, then lists, by name. Only
+    company-level fields are returned, never a contact person, phone or email."""
+    words = q.strip().replace("%", "").replace("_", "")
+    if not words:
+        return JSONResponse({"results": []}, headers={"Cache-Control": "no-store"})
+    term = f"%{words}%"
+    has_report = exists().where(Report.customer_id == Customer.id)
+    found = db.execute(
+        select(Customer, has_report)
+        .where(
+            Customer.status != "merged",
+            or_(Customer.company_name.ilike(term), Customer.trading_name.ilike(term)),
+        )
+        .order_by(Customer.priority_score.desc().nulls_last(), func.lower(Customer.company_name))
+        .limit(8)
+    ).all()
+    results = [
+        {
+            "label": c.trading_name or c.company_name or "(no company name)",
+            "detail": place(c) or "Customer",
+            "href": f"/customers/{c.id}/report" if ready else f"/customers?q={quote(q)}",
+        }
+        for c, ready in found
+    ]
+    lists = db.scalars(
+        select(ImportBatch)
+        .where(ImportBatch.file_name.ilike(term))
+        .order_by(ImportBatch.created_at.desc())
+        .limit(3)
+    ).all()
+    results += [{"label": b.file_name, "detail": "List", "href": f"/batches/{b.id}"} for b in lists]
+    return JSONResponse({"results": results}, headers={"Cache-Control": "no-store"})
+
+
 @router.get("/queue")
 def queue_page(
     request: Request,
@@ -47,17 +87,25 @@ def queue_page(
     list_id: Annotated[uuid.UUID | None, Query(alias="list")] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     show_all: Annotated[bool, Query(alias="all")] = False,
+    segment: Annotated[str, Query(max_length=120)] = "",
+    fit: Annotated[int, Query(ge=0, le=100)] = 0,
+    state: Annotated[str, Query(max_length=8)] = "",
+    fresh: bool = False,
+    now: bool = False,
 ) -> Response:
     """Who to call next: follow-ups due first, then customers with a briefing, best fit first.
     Customers called recently wait until they are due again (D70)."""
     staff = ctx.role in ("admin", "lead")
+    filters = call_queue.QueueFilters(
+        segment=segment, min_fit=fit, state=state, fresh=fresh, now=now
+    )
     queue = call_queue.load_queue(
-        db, list_id=list_id, page=page, for_staff=staff, show_all=show_all
+        db, list_id=list_id, page=page, for_staff=staff, show_all=show_all, filters=filters
     )
     spent = month_spent(db, ctx.tenant_id) if staff else None
     return render(
         request, "queue.html", ctx, queue=queue, staff=staff, month_spent=spent,
-        outcomes=calls.OUTCOMES, today=calls.today(),
+        outcomes=calls.OUTCOMES, today=calls.today(), fit_steps=call_queue.FIT_STEPS,
     )  # fmt: skip
 
 

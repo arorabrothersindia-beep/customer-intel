@@ -12,10 +12,10 @@
 <div class="briefing">
   {% if around.total > 1 %}
   <aside class="card rail briefing-rail" aria-label="Other briefings in this list">
-    <p class="rail-title">{{ batch.file_name if batch else "List" }} · {{ around.total }} ready</p>
+    <p class="rail-title">{{ batch.file_name if batch else "List" }}<span class="sep">, </span>{{ around.total }} ready</p>
     {% for r in around.rail %}
     <a href="/customers/{{ r.id }}/report" {% if r.id == c.id %}aria-current="page"{% endif %}>
-      <span class="n">{{ r.priority_score if r.priority_score is not none else "–" }}</span>
+      <span class="n">{{ r.priority_score if r.priority_score is not none else "" }}</span>
       <span class="who"><b>{{ r.company_name or "(no company name)" }}</b><span>{{ place(r) or "Location unknown" }}</span></span>
     </a>
     {% endfor %}
@@ -26,7 +26,7 @@
   <div class="briefing-main">
     <header class="card briefing-head">
       <div class="head-line">
-        <p class="crumbs">{% if batch %}<a href="/batches/{{ c.batch_id }}#customers">{{ batch.file_name }}</a>{% else %}List{% endif %}{% if around.total %} · {{ around.position }} of {{ around.total }}{% endif %}</p>
+        <p class="crumbs">{% if batch %}<a href="/batches/{{ c.batch_id }}#customers">{{ batch.file_name }}</a>{% else %}List{% endif %}{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }}{% endif %}</p>
         {% if around and (around.previous or around.next) %}
         <span class="step-links">
           {% if around.previous %}<a class="iconbtn" href="/customers/{{ around.previous }}/report" aria-label="Previous briefing" title="Previous briefing">{{ ui.icon("chevron-left") }}</a>{% endif %}
@@ -42,9 +42,9 @@
             {% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false)) }}{% elif c.segment %}{{ ui.badge("No order with us yet") }}{% endif %}
           </div>
           <p class="meta">
-            {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
-            {{ place(c) or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}
-            · Version {{ v.report.version }}, written {{ v.report.created_at|ago }} · facts researched {{ v.run.created_at|ago }}
+            {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a><span class="sep">, </span>{% endif %}
+            {{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}
+           <span class="sep">, </span>Version {{ v.report.version }}, written {{ v.report.created_at|ago }}<span class="sep">, </span>facts researched {{ v.run.created_at|ago }}
           </p>
         </div>
         <div class="actions">
@@ -68,7 +68,7 @@
         <summary class="textlink small">{{ versions|length }} versions{{ ui.icon("chevron-down") }}</summary>
         <div class="menu-panel">
           {% for r in versions %}
-          <a href="/customers/{{ c.id }}/report{% if r.version != latest_version %}?version={{ r.version }}{% endif %}" {% if r.version == v.report.version %}aria-current="page"{% endif %}>Version {{ r.version }} · {{ ui.when(r.created_at, time=false) }}{% if r.version == latest_version %} (latest){% endif %}</a>
+          <a href="/customers/{{ c.id }}/report{% if r.version != latest_version %}?version={{ r.version }}{% endif %}" {% if r.version == v.report.version %}aria-current="page"{% endif %}>Version {{ r.version }}<span class="sep">, </span>{{ ui.when(r.created_at, time=false) }}{% if r.version == latest_version %} (latest){% endif %}</a>
           {% endfor %}
         </div>
       </details>
@@ -101,9 +101,9 @@
       <dl class="glance-facts">
         {% if lt %}<div><dt>Their time</dt><dd><b class="num">{{ lt.clock }}</b> in {{ lt.place }}
           <span class="hours"><i class="open-dot{% if lt.open_now %} on{% endif %}" aria-hidden="true"></i>{% if lt.open_now %}Business hours{% elif lt.day_note %}{{ lt.day_note }} there{% else %}Outside business hours{% endif %}</span></dd></div>{% endif %}
-        {% if c.priority_score is not none %}<div><dt>Fit {{ c.priority_score }}</dt><dd>{% if parts %}{% for p in parts[:3] %}{{ p.reason|readable|capitalize }}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}No scoring details{% endif %}</dd></div>{% endif %}
-        {% if v.opportunities %}{% set o = v.opportunities[0] %}<div><dt>Offer first</dt><dd><a href="#opportunities">{{ o.title }}</a><span class="tiny muted" style="display:block">{{ o.product_ref }}{% if o.product_name != o.title %} · {{ o.product_name }}{% endif %}</span></dd></div>{% endif %}
-        <div><dt>Last call</dt><dd>{% if calls %}<a href="#calls">{{ outcomes[calls[0].outcome].label }}</a> · {{ ui.when(calls[0].created_at, time=false) }}{% if calls[0].follow_up_on %}<span class="tiny muted" style="display:block">Follow up {{ calls[0].follow_up_on|day }}</span>{% endif %}{% else %}Not called yet{% endif %}</dd></div>
+        {% if c.priority_score is not none %}<div><dt>Fit {{ c.priority_score }}</dt><dd>{% if parts %}{% for p in parts[:3] %}<span class="line">{{ p.reason|readable|capitalize }}</span>{% endfor %}{% else %}No scoring details{% endif %}</dd></div>{% endif %}
+        {% if v.opportunities %}{% set o = v.opportunities[0] %}<div><dt>Offer first</dt><dd><a href="#opportunities">{{ o.title }}</a><span class="tiny muted" style="display:block">{{ o.product_ref }}{% if o.product_name != o.title %}<span class="sep">, </span>{{ o.product_name }}{% endif %}</span></dd></div>{% endif %}
+        <div><dt>Last call</dt><dd>{% if calls %}<a href="#calls">{{ outcomes[calls[0].outcome].label }}</a><span class="sep">, </span>{{ ui.when(calls[0].created_at, time=false) }}{% if calls[0].follow_up_on %}<span class="tiny muted" style="display:block">Follow up {{ calls[0].follow_up_on|day }}</span>{% endif %}{% else %}Not called yet{% endif %}</dd></div>
       </dl>
       {% if v.erp_only %}<p class="glance-note small muted">{{ ui.badge("ERP-only brief", "orange") }} No website or social facts could be confirmed, so this pitch rests on your customer record alone. Ask the questions; do not assume.</p>{% endif %}
     </section>
@@ -165,10 +165,10 @@ If they say:
             <h3 id="contact-title" class="subtitle" style="margin-bottom:6px">Contact</h3>
             {% if contact %}
             <dl>
-              <dt>Name</dt><dd>{{ contact.contact_name or "–" }}</dd>
-              <dt>Phone</dt><dd>{% if contact.phone %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% else %}–{% endif %}</dd>
-              <dt>Email</dt><dd>{% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% else %}–{% endif %}</dd>
-              <dt>Address</dt><dd>{{ contact.address or "–" }}</dd>
+              <dt>Name</dt><dd>{{ contact.contact_name or "Not given" }}</dd>
+              <dt>Phone</dt><dd>{% if contact.phone %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% else %}Not given{% endif %}</dd>
+              <dt>Email</dt><dd>{% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% else %}Not given{% endif %}</dd>
+              <dt>Address</dt><dd>{{ contact.address or "Not given" }}</dd>
             </dl>
             <p class="tiny muted" style="margin:14px 0 0">This view was logged.</p>
             {% else %}
@@ -206,7 +206,7 @@ If they say:
               <span>{{ ui.badge(outcomes[call.outcome].label, {"meeting": "green", "reached": "green", "not_interested": "red", "call_back": "blue"}.get(call.outcome, "")) }}</span>
               <span class="tiny muted">{{ ui.when(call.created_at) }}</span>
             </div>
-            <span class="tiny muted" style="display:block;margin-top:4px">{{ callers.get(call.user_id, "Someone") }}{% if call.follow_up_on %} · follow up {{ call.follow_up_on|day }}{% endif %}</span>
+            <span class="tiny muted" style="display:block;margin-top:4px">{{ callers.get(call.user_id, "Someone") }}{% if call.follow_up_on %}<span class="sep">, </span>follow up {{ call.follow_up_on|day }}{% endif %}</span>
             {% if call.note %}<span class="note">{{ call.note }}</span>{% endif %}
             {% if call.user_id == auth.user_id or auth.role == "admin" %}<form class="inline" method="post" action="/calls/{{ call.id }}/delete" data-confirm="Remove this call? Use it when it was logged by mistake.">{{ ui.csrf() }}<input type="hidden" name="next" value="/customers/{{ c.id }}/report#calls"><button class="textlink tiny" style="margin-top:4px">Remove</button></form>{% endif %}
           </li>
@@ -222,7 +222,7 @@ If they say:
       <div class="opps">
         {% for o in v.opportunities %}
         <article class="opp">
-          <span class="product">{{ o.product_ref }} · {{ o.product_name }}</span>
+          <span class="product">{{ o.product_ref }}<span class="sep">, </span>{{ o.product_name }}</span>
           <h3>{{ o.title }}</h3>
           <p>{{ o.rationale }}{{ refs(o.refs) }}</p>
           {% if o.inferred %}<span>{{ ui.badge("Inferred", "orange") }}</span>{% endif %}
@@ -236,7 +236,7 @@ If they say:
 
     <div id="evidence" class="tab-panel">
     <section id="facts" class="briefing-section" aria-labelledby="facts-title">
-      <div class="section-head"><h2 id="facts-title" class="title">Facts we checked</h2><p class="small muted legend-line">{{ ui.badge("Verified", "green") }} quoted word for word and checked · {{ ui.badge("Inferred", "orange") }} suggested by text or an image, never used alone in the pitch</p></div>
+      <div class="section-head"><h2 id="facts-title" class="title">Facts we checked</h2><p class="small muted legend-line">{{ ui.badge("Verified", "green") }} quoted word for word and checked<span class="sep">, </span>{{ ui.badge("Inferred", "orange") }} suggested by text or an image, never used alone in the pitch</p></div>
       {% set field_icons = {"Products": "box", "Services": "gear", "Target markets": "target", "Recent activity": "pulse",
                              "Locations": "pin", "Positioning": "shield", "Content themes": "message",
                              "Certifications": "check-circle", "Sales channels": "list"} %}
@@ -248,7 +248,7 @@ If they say:
           <summary>
             <span class="sa-icon">{{ ui.icon(field_icons.get(label, "info")) }}</span>
             <span class="sa-title">{{ label }}</span>
-            <span class="sa-meta">{{ items|length }} fact{{ "s" if items|length != 1 }}{% if verified %} · {{ verified }} verified{% endif %}</span>
+            <span class="sa-meta">{{ items|length }} fact{{ "s" if items|length != 1 }}{% if verified %}<span class="sep">, </span>{{ verified }} verified{% endif %}</span>
             <span class="sa-chev">{{ ui.icon("chevron-down") }}</span>
           </summary>
           <div class="sa-body">
@@ -264,7 +264,7 @@ If they say:
               <div class="mobile-badge">{{ ui.badge(cl.status|capitalize ~ (", from image" if cl.basis == "image" else ""), "green" if cl.status == "verified" else "orange") }}{% if cl.stale %} {{ ui.badge("Older than 6 months", "red") }}{% endif %}</div>
               {% for e in cl.evidence if e.quote_found or e.image_description %}
               <p class="quote">{% if e.quote %}“{{ e.quote }}”{% else %}Image: {{ e.image_description }}{% endif %}
-                <br>{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}<span class="tiny">{{ e.label }}</span>{% endif %}{% if e.kind == "page" and e.date %}<span class="tiny muted"> · read {{ ui.when(e.date, time=false) }}</span>{% endif %}</p>
+                <br>{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}<span class="tiny">{{ e.label }}</span>{% endif %}{% if e.kind == "page" and e.date %}<span class="tiny muted"><span class="sep">, </span>read {{ ui.when(e.date, time=false) }}</span>{% endif %}</p>
               {% endfor %}
               <details class="rate">
                 <summary class="tiny">Rate this fact</summary>
@@ -335,10 +335,10 @@ If they say:
           {% for platform, s in v.stats.items() %}
           <tr><td style="font-weight:500">{{ platform_name(platform) }}</td>
             <td class="right">{{ "%g"|format(s.posts_per_month) if s.posts_per_month else "0" }}</td>
-            <td style="white-space:nowrap">{{ s.last_post|day or "–" }}</td>
+            <td style="white-space:nowrap">{{ s.last_post|day or "None" }}</td>
             <td class="hide-sm">{{ s.formats.keys()|map("replace", "carousel_album", "carousel")|map("replace", "_", " ")|join(", ") }}</td>
             <td class="hide-sm">{% for t in s.top_hashtags[:5] %}<span class="tag">#{{ t }}</span>{% endfor %}</td>
-            <td class="right" style="white-space:nowrap">{{ s.avg_engagement if s.avg_engagement is not none else "–" }}{% if s.engagement_trend %}{% set t = trends.get(s.engagement_trend) %}{% if t %} <span class="trend {{ t[2] }}">{% if t[0] %}{{ ui.icon(t[0]) }}{% endif %}{{ t[1] }}</span>{% endif %}{% endif %}</td></tr>
+            <td class="right" style="white-space:nowrap">{{ s.avg_engagement if s.avg_engagement is not none else "None" }}{% if s.engagement_trend %}{% set t = trends.get(s.engagement_trend) %}{% if t %} <span class="trend {{ t[2] }}">{% if t[0] %}{{ ui.icon(t[0]) }}{% endif %}{{ t[1] }}</span>{% endif %}{% endif %}</td></tr>
           {% endfor %}
           </tbody>
         </table>

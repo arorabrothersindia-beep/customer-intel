@@ -15,15 +15,15 @@
 {% set here = "/customers/" ~ c.id ~ "/brief" %}
 
 <header class="call-head intro">
-  <p class="crumbs" style="margin:0 0 8px"><a href="/customers/{{ c.id }}/report">← Full briefing</a>{% if around.total %} · {{ around.position }} of {{ around.total }} with reports{% endif %}</p>
+  <p class="crumbs" style="margin:0 0 8px"><a href="/customers/{{ c.id }}/report">{{ ui.icon("chevron-left") }}Full briefing</a>{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }} with reports{% endif %}</p>
   <div class="title-row">
     <h1 class="headline">{{ c.company_name or "Customer" }}</h1>
     {% if c.priority_score is not none %}{{ ui.badge("Fit " ~ c.priority_score, "blue") }}{% endif %}
     {% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false)) }}{% elif c.segment %}{{ ui.badge("No order with us yet") }}{% endif %}
   </div>
   <p class="small muted" style="margin:6px 0 0">
-    {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
-    {{ place(c) or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %} · researched {{ v.run.created_at|ago }}
+    {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a><span class="sep">, </span>{% endif %}
+    {{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}<span class="sep">, </span>researched {{ v.run.created_at|ago }}
   </p>
 </header>
 
@@ -31,7 +31,7 @@
   <section class="main" aria-labelledby="step-title">
     <nav class="call-steps" aria-label="Steps of the call">
       <div class="call-progress" aria-hidden="true">{% for s in steps %}<i class="{{ 'on' if loop.index <= step }}"></i>{% endfor %}</div>
-      <ol>{% for s in steps %}<li><a href="{{ here }}?step={{ loop.index }}" {% if loop.index == step %}aria-current="step"{% endif %}>{{ loop.index }} · {{ s }}</a></li>{% endfor %}</ol>
+      <ol>{% for s in steps %}<li><a href="{{ here }}?step={{ loop.index }}" {% if loop.index == step %}aria-current="step"{% endif %}>{{ loop.index }}. {{ s }}</a></li>{% endfor %}</ol>
     </nav>
 
     <div class="card say">
@@ -57,8 +57,8 @@
     </div>
 
     <div class="call-step-nav">
-      {% if step > 1 %}<a class="btn quiet" href="{{ here }}?step={{ step - 1 }}">{{ ui.icon("chevron-left") }}{{ steps[step - 2] }}</a>{% else %}<span></span>{% endif %}
-      {% if step < 4 %}<a class="btn" href="{{ here }}?step={{ step + 1 }}">Next: {{ steps[step]|lower }}{{ ui.icon("chevron-right") }}</a>{% endif %}
+      {% if step > 1 %}<a class="btn quiet" href="{{ here }}?step={{ step - 1 }}" data-key-prev>{{ ui.icon("chevron-left") }}{{ steps[step - 2] }}</a>{% else %}<span></span>{% endif %}
+      {% if step < 4 %}<a class="btn secondary" href="{{ here }}?step={{ step + 1 }}" data-key-next>Next: {{ steps[step]|lower }}{{ ui.icon("chevron-right") }}</a>{% endif %}
     </div>
   </section>
 
@@ -67,7 +67,7 @@
       {% if contact %}
       <p class="primary" style="margin:0 0 10px;font-weight:600">{{ contact.contact_name or "No contact name" }}</p>
       <div class="row" style="gap:8px">
-        {% if contact.phone %}<a class="btn accent" href="tel:{{ contact.phone }}">{{ ui.icon("phone") }}Call {{ contact.phone }}</a>{% endif %}
+        {% if contact.phone %}<a class="btn secondary" href="tel:{{ contact.phone }}">{{ ui.icon("phone") }}Call {{ contact.phone }}</a>{% endif %}
         {% if contact.email %}<a class="btn secondary" href="mailto:{{ contact.email }}">Email {{ contact.email }}</a>{% endif %}
         {% if not contact.phone and not contact.email %}<span class="small muted">No phone or email on file.</span>{% endif %}
       </div>
@@ -83,7 +83,7 @@
 
     <section class="card compact call-outcome" id="outcome" aria-labelledby="outcome-title">
       <h2 id="outcome-title" class="subtitle" style="margin-bottom:4px">How did the call go?</h2>
-      {% if calls %}{% set last = calls[0] %}<p class="tiny muted" style="margin:0 0 10px">Last call {{ ui.when(last.created_at) }}: {{ outcomes[last.outcome].label|lower }}{% if last.follow_up_on %} · follow up {{ last.follow_up_on|day }}{% endif %}</p>{% endif %}
+      {% if calls %}{% set last = calls[0] %}<p class="tiny muted" style="margin:0 0 10px">Last call {{ ui.when(last.created_at) }}: {{ outcomes[last.outcome].label|lower }}{% if last.follow_up_on %}<span class="sep">, </span>follow up {{ last.follow_up_on|day }}{% endif %}</p>{% endif %}
       {% if call_error %}{{ ui.notice(call_error, "error") }}{% endif %}
       <form method="post" action="/customers/{{ c.id }}/calls" data-call-form>
         {{ ui.csrf() }}<input type="hidden" name="step" value="{{ step }}">
@@ -93,11 +93,14 @@
           <label class="outcome"><input type="radio" name="outcome" value="{{ key }}" required {% if call_form.get("outcome") == key %}checked{% endif %}><span>{{ o.label }}</span></label>
           {% endfor %}
         </fieldset>
-        <label class="field" style="margin:12px 0 10px"><span>Follow up on <span class="muted" style="font-weight:400">(needed for "Call back later")</span></span>
+        <div class="after-pick">
+        <label class="field" style="margin:12px 0 8px"><span>Follow up on <span class="muted" style="font-weight:400">(needed for "Call back later")</span></span>
           <input id="follow_up_on" type="date" name="follow_up_on" min="{{ today.isoformat() }}" value="{{ call_form.get('follow_up_on', '') }}"></label>
         <label class="field" style="margin-bottom:12px"><span>Note <span class="muted" style="font-weight:400">(optional)</span></span>
           <textarea id="call_note" name="note" maxlength="1000" rows="3" placeholder="What did they say? What should the next call cover?">{{ call_form.get("note", "") }}</textarea></label>
+        </div>
         <button class="btn accent block">Save call</button>
+        <p class="tiny muted js-only kbd-line">Keys: 1 to 6 pick how it went, S saves, N and P change step.</p>
       </form>
     </section>
 
@@ -123,7 +126,7 @@
     {% if opp %}
     <section class="card compact" aria-labelledby="opp-title">
       <h2 id="opp-title" class="subtitle" style="margin-bottom:4px">Best product to offer</h2>
-      <p class="small muted" style="margin:0 0 6px">{{ opp.product_ref }} · {{ opp.product_name }}{% if opp.inferred %} · {{ ui.badge("Inferred", "orange") }}{% endif %}</p>
+      <p class="small muted" style="margin:0 0 6px">{{ opp.product_ref }}<span class="sep">, </span>{{ opp.product_name }}{% if opp.inferred %}<span class="sep">, </span>{{ ui.badge("Inferred", "orange") }}{% endif %}</p>
       <p style="margin:0 0 4px;font-weight:600">{{ opp.title }}</p>
       <p class="small" style="margin:0">{{ opp.rationale }}</p>
     </section>
@@ -133,7 +136,7 @@
     {% set lp, platform = post %}
     <section class="card compact" aria-labelledby="post-title">
       <h2 id="post-title" class="subtitle" style="margin-bottom:4px">Latest post</h2>
-      <p class="small muted" style="margin:0 0 6px">{{ platform_name(platform) }} · {{ ui.when(lp.posted_at, time=false) }}</p>
+      <p class="small muted" style="margin:0 0 6px">{{ platform_name(platform) }}<span class="sep">, </span>{{ ui.when(lp.posted_at, time=false) }}</p>
       <p class="small" style="margin:0 0 6px">{{ lp.caption_excerpt|truncate(240) }}</p>
       <a class="textlink small" href="{{ lp.permalink }}" target="_blank" rel="noopener noreferrer nofollow">Open the post{{ ui.icon("external") }}</a>
     </section>
@@ -160,7 +163,7 @@ Would a short call this week work?
 <nav class="brief-nav" aria-label="Other customers in this list">
   {% if around.previous %}<a class="btn quiet" href="/customers/{{ around.previous }}/brief" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% else %}<span></span>{% endif %}
   <span class="small muted num">{{ around.position }} / {{ around.total }}</span>
-  {% if around.next %}<a class="btn" href="/customers/{{ around.next }}/brief" rel="next">Next customer{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
+  {% if around.next %}<a class="btn secondary" href="/customers/{{ around.next }}/brief" rel="next">Next customer{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

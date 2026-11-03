@@ -11,10 +11,10 @@
 {% set here = base ~ "?" ~ (("page=" ~ page ~ "&") if page > 1 else "") ~ (("batch=" ~ batch) if batch else "") %}
 <div class="review-layout">
   <aside class="card rail review-rail" aria-label="Waiting for a decision">
-    <p class="rail-title">Waiting · {{ waiting }}</p>
+    <p class="rail-title">{{ waiting }} waiting</p>
     {% for c in customers %}
-    {% if c.id not in waiting_ids and (loop.first or loop.previtem.id in waiting_ids) %}<p class="rail-title">Optional · no website found · {{ total - waiting }}</p>{% endif %}
-    <a href="#card-{{ c.id }}"><span class="who"><b>{{ c.company_name or "(no company name)" }}</b><span>{% if c.website_confidence is not none %}Website match {{ (100 * c.website_confidence)|round|int }}%{% else %}No website found{% endif %}</span></span></a>
+    {% if c.id not in waiting_ids and (loop.first or loop.previtem.id in waiting_ids) %}<p class="rail-title">{{ total - waiting }} optional, no website found</p>{% endif %}
+    <a href="#card-{{ c.id }}"><span class="who"><b>{{ c.company_name or "(no company name)" }}</b><span>{% if c.resolved_website and c.website_confidence is not none %}Website match {{ (100 * c.website_confidence)|round|int }}%{% else %}No website found{% endif %}</span></span></a>
     {% endfor %}
   </aside>
   <div class="stack review-main" data-triage>
@@ -39,11 +39,11 @@
         <div class="panel found">
           <div class="row" style="justify-content:space-between">
             <h3 class="eyebrow" style="margin:0">What we found</h3>
-            {% if c.website_confidence is not none %}{{ ui.badge((100 * c.website_confidence)|round|int ~ "% match", "orange" if c.website_confidence < 0.8 else "green") }}{% endif %}
+            {% if c.resolved_website and c.website_confidence is not none %}{{ ui.badge((100 * c.website_confidence)|round|int ~ "% match", "orange" if c.website_confidence < 0.8 else "green") }}{% endif %}
           </div>
           {% if c.resolved_website %}
           <a class="candidate" href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }} {{ ui.icon("external") }}</a>
-          <p class="tiny muted" style="margin:2px 0 10px">{{ {"search": "Found by Google search", "email": "From the customer's business email", "supplied": "From your spreadsheet", "manual": "Entered by your team"}.get(c.website_source, "Found during research") }} · opens in a new tab</p>
+          <p class="tiny muted" style="margin:2px 0 10px">{{ {"search": "Found by Google search", "email": "From the customer's business email", "supplied": "From your spreadsheet", "manual": "Entered by your team"}.get(c.website_source, "Found during research") }}<span class="sep">, </span>opens in a new tab</p>
           {% if s.get("site_name") %}<p class="why" style="margin-bottom:6px">The site calls itself “{{ s.site_name }}”.</p>{% endif %}
           {% else %}
           <p class="candidate muted">No website found</p>

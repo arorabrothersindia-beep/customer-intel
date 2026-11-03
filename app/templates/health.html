@@ -65,7 +65,7 @@
   <ul class="list">
     {% for f in s.failed_steps %}
     <li><a class="rowlink" href="/admin/runs/{{ f.run_id }}">
-      <span class="grow"><span class="primary">{{ f.customer }}</span><span class="small muted" style="display:block">{{ f.step|capitalize }} step · {{ f.error_kind or "error" }} · {{ ui.when(f.at) }} UTC</span></span>
+      <span class="grow"><span class="primary">{{ f.customer }}</span><span class="small muted" style="display:block">{{ f.step|capitalize }} step<span class="sep">, </span>{{ f.error_kind or "error" }}<span class="sep">, </span>{{ ui.when(f.at) }} UTC</span></span>
       <span class="small">Trace</span><span class="chev">{{ ui.icon("chevron-right") }}</span></a></li>
     {% endfor %}
   </ul>

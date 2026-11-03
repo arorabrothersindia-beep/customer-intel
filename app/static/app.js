@@ -44,6 +44,27 @@
     document.querySelectorAll(".menu-panel[popover]:popover-open").forEach((m) => m.hidePopover());
   }, { passive: true });
 
+  let sbTip = null;
+  function hideTip() {
+    sbTip?.remove();
+    sbTip = null;
+  }
+  function showTip(item) {
+    hideTip();
+    if (!item || !shell?.classList.contains("is-collapsed") || window.innerWidth < 900) return;
+    const label = item.querySelector(".sb-label")?.textContent.trim();
+    if (!label) return;
+    const count = item.querySelector(".navcount")?.textContent.trim();
+    sbTip = document.createElement("div");
+    sbTip.className = "sb-tip";
+    sbTip.setAttribute("aria-hidden", "true");  // the label is already the item's name
+    sbTip.textContent = count ? `${label} (${count} waiting)` : label;
+    document.body.append(sbTip);
+    const r = item.getBoundingClientRect();
+    sbTip.style.left = r.right + 8 + "px";
+    sbTip.style.top = r.top + r.height / 2 - sbTip.offsetHeight / 2 + "px";
+  }
+
   // Sidebar: collapse to icons on wide screens (remembered in a cookie the server reads, so
   // the next page renders collapsed without a flash); a drawer on narrow ones.
   const shell = document.querySelector("[data-shell]");
@@ -55,7 +76,9 @@
       const collapsed = shell.classList.toggle("is-collapsed");
       document.cookie = "ui_sidebar=" + (collapsed ? "collapsed" : "open") + "; path=/; max-age=31536000; SameSite=Lax";
       event.currentTarget.setAttribute("aria-expanded", String(!collapsed));
-      event.currentTarget.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+      const label = event.currentTarget.querySelector("[data-collapse-label]");
+      if (label) label.textContent = collapsed ? "Expand sidebar" : "Collapse sidebar";
+      hideTip();
       // Collapsed, every item shows as an icon, so groups stay open.
       if (collapsed) shell.querySelectorAll(".sb-group").forEach((g) => { g.open = true; });
     });
@@ -82,6 +105,13 @@
       else if (!event.shiftKey && document.activeElement === last) { first.focus(); event.preventDefault(); }
     });
     window.matchMedia("(min-width: 900px)").addEventListener("change", (m) => { if (m.matches) setDrawer(false); });
+
+    // Collapsed, each icon shows its name (and the Review count) beside it on hover and focus.
+    sidebar.addEventListener("mouseover", (event) => showTip(event.target.closest(".sb-item, .brand")));
+    sidebar.addEventListener("focusin", (event) => showTip(event.target.closest(".sb-item, .brand")));
+    sidebar.addEventListener("mouseout", hideTip);
+    sidebar.addEventListener("focusout", hideTip);
+    sidebar.addEventListener("scroll", hideTip, { passive: true });
   }
 
   // Confirmation in a styled dialog (window.confirm where <dialog> is missing). The question
@@ -481,8 +511,185 @@
     });
   });
 
+  // Call mode keys (D72): 1 to 6 pick how the call went, S saves, N and P change step. Keys are
+  // ignored while typing, as in Review.
+  const callForm = document.querySelector("[data-call-form]");
+  if (callForm) {
+    document.addEventListener("keydown", (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.target.closest('input:not([type="radio"]), textarea, select, [contenteditable]')) return;
+      const key = event.key.toLowerCase();
+      const outcomes = callForm.querySelectorAll('input[name="outcome"]');
+      if (/^[1-9]$/.test(key) && outcomes[Number(key) - 1]) {
+        outcomes[Number(key) - 1].checked = true;
+        outcomes[Number(key) - 1].focus();
+      } else if (key === "s") callForm.requestSubmit();
+      else if (key === "n") document.querySelector("[data-key-next]")?.click();
+      else if (key === "p") document.querySelector("[data-key-prev]")?.click();
+      else return;
+      event.preventDefault();
+    });
+  }
+
+  // Command palette (Ctrl+K or Cmd+K, D72): type to jump to a page, a customer or a list. Pages
+  // come from the sidebar, so each role sees only its own; customers and lists from /lookup.
+  const pages = Array.from(document.querySelectorAll("#sidebar a.sb-item[href]")).map((a) => ({
+    label: a.querySelector(".sb-label")?.textContent.trim() || "", detail: "Page", href: a.getAttribute("href"),
+  }));
+  if (pages.length && typeof HTMLDialogElement === "function") {
+    let palette = null;
+    let items = [];
+    let active = 0;
+    let pending = null;
+    const render = () => {
+      const list = palette.querySelector("ul");
+      list.replaceChildren(...items.map((item, i) => {
+        const li = document.createElement("li");
+        li.id = "palette-" + i;
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", String(i === active));
+        const label = document.createElement("span");
+        label.textContent = item.label;
+        const detail = document.createElement("span");
+        detail.className = "detail";
+        detail.textContent = item.detail;
+        li.append(label, detail);
+        li.addEventListener("click", () => { window.location.href = item.href; });
+        li.addEventListener("mousemove", () => { if (active !== i) { active = i; render(); } });
+        return li;
+      }));
+      const input = palette.querySelector("input");
+      if (items.length) input.setAttribute("aria-activedescendant", "palette-" + active);
+      else input.removeAttribute("aria-activedescendant");
+      palette.querySelector("[data-empty]").hidden = items.length > 0;
+      list.children[active]?.scrollIntoView({ block: "nearest" });
+    };
+    const search = (text) => {
+      const q = text.trim().toLowerCase();
+      const own = pages.filter((p) => !q || p.label.toLowerCase().includes(q));
+      items = own;
+      active = 0;
+      render();
+      pending?.abort();
+      if (q.length < 2) return;
+      pending = new AbortController();
+      fetch("/lookup?q=" + encodeURIComponent(text.trim()), { signal: pending.signal, headers: { Accept: "application/json" } })
+        .then((r) => (r.ok ? r.json() : { results: [] }))
+        .then((data) => { items = own.concat(data.results || []); render(); })
+        .catch(() => {});
+    };
+    const open = () => {
+      if (!palette) {
+        palette = document.createElement("dialog");
+        palette.className = "palette";
+        palette.setAttribute("aria-label", "Go to");
+        palette.innerHTML = '<input type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" ' +
+          'aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Go to a customer, list or page" aria-label="Go to">' +
+          '<ul id="palette-list" role="listbox" aria-label="Matches"></ul>' +
+          '<p class="palette-empty small muted" data-empty hidden>Nothing matches yet. Keep typing a company or list name.</p>' +
+          '<p class="palette-foot tiny muted">Up and down to move, Enter to open, Esc to close</p>';
+        document.body.append(palette);
+        const input = palette.querySelector("input");
+        input.addEventListener("input", () => search(input.value));
+        input.addEventListener("keydown", (event) => {
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (!items.length) return;
+            active = (active + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+            render();
+          } else if (event.key === "Enter" && items[active]) {
+            event.preventDefault();
+            window.location.href = items[active].href;
+          }
+        });
+        palette.addEventListener("click", (event) => { if (event.target === palette) palette.close(); });
+      }
+      const input = palette.querySelector("input");
+      input.value = "";
+      search("");
+      palette.showModal();
+      input.focus();
+    };
+    document.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (palette?.open) palette.close();
+        else open();
+      }
+    });
+  }
+
+  // Products as a table (D72): add, remove and reorder rows. The table writes the same
+  // "code | name | description | tier" lines into the textarea the server already reads, so
+  // without JS the textarea simply stays, and every check on the server still applies.
+  document.querySelectorAll("[data-products-editor]").forEach((box) => {
+    const area = box.querySelector("textarea");
+    if (!area) return;
+    const icon = (id) => `<svg class="icon" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+    const fields = [["ref", "Code", "LGD-SOL"], ["name", "Name", "Lab-grown solitaires"],
+      ["description", "Description", "IGI-certified 0.5 to 3 ct round and oval stones"], ["tier", "Price tier", "mid"]];
+    const wrap = document.createElement("div");
+    wrap.className = "prod-editor";
+    wrap.innerHTML = '<div class="table-wrap"><table class="data prod-table"><thead><tr><th class="num">#</th>' +
+      fields.map(([, label]) => `<th>${label}</th>`).join("") +
+      '<th><span class="visually-hidden">Order and remove</span></th></tr></thead><tbody></tbody></table></div>' +
+      `<button type="button" class="btn secondary small" data-add>${icon("plus")}Add product</button>`;
+    const body = wrap.querySelector("tbody");
+    const clean = (v) => v.replace(/\|/g, "/").replace(/\s+/g, " ").trim();
+    const sync = () => {
+      area.value = Array.from(body.rows)
+        .map((row) => Array.from(row.querySelectorAll("input")).map((i) => clean(i.value)))
+        .filter((cells) => cells.some(Boolean))
+        .map((cells) => (cells[3] ? cells : cells.slice(0, 3)).join(" | "))
+        .join("\n");
+      Array.from(body.rows).forEach((row, i) => {
+        row.cells[0].textContent = String(i + 1);
+        row.querySelectorAll("input").forEach((input, j) => input.setAttribute("aria-label", `${fields[j][1]}, product ${i + 1}`));
+      });
+    };
+    const addRow = (values = [], focus = false) => {
+      const row = body.insertRow();
+      row.innerHTML = '<td class="num muted"></td>' +
+        fields.map(([key, , hint]) => `<td><input type="text" data-key="${key}" placeholder="${hint}"></td>`).join("") +
+        `<td class="right row-tools"><button type="button" class="btn small quiet" data-up aria-label="Move up">${icon("chevron-down")}</button>` +
+        `<button type="button" class="btn small quiet" data-down aria-label="Move down">${icon("chevron-down")}</button>` +
+        `<button type="button" class="btn small quiet" data-remove aria-label="Remove">${icon("x")}</button></td>`;
+      row.querySelectorAll("input").forEach((input, j) => { input.value = values[j] || ""; });
+      sync();
+      if (focus) row.querySelector("input").focus();
+    };
+    const lines = area.value.split("\n").map((l) => l.trim()).filter(Boolean);
+    lines.forEach((line) => addRow(line.split("|").map((p) => p.trim())));
+    if (!lines.length) addRow();
+    wrap.addEventListener("input", sync);
+    wrap.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.hasAttribute("data-add")) { addRow([], true); return; }
+      const row = button.closest("tr");
+      if (button.hasAttribute("data-remove")) {
+        const next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        if (!body.rows.length) addRow();
+        (next || body.rows[0]).querySelector("input").focus();
+      } else if (button.hasAttribute("data-up") && row.previousElementSibling) {
+        row.previousElementSibling.before(row);
+        button.focus();
+      } else if (button.hasAttribute("data-down") && row.nextElementSibling) {
+        row.nextElementSibling.after(row);
+        button.focus();
+      }
+      sync();
+    });
+    area.hidden = true;
+    area.required = false;  // the server still refuses an empty list, with its own message
+    box.querySelector("[data-products-hint]")?.replaceChildren("One row per product. Code, name and description are needed; the price tier is optional.");
+    (area.closest("label") || area).after(wrap);
+    area.form?.addEventListener("submit", sync);
+  });
+
   // Choosing a saved mapping applies it at once.
-  document.querySelectorAll("select[data-autosubmit]").forEach((select) => {
+  document.querySelectorAll("select[data-autosubmit], input[data-autosubmit]").forEach((select) => {
     select.addEventListener("change", () => select.form.submit());
   });
 })();

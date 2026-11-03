@@ -6,10 +6,10 @@
 <header class="report-head">
   <h1>{{ v.customer.company_name or "Customer" }}</h1>
   <p class="muted">
-    {% if v.customer.resolved_website %}<a href="{{ v.customer.resolved_website }}" rel="noopener noreferrer nofollow">{{ v.customer.resolved_website }}</a> · {% endif %}
+    {% if v.customer.resolved_website %}<a href="{{ v.customer.resolved_website }}" rel="noopener noreferrer nofollow">{{ v.customer.resolved_website }}</a><span class="sep">, </span>{% endif %}
     {{ place(v.customer) }}
-    · report v{{ v.report.version }}, {{ v.report.created_at.strftime("%d %b %Y") }}
-    {% if v.profile_version %} · product profile v{{ v.profile_version }}{% endif %}
+   <span class="sep">, </span>report v{{ v.report.version }}, {{ v.report.created_at.strftime("%d %b %Y") }}
+    {% if v.profile_version %}<span class="sep">, </span>product profile v{{ v.profile_version }}{% endif %}
   </p>
   {% if not printable %}
   <p>
@@ -78,7 +78,7 @@
     {% for platform, s in v.stats.items() %}
     <tr><td>{{ platform }}</td><td>{{ s.posts_per_month }}</td><td>{{ (s.last_post or "")[:10] }}</td>
       <td>{{ s.formats.keys()|join(", ") }}</td><td>{{ s.top_hashtags[:5]|join(", ") }}</td>
-      <td>{{ s.avg_engagement if s.avg_engagement is not none else "–" }}{% if s.engagement_trend %} ({{ s.engagement_trend }}){% endif %}</td></tr>
+      <td>{{ s.avg_engagement if s.avg_engagement is not none else "None" }}{% if s.engagement_trend %} ({{ s.engagement_trend }}){% endif %}</td></tr>
     {% endfor %}
   </table>
 </section>
@@ -99,7 +99,7 @@
       </form>{% endif %}
       {% for e in c.evidence if e.quote_found or e.image_description %}
       <div class="ev">{% if e.quote %}“{{ e.quote }}”{% else %}Image: {{ e.image_description }}{% endif %}
-        — {% if e.url %}<a href="{{ e.url }}" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}{{ e.label }}{% endif %}</div>
+        <span class="sep">, </span>{% if e.url %}<a href="{{ e.url }}" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}{{ e.label }}{% endif %}</div>
       {% endfor %}
     </li>
   {% endfor %}

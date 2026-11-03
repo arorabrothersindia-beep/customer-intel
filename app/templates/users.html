@@ -32,7 +32,7 @@
       <span class="avatar" style="background:{{ 'var(--ink)' if u.active else 'var(--ink-3)' }}" aria-hidden="true">{{ (u.display_name or u.email)[:1]|upper }}</span>
       <span class="grow">
         <span class="primary truncate" style="display:block">{{ u.display_name or u.email }}{% if u.id == auth.user_id %} <span class="muted small">(you)</span>{% endif %}</span>
-        <span class="small muted">{% if u.display_name %}{{ u.email }} · {% endif %}{{ ui.role_name(u.role) }} · {% if u.last_login_at %}last signed in {{ ui.when(u.last_login_at, time=false) }}{% else %}never signed in{% endif %}</span>
+        <span class="small muted">{% if u.display_name %}{{ u.email }}<span class="sep">, </span>{% endif %}{{ ui.role_name(u.role) }}<span class="sep">, </span>{% if u.last_login_at %}last signed in {{ ui.when(u.last_login_at, time=false) }}{% else %}never signed in{% endif %}</span>
       </span>
       {% if not u.active %}{{ ui.badge("Deactivated", "red") }}{% endif %}
       {% if u.totp_enabled_at %}{{ ui.badge("Two-step on", "green") }}{% else %}{{ ui.badge("Two-step off") }}{% endif %}
@@ -42,7 +42,7 @@
             {{ ui.csrf() }}<label class="tiny muted" for="n-{{ u.id }}">Name shown in the app</label>
             <div class="row" style="margin-top:6px;flex-wrap:nowrap">
               <input id="n-{{ u.id }}" name="display_name" class="small-input" value="{{ u.display_name or '' }}" maxlength="120" placeholder="e.g. Priya Shah">
-              <button class="btn small" style="width:auto">Save</button>
+              <button class="btn small secondary">Save</button>
             </div>
           </form>
           {% if u.id != auth.user_id %}
@@ -52,7 +52,7 @@
               <select id="r-{{ u.id }}" name="role" class="small-input">
                 {% for value in ("rep", "lead", "admin") %}<option value="{{ value }}" {% if u.role == value %}selected{% endif %}>{{ ui.role_name(value) }}</option>{% endfor %}
               </select>
-              <button class="btn small" style="width:auto">Change</button>
+              <button class="btn small secondary">Change</button>
             </div>
             <p class="tiny muted" style="margin:6px 0 0">Rep: reads reports. Lead: also uploads, researches and reviews. Admin: everything, including users and erasure.</p>
           </form>
@@ -106,7 +106,7 @@
           ("Opt-outs, erasure and data export", false, false),
       ) %}
       <tr><th scope="row">{{ label }}</th>
-        {% for allowed in (rep, lead, true) %}<td>{% if allowed %}{{ ui.icon("check", "Yes") }}{% else %}<span class="muted" aria-label="No">–</span>{% endif %}</td>{% endfor %}</tr>
+        {% for allowed in (rep, lead, true) %}<td>{% if allowed %}{{ ui.icon("check", "Yes") }}{% else %}<span class="muted">No</span>{% endif %}</td>{% endfor %}</tr>
       {% endfor %}
       </tbody>
     </table>

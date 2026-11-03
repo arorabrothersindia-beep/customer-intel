@@ -3,7 +3,7 @@
    group for admins only. #}
 {% import "_ui.html" as ui with context %}
 {% macro item(href, icon_name, label, current) -%}
-<a class="sb-item" href="{{ href }}" title="{{ label }}" {% if current %}aria-current="page"{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
+<a class="sb-item" href="{{ href }}" {% if current %}aria-current="page"{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
 {%- endmacro %}
 <nav class="sidebar" id="sidebar" aria-label="Main">
   <a class="brand" href="{{ home_for(auth.role) }}">{{ ui.mark() }}<span class="sb-label">Customer Intelligence</span></a>
@@ -36,6 +36,6 @@
   </details>
   {% endif %}
   <div class="sb-foot">
-    <button type="button" class="sb-item sb-collapse" data-sidebar-toggle aria-controls="sidebar" aria-expanded="{{ 'false' if sidebar_collapsed else 'true' }}" title="{{ 'Expand sidebar' if sidebar_collapsed else 'Collapse sidebar' }}">{{ ui.icon("panel-left") }}<span class="sb-label">Collapse sidebar</span></button>
+    <button type="button" class="sb-item sb-collapse" data-sidebar-toggle aria-controls="sidebar" aria-expanded="{{ 'false' if sidebar_collapsed else 'true' }}" >{{ ui.icon("panel-left") }}<span class="sb-label" data-collapse-label>{{ 'Expand sidebar' if sidebar_collapsed else 'Collapse sidebar' }}</span></button>
   </div>
 </nav>
