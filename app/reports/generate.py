@@ -23,8 +23,8 @@ from sqlalchemy import func, select
 
 from app.admin import settings as tenant_settings
 from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableError
-from app.models import Claim, Opportunity, OpportunityClaim, ProductProfile, Report
-from app.reports.erp_facts import ERP_FIELD, add_erp_claims, recency, tailoring
+from app.models import Claim, Opportunity, OpportunityClaim, ProductProfile, Report, Tenant
+from app.reports.erp_facts import ERP_FIELD, add_erp_claims, recency, spoken_name, tailoring
 from app.reports.profile import latest_profile
 from app.research.analyze import batch_key_for, is_sensitive, ledger_sink, tenant_month_left
 from app.research.pipeline import StepContext, StepResult
@@ -32,7 +32,7 @@ from app.research.reuse import claim_key, pitch_fingerprint, reuse_pitch
 
 log = logging.getLogger(__name__)
 
-PITCH_VERSION = "pitch-2026-10-30.1"
+PITCH_VERSION = "pitch-2026-11-03.1"
 MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
@@ -84,7 +84,8 @@ Rules:
 - Write the opener, talking points and call script as lines said to the customer: "you" and
   "your", never "the business" or "the customer". Each talking point links a fact about them
   to something we sell or to a question; a fact on its own is not a talking point.
-- The caller is from Now and Forever. "[contact]" is the customer's contact person: greet them
+- The account guidance names the company the caller is from; use exactly that name, never
+  another company or brand name. "[contact]" is the customer's contact person: greet them
   as "[contact]" and never use it as the caller's name; never invent a name.
 - Plain, specific, respectful language. No hype, no flattery, no claims about results the
   seller cannot prove from the proof points.
@@ -222,7 +223,10 @@ def report_step(ctx: StepContext) -> StepResult:
     if any(not g.startswith("ERP-only") for g in gaps) or ctx.llm is None or profile is None:
         return StepResult(gaps=gaps)
 
-    guidance = tailoring(customer, dt.datetime.now(dt.UTC).date())
+    tenant = db.get(Tenant, customer.tenant_id)
+    seller = spoken_name(tenant.name) if tenant is not None else "our company"
+    # The name is part of the guidance, so a renamed account gets new pitches, not reused ones.
+    guidance = tailoring(customer, dt.datetime.now(dt.UTC).date(), seller)
     fingerprint = pitch_fingerprint(
         list(claims.values()), profile.id, guidance, PITCH_VERSION, ctx.settings
     )

@@ -16,7 +16,7 @@ from app.llm.router import Completion
 from app.models import Claim, Customer, Evidence, ImportBatch, Report, ResearchRun
 from app.pii.crypto import PiiCipher
 from app.pii.vault import build_pii_row
-from app.reports.erp_facts import recency, tailoring
+from app.reports.erp_facts import recency, spoken_name, tailoring
 from tests.factories import Seed, seed_tenant
 from tests.test_reports_e2e import _client as login  # pyright: ignore[reportPrivateUsage]
 from tests.test_reports_e2e import run_pipeline, save_profile_via_ui
@@ -45,9 +45,32 @@ def test_tailoring_by_segment_and_history(
     kind: str, last_sale: dt.date | None, expect: list[str], avoid: list[str]
 ) -> None:
     customer = Customer(segment_kind=kind, last_sale_on=last_sale)
-    text = tailoring(customer, TODAY)
+    text = tailoring(customer, TODAY, "LGD USA")
     assert all(word in text for word in expect), text
     assert not any(word in text for word in avoid), text
+    assert text.startswith("The caller is from LGD USA.")
+
+
+def test_a_new_account_is_introduced_by_the_sellers_own_name() -> None:
+    text = tailoring(Customer(segment_kind="retailer", last_sale_on=None), TODAY, "LGD USA")
+    assert "introduce LGD USA" in text
+    assert "Forever" not in text
+
+
+@pytest.mark.parametrize(
+    ("account", "spoken"),
+    [
+        ("LGD USA LLC", "LGD USA"),
+        ("LGD USA, L.L.C.", "LGD USA"),
+        ("Acme Gems Pvt. Ltd.", "Acme Gems"),
+        ("Brilliant Co.", "Brilliant"),
+        ("Diamonds Inc", "Diamonds"),
+        ("LLC", "LLC"),  # never reduced to nothing
+        ("Demo (synthetic data)", "Demo (synthetic data)"),
+    ],
+)
+def test_spoken_name_drops_the_legal_suffix(account: str, spoken: str) -> None:
+    assert spoken_name(account) == spoken
 
 
 class ErpPitchModel:
@@ -122,6 +145,8 @@ def test_erp_only_brief_cites_the_record_and_never_sees_the_contact(cipher: PiiC
     assert "<account_guidance>" in prompt
     assert "never ordered" in prompt
     assert "memo" in prompt
+    assert "The caller is from LGD." in prompt  # the account's own name ("LGD" in this test)
+    assert "Forever" not in prompt + model.requests[0]["system"]
     with system_session() as db:
         report = db.scalars(select(Report)).one()
         run = db.scalars(select(ResearchRun)).one()

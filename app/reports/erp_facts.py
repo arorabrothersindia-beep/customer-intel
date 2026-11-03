@@ -7,6 +7,7 @@ person stays in the vault and the pitch addresses them as "[contact]".
 """
 
 import datetime as dt
+import re
 from typing import Literal
 
 from sqlalchemy import delete, select
@@ -40,7 +41,7 @@ _SEGMENT_ANGLE = {
 }
 _RECENCY_ANGLE = {
     "never": (
-        "They have never ordered from us: introduce Now and Forever and ask how they source "
+        "They have never ordered from us: introduce {seller} and ask how they source "
         "lab-grown diamonds today. Do not thank them for past business."
     ),
     "lapsed": (
@@ -119,8 +120,26 @@ def add_erp_claims(db: Session, customer: Customer, run: ResearchRun) -> list[Cl
     return claims
 
 
-def tailoring(customer: Customer, today: dt.date) -> str:
-    """Guidance for the pitch: who this account is to us and how to open."""
+_LEGAL_SUFFIX = re.compile(
+    r"[\s,]+(llc|l\.l\.c\.?|inc\.?|incorporated|ltd\.?|limited|corp\.?|corporation|co\.|"
+    r"llp|plc|gmbh|pvt\.? ltd\.?|private limited)$",
+    re.IGNORECASE,
+)
+
+
+def spoken_name(account_name: str) -> str:
+    """The seller's name as a caller says it: "LGD USA LLC" -> "LGD USA"."""
+    name = account_name.strip()
+    while (short := _LEGAL_SUFFIX.sub("", name)) != name and short:
+        name = short
+    return name
+
+
+def tailoring(customer: Customer, today: dt.date, seller: str) -> str:
+    """Guidance for the pitch: who calls, who this account is to us and how to open. The
+    seller's name comes from the account, never from the prompt (pitches once said "Now and
+    Forever", a brand, where Finn's team introduces itself as LGD USA)."""
     kind = customer.segment_kind or ""
     angle = _SEGMENT_ANGLE.get(kind, "a jewellery business: find out how they buy and sell")
-    return f"This account is {angle}. {_RECENCY_ANGLE[recency(customer.last_sale_on, today)]}"
+    approach = _RECENCY_ANGLE[recency(customer.last_sale_on, today)].format(seller=seller)
+    return f"The caller is from {seller}. This account is {angle}. {approach}"
