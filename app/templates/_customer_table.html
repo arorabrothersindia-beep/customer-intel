@@ -50,7 +50,7 @@
         {% if site %}<span class="truncate" style="display:block;max-width:240px">{{ site.replace("https://", "").replace("http://", "").rstrip("/") }}</span>{% else %}<span class="faint">No website found</span>{% endif %}
         {% if c.website_status != "unresolved" %}<span class="sub">{{ ui.humanize("website_" ~ c.website_status) }}{% if c.website_confidence is not none and c.website_source != "manual" %} · {{ (100 * c.website_confidence)|round|int }}% match{% endif %}</span>{% endif %}
         {% set accounts = cp.profiles.get(c.id, []) %}
-        {% if accounts %}<span class="sub">{% for a in accounts %}{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.platform|capitalize }}</a>{% else %}{{ a.platform|capitalize }} (in review){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}
+        {% if accounts %}<span class="sub">{% for a in accounts %}{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% else %}{{ platform_name(a.platform) }} (in review){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}
       </td>
       <td class="c-brief">
         {% if run %}

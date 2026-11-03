@@ -58,7 +58,8 @@ def score(
         if trade.get(key):
             add(points, reason)
     if web_facts:
-        add(min(web_facts, 10), f"{web_facts} verified fact(s) found online")
+        noun = "fact" if web_facts == 1 else "facts"
+        add(min(web_facts, 10), f"{web_facts} verified {noun} found online")
     total = min(100, sum(p["points"] for p in parts))
     return total, {"parts": parts, "scored_at": today.isoformat()}
 

@@ -112,7 +112,7 @@
     {% set lp, platform = post %}
     <section class="card compact" aria-labelledby="post-title">
       <h2 id="post-title" class="subtitle" style="margin-bottom:4px">Latest post</h2>
-      <p class="small muted" style="margin:0 0 6px">{{ platform|capitalize }} · {{ ui.when(lp.posted_at, time=false) }}</p>
+      <p class="small muted" style="margin:0 0 6px">{{ platform_name(platform) }} · {{ ui.when(lp.posted_at, time=false) }}</p>
       <p class="small" style="margin:0 0 6px">{{ lp.caption_excerpt|truncate(240) }}</p>
       <a class="textlink small" href="{{ lp.permalink }}" target="_blank" rel="noopener noreferrer nofollow">Open the post{{ ui.icon("external") }}</a>
     </section>

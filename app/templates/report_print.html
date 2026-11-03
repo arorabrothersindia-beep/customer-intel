@@ -122,7 +122,7 @@
 <section>
   <h2>Gaps</h2>
   <p class="muted small">What this report could not cover, so nobody mistakes silence for a fact.</p>
-  <ul>{% for g in v.gaps %}<li>{{ g }}</li>{% endfor %}</ul>
+  <ul>{% for g in v.gaps %}<li>{{ g|readable }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 
@@ -149,7 +149,7 @@
 {% endif %}
 
 {% if not printable and v.unverified %}
-<details class="card"><summary>{{ v.unverified|length }} statement(s) not used: could not be verified</summary>
+<details class="card"><summary>{{ v.unverified|length }} statement{{ "s" if v.unverified|length != 1 }} not used: could not be verified</summary>
   <ul>{% for c in v.unverified %}<li>{{ c.text }}{% for e in c.evidence %}<div class="ev muted">“{{ e.quote }}”{% if not e.quote_found %} (quote not found in source){% endif %}</div>{% endfor %}</li>{% endfor %}</ul>
 </details>
 {% endif %}

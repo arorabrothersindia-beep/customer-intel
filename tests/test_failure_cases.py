@@ -151,7 +151,7 @@ CASES: dict[str, Case] = {
     "look_alike": Case(
         [Scripted("primary:1", meta=BUSINESS)],
         handle="rk_designs_22",
-        gap="1 social profile(s) awaiting review",
+        gap="1 social profile awaiting review",
         collected=False,
     ),
     "non_english_captions": Case(

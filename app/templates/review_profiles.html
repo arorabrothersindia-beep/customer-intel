@@ -13,7 +13,7 @@
   <aside class="card rail review-rail" aria-label="Waiting for a decision">
     <p class="rail-title">Waiting · {{ total }}</p>
     {% for account, customer in rows %}
-    <a href="#card-{{ account.id }}"><span class="who"><b>{{ customer.company_name or "(no company name)" }}</b><span>{{ account.platform|capitalize }} · {{ (100 * account.match_score)|round|int }}% match</span></span></a>
+    <a href="#card-{{ account.id }}"><span class="who"><b>{{ customer.company_name or "(no company name)" }}</b><span>{{ platform_name(account.platform) }} · {{ (100 * account.match_score)|round|int }}% match</span></span></a>
     {% endfor %}
   </aside>
   <div class="stack review-main" data-triage>
@@ -26,7 +26,7 @@
                     "embed": "an embedded feed", "contact_page": "a contact or about page",
                     "body": "page text", "manual": "added by hand"} %}
     <article class="card review-card" id="card-{{ account.id }}" tabindex="-1" data-card aria-label="{{ customer.company_name or 'Customer' }}, {{ account.platform }}">
-      <h2 class="review-q">Is this {{ customer.company_name or "the customer" }}’s {{ account.platform|capitalize }}?</h2>
+      <h2 class="review-q">Is this {{ customer.company_name or "the customer" }}’s {{ platform_name(account.platform) }}?</h2>
       <div class="review-panels">
         <div class="panel">
           <h3 class="eyebrow">The customer</h3>
@@ -41,7 +41,7 @@
             <h3 class="eyebrow" style="margin:0">What we found</h3>
             {{ ui.badge((100 * account.match_score)|round|int ~ "% match", "orange" if account.match_score < 0.8 else "green") }}
           </div>
-          <a class="candidate" href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ account.platform|capitalize }} · {{ account.handle }} {{ ui.icon("external") }}</a>
+          <a class="candidate" href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(account.platform) }} · {{ account.handle }} {{ ui.icon("external") }}</a>
           {% if meta.get("display_name") or meta.get("bio") %}
           <div class="profile-preview">
             {% if meta.get("display_name") %}<b>{{ meta.display_name }}</b>{% endif %}

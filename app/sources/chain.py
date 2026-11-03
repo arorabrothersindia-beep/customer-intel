@@ -17,6 +17,7 @@ from typing import Literal
 import httpx
 
 from app.config import Settings
+from app.social.urls import platform_name
 from app.sources.base import (
     RETRYABLE,
     Adapter,
@@ -152,7 +153,7 @@ def collect(
     budget_inr: Decimal,
     inactive_after_days: int,
 ) -> CollectResult:
-    label = target.platform.capitalize()
+    label = platform_name(target.platform)
     if not chain:
         return CollectResult(
             "no_source", gap=f"{label}: no data source is set up yet, so posts were not collected"

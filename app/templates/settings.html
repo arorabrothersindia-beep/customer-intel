@@ -24,7 +24,7 @@
     {% if by_task or by_platform %}
     <ul class="list" style="margin-top:20px;background:var(--fill)">
       {% for task, cost, n in by_task %}<li style="min-height:48px"><span class="grow">{{ ui.humanize(task) }} <span class="small muted">· {{ n }} model call{{ "s" if n != 1 }}</span></span><span class="num">Rs {{ "%.2f"|format(cost) }}</span></li>{% endfor %}
-      {% for platform, cost, n in by_platform %}<li style="min-height:48px"><span class="grow">{{ platform|capitalize }} <span class="small muted">· {{ n }} source call{{ "s" if n != 1 }}</span></span><span class="num">Rs {{ "%.2f"|format(cost) }}</span></li>{% endfor %}
+      {% for platform, cost, n in by_platform %}<li style="min-height:48px"><span class="grow">{{ platform_name(platform) }} <span class="small muted">· {{ n }} source call{{ "s" if n != 1 }}</span></span><span class="num">Rs {{ "%.2f"|format(cost) }}</span></li>{% endfor %}
     </ul>
     {% else %}<p class="small muted" style="margin:14px 0 0">Nothing spent yet this month.</p>{% endif %}
   </div>

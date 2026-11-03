@@ -214,7 +214,7 @@ def test_report_keeps_only_backed_content(cipher: PiiCipher) -> None:
     for reason in ("unknown product code GOLD-BAR", "no customer fact cited",
                    "no verified fact cited", "protected characteristic"):  # fmt: skip
         assert reason in dropped, reason
-    assert "Only 3 talking point(s)" in " ".join(run.gaps["items"])
+    assert "Only 3 talking points" in " ".join(run.gaps["items"])
 
 
 def test_report_page_contact_reveal_and_exports(cipher: PiiCipher) -> None:

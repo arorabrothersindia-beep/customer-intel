@@ -353,7 +353,10 @@ def report_step(ctx: StepContext) -> StepResult:
     report.pitch = pitch
     report.dropped = check.dropped
     if len(points) < 5:
-        gaps.append(f"Only {len(points)} talking point(s) could be backed by verified facts")
+        gaps.append(
+            f"Only {len(points)} talking point{'s' if len(points) != 1 else ''} could be backed by"
+            " verified facts"
+        )
     return StepResult(cost_inr=budget.spent_inr, gaps=gaps)
 
 

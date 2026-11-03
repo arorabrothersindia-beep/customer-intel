@@ -17,6 +17,16 @@ Platform = Literal["instagram", "facebook", "youtube", "linkedin", "x", "tiktok"
 # LinkedIn is listed by URL only; X needs the opt-in scraper (a gap otherwise).
 COLLECTABLE: frozenset[Platform] = frozenset({"instagram", "facebook", "youtube", "x"})
 
+PLATFORM_NAMES = {
+    "youtube": "YouTube", "instagram": "Instagram", "facebook": "Facebook", "x": "X",
+    "twitter": "X", "linkedin": "LinkedIn", "tiktok": "TikTok", "web": "Web",
+}  # fmt: skip
+
+
+def platform_name(platform: str | None) -> str:
+    """How the platform writes its own name: YouTube, LinkedIn, TikTok, X."""
+    return PLATFORM_NAMES.get((platform or "").lower(), (platform or "").capitalize())
+
 
 @dataclass(frozen=True, slots=True)
 class ProfileRef:

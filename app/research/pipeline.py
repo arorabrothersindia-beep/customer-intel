@@ -31,6 +31,7 @@ from app.social.discovery import (
     score_candidates,
     sightings_from_page,
 )
+from app.social.urls import platform_name
 from app.social.verify import confirm_profile
 from app.sources.base import Adapter, ProfileTarget
 
@@ -336,7 +337,7 @@ def social_step(ctx: StepContext) -> StepResult:
             if resolves is False:
                 account.status = "review"  # a dead link is never used without a person's say
                 broken.append(
-                    f"{ref.platform.capitalize()} link on the website is broken ({ref.handle})"
+                    f"{platform_name(ref.platform)} link on the website is broken ({ref.handle})"
                 )
 
     # A spelling variant an earlier pass stored separately ("1800-loose-diamonds" next to
@@ -353,7 +354,7 @@ def social_step(ctx: StepContext) -> StepResult:
         gaps.append("No social profiles are linked from the website")
     waiting = sum(1 for c in candidates if c.status == "review")
     if waiting:
-        gaps.append(f"{waiting} social profile(s) awaiting review")
+        gaps.append(f"{waiting} social profile{'s' if waiting != 1 else ''} awaiting review")
     return StepResult(gaps=gaps)
 
 

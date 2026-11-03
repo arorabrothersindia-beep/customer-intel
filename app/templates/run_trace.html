@@ -29,7 +29,7 @@
   <div class="table-wrap"><table class="data">
     <thead><tr><th data-sort="text">Platform</th><th data-sort="text">Source</th><th data-sort="text">Operation</th><th class="right" data-sort="num">Results</th><th data-sort="text">Status</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th></tr></thead>
     <tbody>
-    {% for c in provider_calls %}<tr><td>{{ c.platform|capitalize }}</td><td>{{ c.adapter }}</td><td>{{ c.operation }}</td><td class="right num">{{ c.results }}</td><td>{{ c.status }}{% if c.error_kind %} ({{ c.error_kind }}){% endif %}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
+    {% for c in provider_calls %}<tr><td>{{ platform_name(c.platform) }}</td><td>{{ c.adapter }}</td><td>{{ c.operation }}</td><td class="right num">{{ c.results }}</td><td>{{ c.status }}{% if c.error_kind %} ({{ c.error_kind }}){% endif %}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
     {% else %}<tr><td colspan="7" class="muted">None.</td></tr>{% endfor %}
     </tbody>
   </table></div>

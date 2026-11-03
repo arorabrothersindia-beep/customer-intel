@@ -26,6 +26,7 @@ from app.models import (
     SocialPost,
     Source,
 )
+from app.social.urls import platform_name
 
 FIELD_LABELS = {
     "product": "Products",
@@ -278,7 +279,7 @@ def evidence_for(db: Session, claim_ids: list[uuid.UUID]) -> dict[uuid.UUID, lis
             view = EvidenceView(
                 "post",
                 None if removed else post.permalink,
-                f"{platform.capitalize()} post, {post.posted_at:%d %b %Y}"
+                f"{platform_name(platform)} post, {post.posted_at:%d %b %Y}"
                 + (" (since removed)" if removed else ""),
                 row.quote,
                 row.image_description,

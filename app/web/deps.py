@@ -1,6 +1,7 @@
 import datetime as dt
 import hashlib
 import hmac
+import re
 import uuid
 from collections.abc import Callable, Generator
 from functools import lru_cache
@@ -17,6 +18,7 @@ from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
 from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
+from app.social.urls import platform_name
 from app.web.customer_table import website_waiting
 
 SESSION_COOKIE = "ci_session"
@@ -130,7 +132,34 @@ def ago(value: dt.datetime | None) -> str:
     return f"{years} year{'s' if years != 1 else ''} ago"
 
 
+_ONE_PLURAL = re.compile(r"\b1 ([A-Za-z-]+(?: [A-Za-z-]+)?)\(s\)")
+_PLATFORM_WORDS = re.compile(r"\b(Youtube|Linkedin|Tiktok)\b")
+
+
+def readable(text: str | None) -> str:
+    """Stored gaps and fit reasons, tidied for reading: '1 social profile(s)' -> '1 social
+    profile', '20 fact(s)' -> '20 facts', 'Youtube' -> 'YouTube'. New text is written that
+    way already; this covers what older runs stored."""
+    text = _ONE_PLURAL.sub(r"1 \1", text or "").replace("(s)", "s")
+    return _PLATFORM_WORDS.sub(lambda m: platform_name(m.group(1)), text)
+
+
+def day(value: str | dt.datetime | None) -> str:
+    """'2025-10-07T…' or a datetime -> '7 Oct 2025'."""
+    if not value:
+        return ""
+    if isinstance(value, str):
+        try:
+            value = dt.datetime.fromisoformat(value)
+        except ValueError:
+            return value[:10]
+    return f"{value.day} {value:%b %Y}"
+
+
 templates.env.filters["ago"] = ago
+templates.env.filters["readable"] = readable
+templates.env.filters["day"] = day
+templates.env.globals["platform_name"] = platform_name  # pyright: ignore[reportArgumentType]
 templates.env.globals["home_for"] = home_for  # pyright: ignore[reportArgumentType]
 templates.env.globals["done_message"] = done_message  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly

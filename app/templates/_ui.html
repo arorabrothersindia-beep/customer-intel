@@ -81,7 +81,7 @@
    is true of most prospects and is no reason to call, so it stays in the breakdown only. #}
 {% macro fit_reasons(parts, limit=2) -%}
 {% set items = ((parts or {}).get("parts") or [])|rejectattr("reason", "equalto", "has never ordered")|sort(attribute="points", reverse=true) %}
-{{ items[:limit]|map(attribute="reason")|join(" · ")|capitalize }}
+{{ items[:limit]|map(attribute="reason")|map("readable")|join(" · ")|capitalize }}
 {%- endmacro %}
 
 {# Where a customer's research is: Website, Pages, Facts, Pitch. run.step is the last step
