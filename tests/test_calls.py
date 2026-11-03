@@ -20,7 +20,7 @@ from tests.test_research_queue import make_batch
 pytestmark = pytest.mark.usefixtures("db_clean")
 
 
-def _client(email: str) -> TestClient:
+def signed_in(email: str) -> TestClient:
     client = TestClient(create_app(), follow_redirects=False)
     assert client.post("/login", data={"email": email, "password": PASSWORD}).status_code == 303
     return client
@@ -32,7 +32,7 @@ def _csrf(client: TestClient, path: str) -> str:
     return match.group(1)
 
 
-def _briefed(seed: Seed, n: int) -> list[uuid.UUID]:
+def briefed(seed: Seed, n: int) -> list[uuid.UUID]:
     """n customers with a briefing, best fit first (Co 0 scores highest)."""
     batch_id = make_batch(seed, n)
     with system_session() as db:
@@ -49,7 +49,7 @@ def _briefed(seed: Seed, n: int) -> list[uuid.UUID]:
         return [c.id for c in customers]
 
 
-def _log(client: TestClient, customer_id: uuid.UUID, **form: str) -> Any:  # the client's Response
+def post_call(client: TestClient, customer_id: uuid.UUID, **form: str) -> Any:  # a Response
     token = _csrf(client, f"/customers/{customer_id}/brief")
     return client.post(f"/customers/{customer_id}/calls", data={"csrf_token": token, **form})
 
@@ -65,7 +65,7 @@ def test_each_outcome_rests_for_its_own_time_or_until_the_follow_up() -> None:
 
 def test_a_call_back_needs_a_date_that_is_not_in_the_past() -> None:
     seed = seed_tenant("A", "a@a.test")
-    [customer_id] = _briefed(seed, 1)
+    [customer_id] = briefed(seed, 1)
     with system_session() as db:
         customer = db.get(Customer, customer_id)
         assert customer is not None
@@ -104,10 +104,10 @@ def test_a_call_back_needs_a_date_that_is_not_in_the_past() -> None:
 def test_a_logged_call_leaves_the_queue_until_due_and_follow_ups_come_first() -> None:
     seed = seed_tenant("A", "a@a.test")
     add_user(seed, "rep@a.test", "rep")
-    first, second, third = _briefed(seed, 3)
-    rep = _client("rep@a.test")
+    first, second, third = briefed(seed, 3)
+    rep = signed_in("rep@a.test")
 
-    saved = _log(rep, first, outcome="voicemail", note="Ask for Priya, buyer for melee")
+    saved = post_call(rep, first, outcome="voicemail", note="Ask for Priya, buyer for melee")
     assert saved.headers["location"] == "/queue?done=call_logged"
     queue = rep.get("/queue").text
     assert f"/customers/{first}/report" not in queue  # resting for 3 days
@@ -117,13 +117,13 @@ def test_a_logged_call_leaves_the_queue_until_due_and_follow_ups_come_first() ->
     assert "left a voicemail" in everyone
     assert "Ask for Priya" in everyone
 
-    _log(rep, second, outcome="call_back", follow_up_on=today().isoformat())
+    post_call(rep, second, outcome="call_back", follow_up_on=today().isoformat())
     queue = rep.get("/queue").text
     assert "Follow-ups due" in queue
     assert queue.index(f"/customers/{second}/brief") < queue.index(f"/customers/{third}/report")
     assert queue.count(f"/customers/{second}/") == 1  # only in the follow-ups, not twice
 
-    bad = _log(rep, third, outcome="call_back")
+    bad = post_call(rep, third, outcome="call_back")
     assert bad.status_code == 400
     assert "Choose the day to call back" in bad.text
 
@@ -137,9 +137,9 @@ def test_the_briefing_shows_calls_and_only_the_caller_or_an_admin_removes_one() 
     seed = seed_tenant("A", "a@a.test")
     add_user(seed, "rep@a.test", "rep")
     add_user(seed, "rep2@a.test", "rep")
-    [customer_id] = _briefed(seed, 1)
-    rep = _client("rep@a.test")
-    _log(rep, customer_id, outcome="meeting", note="Demo on Friday")
+    [customer_id] = briefed(seed, 1)
+    rep = signed_in("rep@a.test")
+    post_call(rep, customer_id, outcome="meeting", note="Demo on Friday")
     with system_session() as db:
         call = db.scalars(select(CallLog)).one()
 
@@ -147,10 +147,10 @@ def test_the_briefing_shows_calls_and_only_the_caller_or_an_admin_removes_one() 
     assert "Meeting booked" in page
     assert "Demo on Friday" in page
     assert "rep" in page
-    other = _client("rep2@a.test")
+    other = signed_in("rep2@a.test")
     denied = other.post(f"/calls/{call.id}/delete", data={"csrf_token": _csrf(other, "/queue")})
     assert denied.status_code == 403
-    admin = _client(seed.admin_email)
+    admin = signed_in(seed.admin_email)
     gone = admin.post(f"/calls/{call.id}/delete", data={"csrf_token": _csrf(admin, "/queue")})
     assert gone.headers["location"] == f"/customers/{customer_id}/report?done=call_removed#calls"
     with system_session() as db:
@@ -159,10 +159,10 @@ def test_the_briefing_shows_calls_and_only_the_caller_or_an_admin_removes_one() 
 
 def test_calls_reach_the_dashboard_and_the_privacy_export() -> None:
     seed = seed_tenant("A", "a@a.test")
-    first, second = _briefed(seed, 2)
-    admin = _client(seed.admin_email)
-    _log(admin, first, outcome="reached", note="Interested in sealed bags")
-    _log(admin, second, outcome="call_back", follow_up_on=today().isoformat())
+    first, second = briefed(seed, 2)
+    admin = signed_in(seed.admin_email)
+    post_call(admin, first, outcome="reached", note="Interested in sealed bags")
+    post_call(admin, second, outcome="call_back", follow_up_on=today().isoformat())
 
     dash = admin.get("/dashboard").text
     assert '<span class="kpi-label">Calls this week</span>' in dash

@@ -275,19 +275,121 @@
     });
   });
 
-  // Links into a closed accordion row (e.g. a fact reference [3]) open that row first.
-  const revealTarget = () => {
-    const id = decodeURIComponent(window.location.hash.slice(1));
-    const target = id && document.getElementById(id);
-    if (!target) return;
-    const row = target.closest("details");
-    if (row && !row.open) {
-      row.open = true;
-      requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+  // Briefing tabs (D71). Without JS the sections stay stacked and the tabs are anchors. With
+  // it, one panel shows at a time, and any link into the page (#calls, a source [3], #privacy)
+  // opens the panel and the accordion row holding its target before scrolling to it.
+  const tablist = document.querySelector("[data-tabs]");
+  const tabs = tablist ? Array.from(tablist.querySelectorAll('a[href^="#"]')) : [];
+  const panels = tabs.map((tab) => document.getElementById(tab.hash.slice(1)));
+  const tabsOn = tabs.length > 1 && panels.every(Boolean);
+  let shown = null;
+  const showPanel = (panel) => {
+    shown = panel;
+    panels.forEach((p, i) => {
+      p.hidden = p !== panel;
+      tabs[i].setAttribute("aria-selected", String(p === panel));
+      tabs[i].tabIndex = p === panel ? 0 : -1;
+    });
+    // On a phone the tab strip scrolls sideways: keep the chosen tab in it.
+    const tab = tabs[panels.indexOf(panel)];
+    const left = tab.offsetLeft;
+    if (left < tablist.scrollLeft || left + tab.offsetWidth > tablist.scrollLeft + tablist.clientWidth) {
+      tablist.scrollLeft = left - 16;
     }
   };
-  window.addEventListener("hashchange", revealTarget);
-  revealTarget();
+  if (tabsOn) {
+    tablist.setAttribute("role", "tablist");
+    tablist.closest(".briefing-main")?.classList.add("tabs-on");
+    tabs.forEach((tab, i) => {
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", panels[i].id);
+      panels[i].setAttribute("role", "tabpanel");
+      panels[i].setAttribute("aria-labelledby", tab.id);
+      tab.addEventListener("click", (event) => {
+        event.preventDefault();
+        history.pushState(null, "", tab.hash);
+        route();
+      });
+    });
+    tablist.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      const next = tabs[(tabs.indexOf(document.activeElement) + step + tabs.length) % tabs.length];
+      next.focus();
+      next.click();
+    });
+  }
+  // Scroll only when the target is not already in view, so switching tabs near the top of the
+  // page keeps the summary where it is.
+  const inView = (el) => {
+    const top = el.getBoundingClientRect().top;
+    const covered = (tablist && tabsOn ? tablist.getBoundingClientRect().bottom : 0) + 4;
+    return top >= covered && top < window.innerHeight * 0.6;
+  };
+  const route = () => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    const target = id ? document.getElementById(id) : null;
+    if (tabsOn) {
+      const panel = target ? panels.find((p) => p.contains(target)) : null;
+      if (panel || !shown) showPanel(panel || panels[0]);
+      else if (!target) showPanel(panels[0]);
+    }
+    if (!target) return;
+    for (let row = target.closest("details"); row; row = row.parentElement.closest("details")) row.open = true;
+    if (!inView(target)) requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+  };
+  window.addEventListener("hashchange", route);
+  window.addEventListener("popstate", route);
+  route();
+
+  // Source preview: hovering or focusing a [n] shows the fact and quote it points to.
+  let citePop = null;
+  const hideCite = () => {
+    if (!citePop) return;
+    document.querySelector('[aria-describedby="cite-pop"]')?.removeAttribute("aria-describedby");
+    citePop.remove();
+    citePop = null;
+  };
+  const showCite = (link) => {
+    const fact = document.getElementById(link.hash.slice(1));
+    if (!fact) return;
+    hideCite();
+    citePop = document.createElement("div");
+    citePop.id = "cite-pop";
+    citePop.className = "cite-pop";
+    citePop.setAttribute("role", "tooltip");
+    const add = (cls, text) => {
+      if (!text) return;
+      const p = document.createElement("p");
+      p.className = cls;
+      p.textContent = text.replace(/\s+/g, " ").trim();
+      citePop.append(p);
+    };
+    add("claim", fact.querySelector(".line .text")?.textContent);
+    const quote = fact.querySelector(".quote");
+    if (quote) {
+      const from = quote.querySelector("a, span.tiny");
+      add("q", Array.from(quote.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" "));
+      add("from", from && "From " + from.textContent);
+    }
+    document.body.append(citePop);
+    link.setAttribute("aria-describedby", "cite-pop");
+    const r = link.getBoundingClientRect();
+    const w = citePop.offsetWidth;
+    const h = citePop.offsetHeight;
+    const left = Math.min(Math.max(16, r.left + r.width / 2 - w / 2), window.innerWidth - w - 16);
+    const below = r.bottom + 8 + h < window.innerHeight;
+    citePop.style.left = left + "px";
+    citePop.style.top = (below ? r.bottom + 8 : r.top - h - 8) + "px";
+  };
+  const citeLink = (event) => event.target.closest?.('a.src[href^="#c"]');
+  document.addEventListener("mouseover", (event) => { const a = citeLink(event); if (a) showCite(a); });
+  document.addEventListener("focusin", (event) => { const a = citeLink(event); if (a) showCite(a); });
+  document.addEventListener("mouseout", (event) => { if (citeLink(event)) hideCite(); });
+  document.addEventListener("focusout", (event) => { if (citeLink(event)) hideCite(); });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hideCite(); });
+  window.addEventListener("scroll", hideCite, { passive: true });
+  document.addEventListener("click", hideCite);
 
   // Bulk selection: count what's ticked, show the action bar, select all on the page.
   const bulkBar = document.querySelector("[data-bulk-bar]");

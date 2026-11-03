@@ -17,6 +17,7 @@ from app.auth.service import AuthContext, resolve_session
 from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
 from app.fmt import inr, local
+from app.localtime import local_time
 from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
 from app.social.urls import platform_name
@@ -178,6 +179,7 @@ templates.env.filters["inr"] = inr
 templates.env.filters["local"] = local  # pyright: ignore[reportArgumentType]
 templates.env.globals["platform_name"] = platform_name  # pyright: ignore[reportArgumentType]
 templates.env.globals["place"] = place  # pyright: ignore[reportArgumentType]
+templates.env.globals["local_time"] = local_time  # pyright: ignore[reportArgumentType]
 templates.env.globals["home_for"] = home_for  # pyright: ignore[reportArgumentType]
 templates.env.globals["done_message"] = done_message  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly

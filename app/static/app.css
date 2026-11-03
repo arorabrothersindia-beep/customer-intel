@@ -735,7 +735,6 @@ table.data .cname { display: block; font-weight: 600; }
 .briefing-rail { flex: 1 1 250px; max-width: 300px; position: sticky; top: calc(var(--nav-h) + 16px);
                  max-height: calc(100vh - var(--nav-h) - 32px); overflow: auto; }
 .briefing-main { flex: 999 1 640px; min-width: 0; }
-.briefing-head { padding-bottom: 0; }
 .briefing-head .title-row, .call-head .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .briefing-head h1 { font-size: clamp(24px, 2.6vw, 30px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; }
 .briefing-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; align-items: flex-start; }
@@ -743,17 +742,66 @@ table.data .cname { display: block; font-weight: 600; }
 .briefing-head .meta { margin: 8px 0 0; font-size: 14px; color: var(--ink-3); }
 .briefing-head .summary { margin: 18px 0 0; max-width: 780px; font-size: 16px; line-height: 1.55; color: var(--ink); }
 .briefing-head .version-menu { margin-top: 8px; display: inline-block; }
-.briefing-tabs { display: flex; flex-wrap: wrap; gap: 22px; margin: 18px -24px 0; padding: 0 24px; border-top: 1px solid var(--hairline-soft); }
-.briefing-tabs a { padding: 13px 0 11px; font-size: 14px; font-weight: 500; color: var(--ink-2); border-bottom: 2px solid transparent; }
-.briefing-tabs a:hover { color: var(--ink); border-bottom-color: var(--hairline); text-decoration: none; }
+/* At a glance (D71): what a rep needs before dialling, above the fold. */
+.glance { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(250px, 1fr); margin-top: 16px;
+          background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.glance.one { grid-template-columns: minmax(0, 1fr); }
+.glance-pitch { padding: 22px 24px; border-right: 1px solid var(--border-subtle); min-width: 0; }
+.glance .pitch-opener { margin: 0; font-size: clamp(18px, 1.9vw, 21px); line-height: 1.45; font-weight: 500; letter-spacing: -0.01em; }
+.glance-points { list-style: none; margin: 0; padding: 0; }
+.glance-points li { position: relative; padding: 5px 0 5px 16px; font-size: 14.5px; line-height: 1.5; }
+.glance-points li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); }
+.glance-facts { margin: 0; padding: 6px 20px; min-width: 0; }
+.glance.one .glance-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); column-gap: 24px; }
+.glance-facts > div { padding: 12px 0; border-top: 1px solid var(--border-subtle); }
+.glance-facts > div:first-child, .glance.one .glance-facts > div { border-top: 0; }
+.glance-facts dt { margin-bottom: 3px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.glance-facts dd { margin: 0; font-size: 14px; line-height: 1.45; }
+.glance-facts .hours { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-2); }
+.open-dot { display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--ink-4); }
+.open-dot.on { background: var(--success); }
+.glance-note { grid-column: 1 / -1; margin: 0; padding: 12px 24px; border-top: 1px solid var(--border-subtle); }
+@media (max-width: 760px) {
+  .glance { grid-template-columns: minmax(0, 1fr); }
+  .glance-pitch { padding: 18px; border-right: 0; border-bottom: 1px solid var(--border-subtle); }
+  .glance-facts { padding: 4px 18px; }
+  .glance-note { padding: 12px 18px; }
+}
+
+/* Section tabs: plain anchors without JS; app.js turns them into tabs that stay in view. */
+.briefing-tabs { display: flex; gap: 22px; margin-top: 24px; padding: 0 2px; overflow-x: auto; scrollbar-width: none;
+                 border-bottom: 1px solid var(--border); background: var(--bg); }
+.js .briefing-tabs { position: sticky; top: var(--nav-h); z-index: 30; }
+.briefing-tabs::-webkit-scrollbar { display: none; }
+.briefing-tabs a { flex: none; margin-bottom: -1px; padding: 13px 0 11px; font-size: 14px; font-weight: 500; white-space: nowrap;
+                   color: var(--ink-2); border-bottom: 2px solid transparent; }
+.briefing-tabs a:hover { color: var(--ink); border-bottom-color: var(--border); text-decoration: none; }
+.briefing-tabs a[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .briefing-tabs .count { color: var(--ink-3); }
-.briefing-section { margin-top: 28px; scroll-margin-top: calc(var(--nav-h) + 16px); }
-.opener-card .pitch-opener { font-size: clamp(18px, 1.9vw, 21px); line-height: 1.45; font-weight: 500; letter-spacing: -0.01em; }
+.briefing-section { margin-top: 28px; }
+.tabs-on .tab-panel { margin-top: 20px; }
+.tabs-on .tab-panel > .briefing-section:first-child { margin-top: 0; }
+.tab-panel[hidden] { display: none; }
+.fact:target { background: var(--selected); box-shadow: 0 0 0 8px var(--selected); border-radius: 2px; }
+
+/* Source preview: hovering or focusing a [n] shows the quote behind it. */
+.cite-pop { position: fixed; z-index: 80; max-width: min(360px, calc(100vw - 32px)); padding: 12px 14px; pointer-events: none;
+            background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-overlay);
+            font-size: 13px; line-height: 1.5; color: var(--ink); }
+.cite-pop p { margin: 0; }
+.cite-pop .claim { font-weight: 500; }
+.cite-pop .q { margin-top: 6px; color: var(--ink-2); }
+.cite-pop .from { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
 .fit-parts { list-style: none; margin: 0; padding: 0; }
 .fit-parts li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border-subtle); font-size: 14px; }
 .fit-parts li:first-child { border-top: 0; }
 .fit-parts b { font: 600 13px var(--font); color: var(--blue);  font-variant-numeric: tabular-nums; }
-@media (max-width: 900px) { .briefing-rail { position: static; max-width: none; max-height: none; } }
+.briefing-head .head-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.briefing-head .head-line .crumbs { margin: 0; }
+.step-links { display: flex; gap: 2px; }
+/* Below this width the rail would stack above the briefing and push it out of view; the
+   previous and next links in the header take its place. */
+@media (max-width: 1279px) { .briefing-rail { display: none; } }
 
 /* ---------- Call mode ---------- */
 .call-head { margin-bottom: 20px; }
