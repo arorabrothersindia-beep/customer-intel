@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     AuditLog,
+    CallLog,
     Claim,
     Customer,
     DataQualityIssue,
@@ -118,6 +119,14 @@ def export(
                 ],
             }
             for r in reports
+        ],
+        "calls": [
+            _row(c, ("outcome", "note", "follow_up_on", "created_at"))
+            for c in db.scalars(
+                select(CallLog)
+                .where(CallLog.customer_id == customer.id)
+                .order_by(CallLog.created_at)
+            )
         ],
         "feedback": [
             _row(f, ("verdict", "subject_text", "note", "created_at"))

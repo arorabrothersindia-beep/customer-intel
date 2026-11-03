@@ -118,7 +118,8 @@ def erase(
     run("social_accounts", delete(SocialAccount).where(SocialAccount.customer_id == cid))
     run("pages", delete(Source).where(Source.customer_id == cid))
     db.execute(update(Customer).where(Customer.merged_into_id == cid).values(merged_into_id=None))
-    # Contact vault, quality issues, duplicates and feedback go with the customer (CASCADE).
+    # Contact vault, quality issues, duplicates, feedback and call logs go with the customer
+    # (CASCADE).
     run("customers", delete(Customer).where(Customer.id == cid))
 
     request.status = "completed"

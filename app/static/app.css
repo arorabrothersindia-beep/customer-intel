@@ -272,7 +272,7 @@ form.inline { display: inline; }
 .field > span, .label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
 .field .hint { display: block; font-size: 12.5px; color: var(--ink-2); margin-top: 6px; font-weight: 400; }
 input[type="text"], input[type="email"], input[type="password"], input[type="url"], input:not([type]),
-input[type="search"], input[type="number"], select, textarea {
+input[type="search"], input[type="number"], input[type="date"], select, textarea {
   width: 100%; min-height: var(--control-h); padding: 7px 12px; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--surface); color: var(--ink); font: 400 14px/1.3 var(--font); letter-spacing: -0.003em;
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
@@ -959,3 +959,23 @@ a.kpi:hover { border-color: #d4d4d4; color: var(--ink); text-decoration: none; }
   .fact .rate > summary, .textlink { min-height: 44px; align-items: center; }
   table.data td.pick input, table.data th.pick input, .check input { width: 22px; height: 22px; }
 }
+
+/* ---------- Call outcome (call mode) ---------- */
+.outcomes { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.outcome { position: relative; display: flex; }
+.outcome input { position: absolute; opacity: 0; pointer-events: none; }
+.outcome span { flex: 1; display: flex; align-items: center; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border);
+                border-radius: 8px; font-size: 13px; cursor: pointer; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+.outcome span:hover { background: var(--hover); }
+.outcome input:checked + span { border-color: var(--ink); background: var(--selected); font-weight: 500; }
+.outcome input:focus-visible + span { outline: 3px solid rgba(62, 106, 225, 0.3); outline-offset: 1px; }
+.call-history { list-style: none; margin: 0; padding: 0; }
+.call-history li { padding: 10px 0; border-top: 1px solid var(--border-subtle); font-size: 13.5px; }
+.call-history li:first-child { border-top: 0; padding-top: 0; }
+.call-history .note { display: block; margin-top: 4px; color: var(--ink-2); white-space: pre-line; }
+@media (pointer: coarse) { .outcome span { min-height: 44px; } }
+.queue .last-call { color: var(--ink-2); }
+.follow-ups { margin-bottom: var(--s4); }
+.follow-head .follow-title { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; font-size: 13px; }
+.follow-ups .rank { color: var(--accent); }
+.resting-note { margin: 0 0 var(--s3); }

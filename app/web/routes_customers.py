@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
+from app import calls
 from app.admin import deletion
 from app.auth.service import AuthContext
 from app.intake.repair import repair_customer
@@ -45,12 +46,19 @@ def queue_page(
     ctx: Auth,
     list_id: Annotated[uuid.UUID | None, Query(alias="list")] = None,
     page: Annotated[int, Query(ge=1)] = 1,
+    show_all: Annotated[bool, Query(alias="all")] = False,
 ) -> Response:
-    """Home for every role: customers with a briefing, best fit first."""
+    """Who to call next: follow-ups due first, then customers with a briefing, best fit first.
+    Customers called recently wait until they are due again (D70)."""
     staff = ctx.role in ("admin", "lead")
-    queue = call_queue.load_queue(db, list_id=list_id, page=page, for_staff=staff)
+    queue = call_queue.load_queue(
+        db, list_id=list_id, page=page, for_staff=staff, show_all=show_all
+    )
     spent = month_spent(db, ctx.tenant_id) if staff else None
-    return render(request, "queue.html", ctx, queue=queue, staff=staff, month_spent=spent)
+    return render(
+        request, "queue.html", ctx, queue=queue, staff=staff, month_spent=spent,
+        outcomes=calls.OUTCOMES, today=calls.today(),
+    )  # fmt: skip
 
 
 @router.get("/customers")

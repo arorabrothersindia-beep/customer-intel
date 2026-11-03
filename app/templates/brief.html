@@ -81,6 +81,26 @@
       {% endif %}
     </section>
 
+    <section class="card compact call-outcome" id="outcome" aria-labelledby="outcome-title">
+      <h2 id="outcome-title" class="subtitle" style="margin-bottom:4px">How did the call go?</h2>
+      {% if calls %}{% set last = calls[0] %}<p class="tiny muted" style="margin:0 0 10px">Last call {{ ui.when(last.created_at) }}: {{ outcomes[last.outcome].label|lower }}{% if last.follow_up_on %} · follow up {{ last.follow_up_on|day }}{% endif %}</p>{% endif %}
+      {% if call_error %}{{ ui.notice(call_error, "error") }}{% endif %}
+      <form method="post" action="/customers/{{ c.id }}/calls" data-call-form>
+        {{ ui.csrf() }}<input type="hidden" name="step" value="{{ step }}">
+        <fieldset class="outcomes">
+          <legend class="visually-hidden">Outcome</legend>
+          {% for key, o in outcomes.items() %}
+          <label class="outcome"><input type="radio" name="outcome" value="{{ key }}" required {% if call_form.get("outcome") == key %}checked{% endif %}><span>{{ o.label }}</span></label>
+          {% endfor %}
+        </fieldset>
+        <label class="field" style="margin:12px 0 10px"><span>Follow up on <span class="muted" style="font-weight:400">(needed for "Call back later")</span></span>
+          <input id="follow_up_on" type="date" name="follow_up_on" min="{{ today.isoformat() }}" value="{{ call_form.get('follow_up_on', '') }}"></label>
+        <label class="field" style="margin-bottom:12px"><span>Note <span class="muted" style="font-weight:400">(optional)</span></span>
+          <textarea id="call_note" name="note" maxlength="1000" rows="3" placeholder="What did they say? What should the next call cover?">{{ call_form.get("note", "") }}</textarea></label>
+        <button class="btn accent block">Save call</button>
+      </form>
+    </section>
+
     {% if v.personal_points %}
     <section class="card compact" aria-labelledby="mine-title">
       <h2 id="mine-title" class="subtitle" style="margin-bottom:6px">Only for them</h2>

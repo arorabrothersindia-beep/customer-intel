@@ -27,6 +27,12 @@
     {% if d.briefings_week %}<span class="kpi-note up">{{ ui.icon("arrow-up-right") }}{{ d.briefings_week }} briefing{{ "s" if d.briefings_week != 1 }} this week</span>
     {% else %}<span class="kpi-note">Briefings written</span>{% endif %}
   </div>
+  {% set cw = d.calls_week %}{% set calls_n = cw.values()|sum %}
+  <a class="kpi" href="/queue">
+    <span class="kpi-label">Calls this week</span>
+    <b class="kpi-value">{{ calls_n }}</b>
+    <span class="kpi-note">{% if calls_n %}{{ cw.get("reached", 0) + cw.get("meeting", 0) }} spoke with them · {{ cw.get("meeting", 0) }} meeting{{ "s" if cw.get("meeting", 0) != 1 }}{% else %}Log outcomes in call mode{% endif %}</span>
+  </a>
   <a class="kpi" href="/review/websites">
     <span class="kpi-label">Waiting on you</span>
     <b class="kpi-value">{{ d.waiting }}</b>

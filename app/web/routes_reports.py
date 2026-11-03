@@ -1,3 +1,4 @@
+import datetime as dt
 import uuid
 from typing import Annotated
 
@@ -5,9 +6,9 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
-from app import audit
+from app import audit, calls
 from app.auth.service import AuthContext
-from app.models import Customer, Feedback, ImportBatch
+from app.models import CallLog, Customer, Feedback, ImportBatch
 from app.pii.vault import Contact, read_contact
 from app.reports.exports import (
     AUDIT_COLUMNS,
@@ -39,7 +40,9 @@ from app.web.deps import (
     download_name,
     render,
     require_role,
+    safe_next,
     templates,
+    with_done,
 )
 
 router = APIRouter()
@@ -103,6 +106,9 @@ def _report_page(
         earlier_version=earlier.version if earlier else None,
         products_now=products.version if products else None,
         flags=_profile_flags(db, customer.id),
+        calls=(history := calls.history(db, customer.id)),
+        callers=calls.caller_names(db, history),
+        outcomes=calls.OUTCOMES,
     )  # fmt: skip
 
 
@@ -131,12 +137,21 @@ def _brief_page(
     customer: Customer,
     contact: Contact | None,
     step: int = 1,
+    call_error: str | None = None,
+    call_form: dict[str, str] | None = None,
 ) -> Response:
     """Call mode: one step of the call at a time (open, talking points, ask, close), with the
-    contact, objections and the best opportunity always beside it. Works on a phone."""
-    return render(request, "brief.html", ctx, v=_view(db, customer), contact=contact,
-                  post=latest_post(db, customer.id), around=report_neighbours(db, customer),
-                  batch=db.get(ImportBatch, customer.batch_id), step=step)  # fmt: skip
+    contact, objections, the best opportunity and the call outcome always beside it."""
+    response = render(
+        request, "brief.html", ctx, v=_view(db, customer), contact=contact,
+        post=latest_post(db, customer.id), around=report_neighbours(db, customer),
+        batch=db.get(ImportBatch, customer.batch_id), step=step,
+        calls=calls.history(db, customer.id, limit=3), outcomes=calls.OUTCOMES,
+        today=calls.today(), call_error=call_error, call_form=call_form or {},
+    )  # fmt: skip
+    if call_error:
+        response.status_code = 400
+    return response
 
 
 @router.get("/customers/{customer_id}/brief")
@@ -162,6 +177,59 @@ def brief_reveal_contact(
     )  # fmt: skip
     db.commit()  # the PII view is audited even if rendering fails later
     return _brief_page(request, db, ctx, customer, contact, step)
+
+
+@router.post("/customers/{customer_id}/calls", dependencies=[Csrf])
+def log_call(
+    request: Request,
+    db: Db,
+    ctx: Auth,
+    customer_id: uuid.UUID,
+    outcome: Annotated[str, Form(max_length=20)] = "",
+    note: Annotated[str, Form(max_length=2000)] = "",
+    follow_up_on: Annotated[str, Form(max_length=10)] = "",
+    step: Annotated[int, Form(ge=1, le=4)] = 1,
+) -> Response:
+    """Record how a call went; the customer leaves the queue until they are due again."""
+    customer = _customer(db, customer_id)
+    try:
+        when = dt.date.fromisoformat(follow_up_on) if follow_up_on else None
+        calls.log_call(
+            db, customer=customer, user_id=ctx.user_id, outcome=outcome, note=note,
+            follow_up_on=when, ip=client_ip(request),
+        )  # fmt: skip
+    except ValueError as exc:  # CallLogError, or a malformed date
+        db.rollback()
+        message = str(exc) if isinstance(exc, calls.CallLogError) else "Enter a valid date"
+        form = {"outcome": outcome, "note": note, "follow_up_on": follow_up_on}
+        return _brief_page(request, db, ctx, customer, None, step, message, form)
+    db.commit()
+    return RedirectResponse(with_done("/queue", "call_logged"), status_code=303)
+
+
+@router.post("/calls/{call_id}/delete", dependencies=[Csrf])
+def delete_call(
+    request: Request,
+    db: Db,
+    ctx: Auth,
+    call_id: uuid.UUID,
+    next: Annotated[str, Form(max_length=2000)] = "",
+) -> Response:
+    """Remove a call logged by mistake: whoever logged it, or an admin."""
+    call = db.get(CallLog, call_id)
+    if call is None:
+        raise HTTPException(status_code=404)
+    if call.user_id != ctx.user_id and ctx.role != "admin":
+        raise HTTPException(status_code=403)
+    customer_id = call.customer_id
+    db.delete(call)
+    audit.record(
+        db, tenant_id=ctx.tenant_id, user_id=ctx.user_id, action="call.removed",
+        target=str(customer_id), ip=client_ip(request),
+    )  # fmt: skip
+    db.commit()
+    back = safe_next(next, f"/customers/{customer_id}/report#calls")
+    return RedirectResponse(with_done(back, "call_removed"), status_code=303)
 
 
 @router.get("/customers/{customer_id}/report")

@@ -14,7 +14,8 @@ from urllib.parse import urlencode
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
-from app.models import Claim, Customer, ImportBatch, Report, ResearchRun
+from app import calls
+from app.models import CallLog, Claim, Customer, ImportBatch, Report, ResearchRun
 from app.reports.erp_facts import ERP_FIELD
 from app.research.queue import TERMINAL
 from app.web.customer_table import review_filter
@@ -27,6 +28,7 @@ class QueueRow:
     customer: Customer
     facts: int
     list_name: str
+    last_call: CallLog | None = None
 
 
 @dataclass
@@ -52,6 +54,9 @@ class CallQueue:
     waiting: list[Customer] = field(default_factory=list[Customer])
     waiting_total: int = 0
     latest: ListProgress | None = None
+    follow_ups: list[QueueRow] = field(default_factory=list[QueueRow])  # due today or earlier
+    resting: int = 0  # called recently and not due yet (hidden unless show_all)
+    show_all: bool = False
 
     @property
     def first(self) -> int:
@@ -62,11 +67,23 @@ class CallQueue:
         return (self.page - 1) * PAGE_SIZE + len(self.rows)
 
 
-def load_queue(db: Session, *, list_id: uuid.UUID | None, page: int, for_staff: bool) -> CallQueue:
+def load_queue(
+    db: Session, *, list_id: uuid.UUID | None, page: int, for_staff: bool, show_all: bool = False
+) -> CallQueue:
     has_report = exists().where(Report.customer_id == Customer.id)
     scope = [Customer.status != "merged", has_report]
     if list_id is not None:
         scope.append(Customer.batch_id == list_id)
+    # D70: a customer called recently waits until due again; follow-ups that are due lead.
+    today = calls.today()
+    called = calls.latest_calls(db)
+    due = {
+        cid for cid, c in called.items() if c.follow_up_on is not None and c.follow_up_on <= today
+    }
+    resting = {cid for cid, c in called.items() if calls.due_on(c) > today}
+    out_of_list: set[uuid.UUID] = due if show_all else due | resting
+    if out_of_list:
+        scope.append(Customer.id.notin_(out_of_list))
     total = db.scalar(select(func.count()).select_from(Customer).where(*scope)) or 0
     pages = max(1, -(-total // PAGE_SIZE))
     page = min(max(page, 1), pages)
@@ -93,16 +110,38 @@ def load_queue(db: Session, *, list_id: uuid.UUID | None, page: int, for_staff: 
     )
 
     def link(**changes: object) -> str:
-        params: dict[str, object] = {"list": list_id or "", "page": page} | changes
+        params: dict[str, object] = {
+            "list": list_id or "",
+            "page": page,
+            "all": 1 if show_all else "",
+        } | changes
         query = urlencode({k: v for k, v in params.items() if v not in ("", None, 1)})
         return "/queue" + (f"?{query}" if query else "")
 
     result = CallQueue(
-        rows=[QueueRow(c, 0, names.get(c.batch_id, "List")) for c in customers],
+        rows=[QueueRow(c, 0, names.get(c.batch_id, "List"), called.get(c.id)) for c in customers],
         total=total, page=page, pages=pages, list_id=list_id,
         lists=[(bid, name) for bid, name in names.items() if bid in with_reports], link=link,
     )  # fmt: skip
     _count_facts(db, result.rows)
+    result.show_all = show_all
+    result.resting = len(resting - due)
+    if due:
+        follow = db.scalars(
+            select(Customer).where(
+                Customer.id.in_(due), Customer.status != "merged",
+                *([Customer.batch_id == list_id] if list_id is not None else []),
+            )
+        ).all()  # fmt: skip
+        rows = [QueueRow(c, 0, names.get(c.batch_id, "List"), called[c.id]) for c in follow]
+        rows.sort(
+            key=lambda r: (
+                called[r.customer.id].follow_up_on or today,
+                -(r.customer.priority_score or 0),
+            )
+        )
+        _count_facts(db, rows)
+        result.follow_ups = rows
     if for_staff:
         result.waiting = list(
             db.scalars(

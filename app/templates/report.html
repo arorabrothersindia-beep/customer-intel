@@ -67,6 +67,7 @@
       {% endif %}
       <nav class="briefing-tabs" aria-label="Briefing sections">
         <a href="#pitch">Pitch</a>
+        <a href="#calls">Calls{% if calls %} <span class="count">{{ calls|length }}</span>{% endif %}</a>
         {% if v.opportunities %}<a href="#opportunities">Products to offer <span class="count">{{ v.opportunities|length }}</span></a>{% endif %}
         <a href="#facts">Facts <span class="count">{{ v.claims_by_field.values()|map("length")|sum }}</span></a>
         {% if v.gaps or v.issues %}<a href="#gaps">What we could not find <span class="count">{{ v.gaps|length + v.issues|length }}</span></a>{% endif %}
@@ -172,6 +173,27 @@ If they say:
       {% else %}
       {{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. The section on what we could not find says what is missing.") }}
       {% endif %}
+    </section>
+
+    <section id="calls" class="briefing-section" aria-labelledby="calls-title">
+      <div class="card">
+            <div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 class="title" id="calls-title" style="margin:0">Calls</h2><a class="textlink small" href="/customers/{{ c.id }}/brief#outcome">Log a call</a></div>
+            {% if calls %}
+            <ul class="call-history">
+              {% for call in calls %}
+              <li>
+                <div class="row" style="justify-content:space-between;gap:6px">
+                  <span>{{ ui.badge(outcomes[call.outcome].label, {"meeting": "green", "reached": "green", "not_interested": "red", "call_back": "blue"}.get(call.outcome, "")) }}</span>
+                  <span class="tiny muted">{{ ui.when(call.created_at) }}</span>
+                </div>
+                <span class="tiny muted" style="display:block;margin-top:4px">{{ callers.get(call.user_id, "Someone") }}{% if call.follow_up_on %} · follow up {{ call.follow_up_on|day }}{% endif %}</span>
+                {% if call.note %}<span class="note">{{ call.note }}</span>{% endif %}
+                {% if call.user_id == auth.user_id or auth.role == "admin" %}<form class="inline" method="post" action="/calls/{{ call.id }}/delete" data-confirm="Remove this call? Use it when it was logged by mistake.">{{ ui.csrf() }}<input type="hidden" name="next" value="/customers/{{ c.id }}/report#calls"><button class="textlink tiny" style="margin-top:4px">Remove</button></form>{% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+            {% else %}<p class="small muted" style="margin:0">No calls logged yet.</p>{% endif %}
+          </div>
     </section>
 
     <section id="opportunities" class="briefing-section" aria-labelledby="opp-title">

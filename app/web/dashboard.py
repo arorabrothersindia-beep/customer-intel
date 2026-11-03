@@ -16,9 +16,11 @@ from decimal import Decimal
 from sqlalchemy import ColumnElement, exists, func, select
 from sqlalchemy.orm import Session
 
+from app import calls
 from app.fmt import inr
 from app.models import (
     AuditLog,
+    CallLog,
     Customer,
     ImportBatch,
     Report,
@@ -96,6 +98,7 @@ class Dashboard:
     strong: int
     spend: Chart
     spend_total: Decimal
+    calls_week: dict[str, int] = field(default_factory=dict[str, int])  # outcome -> count
     tasks: list[Task] = field(default_factory=list[Task])
     activity: list[Activity] = field(default_factory=list[Activity])
 
@@ -177,6 +180,13 @@ def load_dashboard(
         strong=strong,
         spend=spend,
         spend_total=sum((v for _, v in days), Decimal(0)),
+        calls_week=dict(
+            db.execute(  # pyright: ignore[reportArgumentType]
+                select(CallLog.outcome, func.count())
+                .where(CallLog.created_at >= now - dt.timedelta(days=7))
+                .group_by(CallLog.outcome)
+            ).all()
+        ),
         tasks=_tasks(db, websites_waiting, profiles_waiting),
         activity=recent_activity(db, tenant_id, limit=ACTIVITY_LIMIT),
     )
@@ -199,7 +209,20 @@ def _tasks(db: Session, websites: int, profiles: int) -> list[Task]:
     optional = _customers(
         db, Customer.website_status == "missing", exists().where(Report.customer_id == Customer.id)
     )
+    today = calls.today()
+    follow_ups = sum(
+        1
+        for c in calls.latest_calls(db).values()
+        if c.follow_up_on is not None and c.follow_up_on <= today
+    )
     tasks = [
+        _task(
+            "Follow-ups due",
+            follow_ups,
+            "/queue",
+            "Customers you said you would call back",
+            "None due today",
+        ),
         _task(
             "Websites to confirm",
             websites,
@@ -399,6 +422,7 @@ _ACTIONS: dict[str, tuple[str, str, str]] = {
         "positive",
     ),
     "user.created": ("added a team member", "added {n} team members", ""),
+    "call.logged": ("logged a call", "logged {n} calls", "accent"),
 }
 
 # Review decisions read as one session ("accepted 11 and rejected 15 social profiles"), not a

@@ -52,6 +52,8 @@ DONE_MESSAGES: dict[str, str] = {
     "profile_added": "Social profile added.",
     "profile_accept": "Profile accepted. Research continues for that customer.",
     "feedback_removed": "Flag removed.",
+    "call_logged": "Call saved. The next customer to call is at the top.",
+    "call_removed": "Call removed.",
     "profile_reject": "Profile rejected. It won't be used.",
     "website_confirm": "Website confirmed. Research continues for that customer.",
     "website_reject": "Website rejected.",

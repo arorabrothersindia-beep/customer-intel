@@ -103,6 +103,23 @@ class Feedback(UUIDPk, Timestamped, TenantScoped, Base):
     note: Mapped[str | None] = mapped_column(String(500))
 
 
+class CallLog(UUIDPk, Timestamped, TenantScoped, Base):
+    """A call to a customer and how it went (D70): the outcome decides when the customer is
+    next due in the call queue. Erased with the customer (CASCADE)."""
+
+    __tablename__ = "call_logs"
+    __table_args__ = (
+        Index("ix_call_logs_tenant_customer_created", "tenant_id", "customer_id", "created_at"),
+    )
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # reached | voicemail | no_answer | not_interested | call_back | meeting
+    outcome: Mapped[str] = mapped_column(String(20))
+    note: Mapped[str | None] = mapped_column(String(1000))
+    follow_up_on: Mapped[dt.date | None]  # next contact, chosen by the caller
+
+
 class User(UUIDPk, Timestamped, TenantScoped, Base):
     __tablename__ = "users"
 

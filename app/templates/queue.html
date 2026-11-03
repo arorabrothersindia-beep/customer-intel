@@ -23,8 +23,34 @@
   {% endif %}
 </header>
 
+{% macro last_call(call) -%}
+{% if call %}<span class="meta last-call">Called {{ ui.when(call.created_at, time=false) }} · {{ outcomes[call.outcome].label|lower }}{% if call.note %} · “{{ call.note|truncate(80) }}”{% endif %}</span>{% endif %}
+{%- endmacro %}
 <div class="with-side">
   <section class="main" aria-label="Call queue">
+    {% if queue.resting %}
+    <p class="small muted resting-note">{% if queue.show_all %}Showing everyone, including {{ queue.resting }} called recently. <a href="{{ queue.link(all='', page=1) }}">Hide them</a>{% else %}{{ queue.resting }} customer{{ "s" if queue.resting != 1 }} called recently {{ "are" if queue.resting != 1 else "is" }} hidden until due again. <a href="{{ queue.link(all=1, page=1) }}">Show them</a>{% endif %}</p>
+    {% endif %}
+    {% if queue.follow_ups %}
+    <div class="card flush queue follow-ups" aria-labelledby="follow-title">
+      <div class="qhead follow-head"><span id="follow-title" class="follow-title">{{ ui.icon("phone") }}Follow-ups due</span><span></span><span class="hide-sm">Due</span><span class="hide-sm right">{{ queue.follow_ups|length }}</span></div>
+      <ol class="qlist">
+        {% for r in queue.follow_ups %}{% set c = r.customer %}
+        <li>
+          <a class="qrow" href="/customers/{{ c.id }}/brief">
+            <span class="rank">{{ ui.icon("phone") }}</span>
+            <span class="who">
+              <span class="top"><span class="name">{{ c.trading_name or c.company_name or "(no company name)" }}</span><span class="place">{{ place(c) or "Location unknown" }}</span></span>
+              {{ last_call(r.last_call) }}
+            </span>
+            <span class="fitcol">{{ ui.badge(("Today" if r.last_call.follow_up_on == today else "Since " ~ (r.last_call.follow_up_on|day)), "orange" if r.last_call.follow_up_on < today else "blue") }}</span>
+            <span class="open">Call →</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% endif %}
     {% if queue.rows %}
     <div class="card flush queue">
       <div class="qhead" aria-hidden="true"><span>Rank</span><span>Customer and why</span><span class="hide-sm">Fit score</span><span class="hide-sm right">Briefing</span></div>
@@ -40,6 +66,7 @@
               {% set why = ui.fit_reasons(c.priority_parts) %}
               {% if why|trim %}<span class="why">{{ why }}</span>{% endif %}
               <span class="meta">{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %} · {{ r.facts }} checked fact{{ "s" if r.facts != 1 }}{% else %} · from your record{% endif %}{% if not queue.list_id and queue.lists|length > 1 %} · {{ r.list_name }}{% endif %}</span>
+              {{ last_call(r.last_call) }}
             </span>
             <span class="fitcol">{{ ui.fit(c.priority_score) }}</span>
             <span class="open">Open →</span>
