@@ -207,6 +207,10 @@ def test_review_accept_reject_and_manual_add(cipher: PiiCipher) -> None:
     lead.post(f"/review/profiles/{blog.id}", data={"csrf_token": token, "action": "reject"})
     assert _accounts(ids["star"])[("instagram", "sd_ldn_official")].status == "accepted"
     assert _accounts(ids["acme"])[("facebook", "someblog")].status == "rejected"
+    # Accepting continues the research after the social step: the profile is collected and
+    # the briefing rewritten. A rejected profile was never used, so nothing reruns.
+    assert _latest_run(ids["star"]) == ("queued", "social")
+    assert _latest_run(ids["acme"])[0] != "queued"
 
     founder = _accounts(ids["acme"])[("linkedin", "in/acme-founder")]
     refused = lead.post(
@@ -227,6 +231,7 @@ def test_review_accept_reject_and_manual_add(cipher: PiiCipher) -> None:
     assert added.status_code == 303
     manual = _accounts(ids["noweb"])[("facebook", "lonejewellermumbai")]
     assert (manual.status, manual.discovered_via) == ("accepted", "manual")
+    assert _latest_run(ids["noweb"]) == ("queued", "social")
 
     # Rerunning discovery (from after the website step) never overrides a lead's decision.
     with system_session() as db:
@@ -248,6 +253,17 @@ def test_review_accept_reject_and_manual_add(cipher: PiiCipher) -> None:
     with system_session() as db:
         actions = set(db.scalars(select(AuditLog.action)))
     assert {"profile.accepted", "profile.rejected", "profile.added"} <= actions
+
+
+def _latest_run(customer_id: uuid.UUID) -> tuple[str, str | None]:
+    with system_session() as db:
+        run = db.scalars(
+            select(ResearchRun)
+            .where(ResearchRun.customer_id == customer_id)
+            .order_by(ResearchRun.created_at.desc())
+        ).first()
+        assert run is not None
+        return run.status, run.step
 
 
 def test_profile_review_is_lead_only_and_tenant_scoped(cipher: PiiCipher) -> None:

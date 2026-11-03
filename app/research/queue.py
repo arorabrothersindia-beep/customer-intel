@@ -328,6 +328,18 @@ def refresh_social(db: Session, *, customer: Customer, user_id: uuid.UUID, ip: s
     )  # fmt: skip
 
 
+def requeue_after_profile(
+    db: Session, *, customer: Customer, user_id: uuid.UUID, ip: str | None
+) -> bool:
+    """A lead accepted a profile in Review: collect it, then analysis and the briefing again.
+    Unchanged inputs reuse the earlier analysis and pitch, so a profile with no posts to read
+    costs nothing (Finn accepted 11 profiles and no briefing changed: nothing reran)."""
+    return _rerun_from(
+        db, customer=customer, after_step="social", action="research.after_profile",
+        user_id=user_id, ip=ip,
+    )  # fmt: skip
+
+
 def regenerate_report(
     db: Session, *, customer: Customer, user_id: uuid.UUID, ip: str | None
 ) -> bool:

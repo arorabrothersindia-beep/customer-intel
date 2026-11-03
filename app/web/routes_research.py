@@ -13,6 +13,7 @@ from app.research.queue import (
     failed_customers,
     queue_customers,
     refresh_social,
+    requeue_after_profile,
     set_research_status,
     start_research,
 )
@@ -278,6 +279,10 @@ def profile_review_action(
     except ProfileReviewError as exc:
         db.rollback()
         return _profiles_page(request, db, ctx, str(exc))
+    customer = db.get(Customer, account.customer_id)
+    if action == "accept" and customer is not None:
+        # A run still on its way reads the profile anyway; a finished one continues.
+        requeue_after_profile(db, customer=customer, user_id=ctx.user_id, ip=client_ip(request))
     db.commit()
     back = safe_next(next, "/review/profiles", prefix="/review/profiles")
     return RedirectResponse(with_done(back, f"profile_{action}"), status_code=303)
@@ -312,6 +317,7 @@ def add_profile_action(
     except ProfileReviewError as exc:
         db.rollback()
         return _profiles_page(request, db, ctx, str(exc))
+    requeue_after_profile(db, customer=customer, user_id=ctx.user_id, ip=client_ip(request))
     db.commit()
     return RedirectResponse(
         f"/batches/{customer.batch_id}?done=profile_added#customers", status_code=303
