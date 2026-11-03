@@ -35,7 +35,7 @@
             <span class="rank">{{ "%02d"|format(queue.first + loop.index0) }}</span>
             <span class="who">
               <span class="top"><span class="name">{{ c.trading_name or c.company_name or "(no company name)" }}</span>
-                <span class="place">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}</span>
+                <span class="place">{{ place(c) or "Location unknown" }}</span>
                 {% if c.website_status == "confirmed" and c.website_source == "search" and (c.website_confidence or 1) < 0.97 %}{{ ui.badge("Check website", "orange") }}{% endif %}</span>
               {% set why = ui.fit_reasons(c.priority_parts) %}
               {% if why|trim %}<span class="why">{{ why }}</span>{% endif %}
@@ -93,7 +93,7 @@
     {% if month_spent is not none %}
     <section class="card">
       <h2 class="subtitle">Spend this month</h2>
-      <p class="big-num">Rs {{ "{:,.0f}".format(month_spent) }}</p>
+      <p class="big-num">{{ (month_spent)|inr(0) }}</p>
       {% if auth.role == "admin" %}<a class="small" href="/admin/costs">Costs and failures</a>{% endif %}
     </section>
     {% endif %}

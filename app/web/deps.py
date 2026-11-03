@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.auth.service import AuthContext, resolve_session
 from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
+from app.fmt import inr, local
 from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
 from app.social.urls import platform_name
@@ -145,6 +146,16 @@ def readable(text: str | None) -> str:
     return _PLATFORM_WORDS.sub(lambda m: platform_name(m.group(1)), text)
 
 
+def place(customer: Any) -> str:
+    """Where a customer is, for reading: 'LOS ANGELES' + 'CA' -> 'Los Angeles, CA'. The ERP
+    writes cities in capitals; region and country codes stay as codes."""
+    city = " ".join(
+        w.capitalize() if w.isupper() or w.islower() else w for w in (customer.city or "").split()
+    )
+    area = getattr(customer, "region", None) or customer.country
+    return ", ".join(p for p in (city, area) if p)
+
+
 def day(value: str | dt.datetime | None) -> str:
     """'2025-10-07T…' or a datetime -> '7 Oct 2025'."""
     if not value:
@@ -154,13 +165,17 @@ def day(value: str | dt.datetime | None) -> str:
             value = dt.datetime.fromisoformat(value)
         except ValueError:
             return value[:10]
+    value = local(value) or value
     return f"{value.day} {value:%b %Y}"
 
 
 templates.env.filters["ago"] = ago
 templates.env.filters["readable"] = readable
 templates.env.filters["day"] = day
+templates.env.filters["inr"] = inr
+templates.env.filters["local"] = local  # pyright: ignore[reportArgumentType]
 templates.env.globals["platform_name"] = platform_name  # pyright: ignore[reportArgumentType]
+templates.env.globals["place"] = place  # pyright: ignore[reportArgumentType]
 templates.env.globals["home_for"] = home_for  # pyright: ignore[reportArgumentType]
 templates.env.globals["done_message"] = done_message  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly

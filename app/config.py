@@ -56,6 +56,8 @@ class Settings(BaseSettings):
 
     app_env: Literal["dev", "test", "prod"] = "dev"
     log_level: str = "INFO"
+    # Times on screen are shown in this zone (stored times stay UTC). India by default.
+    display_timezone: str = "Asia/Kolkata"
     database_url: PostgresDsn = PostgresDsn(
         "postgresql+psycopg://customer_intel:customer_intel@127.0.0.1:5433/customer_intel"
     )

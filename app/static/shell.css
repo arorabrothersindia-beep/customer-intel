@@ -113,3 +113,8 @@
 @media (prefers-reduced-motion: reduce) {
   .app-shell, .sidebar, .sb-item, .sb-group > summary .icon { transition: none; }
 }
+
+@media (pointer: coarse) {
+  .sb-item { height: 44px; }
+  .sb-group > summary { min-height: 44px; }
+}

@@ -50,7 +50,7 @@
         <a href="/review/websites">{{ ui.icon("inbox") }}<span><b>{{ review_waiting }} waiting for your decision</b><span class="tiny muted">Websites and social profiles to check</span></span></a>
         {% endif %}
         {% if budget_alert %}
-        <a href="{{ '/admin/settings' if auth.role == 'admin' else '#' }}">{{ ui.icon("alert") }}<span><b>{{ budget_alert.pct }}% of this month's budget used</b><span class="tiny muted">Rs {{ "{:,.0f}".format(budget_alert.spent) }} of Rs {{ "{:,.0f}".format(budget_alert.budget) }}</span></span></a>
+        <a href="{{ '/admin/settings' if auth.role == 'admin' else '#' }}">{{ ui.icon("alert") }}<span><b>{{ budget_alert.pct }}% of this month's budget used</b><span class="tiny muted">{{ (budget_alert.spent)|inr(0) }} of {{ (budget_alert.budget)|inr(0) }}</span></span></a>
         {% endif %}
         {% if not alerts %}<p class="tiny muted notify-empty">Nothing new. Decisions and budget warnings show up here.</p>{% endif %}
       </div>
@@ -79,7 +79,7 @@
 {% if done %}{{ ui.notice(done, "success") }}{% endif %}
 {% if budget_alert %}
 <div class="notice {{ 'error' if budget_alert.stopped else 'warning' }}" role="status">{{ ui.icon("alert") }}
-  <p>{% if budget_alert.stopped %}This month's research budget is used up (Rs {{ "{:,.0f}".format(budget_alert.spent) }} of Rs {{ "{:,.0f}".format(budget_alert.budget) }}). Research is paused until next month or until the budget is raised.{% else %}Rs {{ "{:,.0f}".format(budget_alert.spent) }} of this month's Rs {{ "{:,.0f}".format(budget_alert.budget) }} research budget is used ({{ budget_alert.pct }}%). Research pauses at 100%.{% endif %}
+  <p>{% if budget_alert.stopped %}This month's research budget is used up ({{ (budget_alert.spent)|inr(0) }} of {{ (budget_alert.budget)|inr(0) }}). Research is paused until next month or until the budget is raised.{% else %}{{ (budget_alert.spent)|inr(0) }} of this month's {{ (budget_alert.budget)|inr(0) }} research budget is used ({{ budget_alert.pct }}%). Research pauses at 100%.{% endif %}
   {% if auth.role == "admin" %}<a href="/admin/settings">Adjust budget</a>{% endif %}</p>
 </div>
 {% endif %}

@@ -21,6 +21,7 @@ from app import audit
 from app.config import Settings, get_settings
 from app.crawl.fetcher import PageFetcher
 from app.db.session import system_session, tenant_session
+from app.fmt import inr
 from app.llm.router import AwaitingBatchError, BudgetExhaustedError, Router
 from app.models import (
     Customer,
@@ -201,7 +202,7 @@ def set_research_status(
     if action == "resume" and new_cap is not None:
         spent = batch_spent(db, batch)
         if new_cap <= spent:
-            raise BatchControlError(f"Set a limit above the Rs {spent:.2f} already spent")
+            raise BatchControlError(f"Set a limit above the {inr(spent)} already spent")
         audit.record(
             db,
             tenant_id=batch.tenant_id,
@@ -525,13 +526,13 @@ def _run_steps(
             return
         if _budget_exhausted(db, batch):
             _pause_for_budget(
-                db, run, batch, f"Spending limit of Rs {batch.budget_cap_inr} reached"
+                db, run, batch, f"Spending limit of {inr(batch.budget_cap_inr, 0)} reached"
             )
             return
         tenant = db.get(Tenant, run.tenant_id)
         if tenant is not None and check_month(db, tenant, settings.monthly_budget_warn_ratio):
             _pause_for_budget(
-                db, run, batch, f"Monthly budget of Rs {tenant.monthly_budget_inr} reached"
+                db, run, batch, f"Monthly budget of {inr(tenant.monthly_budget_inr, 0)} reached"
             )
             return
         db.commit()  # keep a just-raised 80% warning even if the step rolls back

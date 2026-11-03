@@ -556,8 +556,12 @@ details.disclosure[open] > .disclosure-body { animation: rise 260ms var(--ease);
 .fact .quote { margin: 8px 0 0 36px; padding-left: 14px; border-left: 2px solid var(--hairline); color: var(--ink-2);
                font-size: 14px; }
 .fact .quote a { font-size: 13px; }
-.fact .rate { margin: 8px 0 0 36px; display: flex; gap: 4px; align-items: center; }
-.fact .rate .tiny { margin-right: 6px; }
+.fact .rate { margin: 6px 0 0 36px; }
+.fact .rate > summary { display: inline-flex; list-style: none; cursor: pointer; color: var(--ink-2); padding: 2px 0; }
+.fact .rate > summary::-webkit-details-marker { display: none; }
+.fact .rate > summary:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.fact .rate[open] > summary { color: var(--ink); }
+.fact .rate form { display: flex; gap: 4px; align-items: center; margin-top: 6px; }
 
 .chip { font: inherit; font-size: 12.5px; min-height: 28px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border);
         background: var(--surface); color: var(--ink-2); cursor: pointer; transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
@@ -942,3 +946,16 @@ a.kpi:hover { border-color: #d4d4d4; color: var(--ink); text-decoration: none; }
 .trend.green { color: var(--green); }
 .trend.red { color: var(--red); }
 .fit-parts b { color: var(--green); }
+.legend-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.privacy-block { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
+.privacy-block > summary { display: inline-flex; }
+
+/* Touch screens: every control is at least 44px tall (WCAG 2.5.5); desktop keeps its density. */
+@media (pointer: coarse) {
+  .btn, .btn.small, .iconbtn, .chip, .filter-tabs a, .segmented a, .menu-panel a, .menu-panel button,
+  input[type="text"], input[type="email"], input[type="password"], input[type="url"], input[type="search"],
+  input[type="number"], input:not([type]), select, input.small-input, select.small-input { min-height: 44px; }
+  .iconbtn { width: 44px; height: 44px; }
+  .fact .rate > summary, .textlink { min-height: 44px; align-items: center; }
+  table.data td.pick input, table.data th.pick input, .check input { width: 22px; height: 22px; }
+}

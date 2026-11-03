@@ -262,7 +262,7 @@ def test_budget_cap_pauses_batch_and_blocks_resume() -> None:
 
     status, note = _batch_status(batch_id)
     assert status == "paused"
-    assert note == "Spending limit of Rs 10.00 reached"
+    assert note == "Spending limit of ₹10 reached"
     # The cap is checked before every step; a step already started finishes, so spend may
     # exceed the cap by at most one step's cost: Rs 9 before customer 2's last step -> Rs 12.
     assert _statuses(batch_id) == Counter({"done": 2, "queued": 3})
@@ -275,7 +275,7 @@ def test_budget_cap_pauses_batch_and_blocks_resume() -> None:
     with tenant_session(seed.tenant_id) as db:
         batch = db.get(ImportBatch, batch_id)
         assert batch is not None
-        with pytest.raises(BatchControlError, match=r"above the Rs 12.00 already spent"):
+        with pytest.raises(BatchControlError, match=r"above the ₹12.00 already spent"):
             set_research_status(db, batch=batch, action="resume", user_id=seed.admin_id,
                                 ip=None, new_cap=Decimal("11"))  # fmt: skip
         set_research_status(db, batch=batch, action="resume", user_id=seed.admin_id,

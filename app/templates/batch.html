@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}{{ batch.file_name }} · Customer Intelligence{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/batches", "Lists"), (none, batch.file_name)]) }}{% endblock %}
 {% block head %}{% if batch.research_status == "running" %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}{% endblock %}
 {% set finished = namespace(n=0, total=0) %}
 {% for status, n in run_counts.items() %}{% set finished.total = finished.total + n %}{% if status in ("done", "partial", "review", "failed", "cancelled") %}{% set finished.n = finished.n + n %}{% endif %}{% endfor %}
@@ -13,7 +14,7 @@
 <header class="list-head intro">
   <div style="min-width:0">
     <div class="title-row"><h1>{{ batch.file_name }}</h1>{{ ui.research_badge(batch.research_status) }}</div>
-    <p class="small muted" style="margin:6px 0 0">{{ "{:,}".format(batch.row_count) }} customer{{ "s" if batch.row_count != 1 }} · uploaded {{ ui.when(batch.created_at, time=false) }}{% if uploader %} by {{ uploader }}{% endif %}{% if finished.total %} · Rs {{ "%.2f"|format(spent) }} spent{% if ready_n %}, Rs {{ "%.2f"|format(spent / finished.total) }} per customer{% endif %}{% endif %}</p>
+    <p class="small muted" style="margin:6px 0 0">{{ "{:,}".format(batch.row_count) }} customer{{ "s" if batch.row_count != 1 }} · uploaded {{ ui.when(batch.created_at, time=false) }}{% if uploader %} by {{ uploader }}{% endif %}{% if finished.total %} · {{ (spent)|inr(2) }} spent{% if ready_n %}, {{ (spent / finished.total)|inr(2) }} per customer{% endif %}{% endif %}</p>
   </div>
   {% if can_edit %}
   <div class="actions">
@@ -52,7 +53,7 @@
         <p class="headline-num"><span data-progress-count>{{ finished.n }}</span> <small>of {{ finished.total }} done</small></p>
         <div class="figures">
           {% if minutes_left %}<p class="small muted">Time left<b class="ink">about {{ minutes_left }} min</b></p>{% endif %}
-          <p class="small muted">Spent so far<b class="ink"><span data-progress-spent>Rs {{ "%.2f"|format(spent) }}</span>{% if batch.budget_cap_inr %} <span class="small muted">of Rs {{ batch.budget_cap_inr }} limit</span>{% endif %}</b></p>
+          <p class="small muted">Spent so far<b class="ink"><span data-progress-spent>{{ (spent)|inr(2) }}</span>{% if batch.budget_cap_inr %} <span class="small muted">of {{ batch.budget_cap_inr|inr(0) }} limit</span>{% endif %}</b></p>
         </div>
       </div>
       <div class="run-bar" data-progress-bar role="progressbar" aria-valuemin="0" aria-valuemax="{{ finished.total }}" aria-valuenow="{{ finished.n }}" aria-label="Customers researched">
@@ -63,7 +64,7 @@
         <span><i style="background:var(--warning)"></i><span data-count="review">{{ needs_review }}</span>&nbsp;waiting for your decision</span>
         <span><i style="background:#d9dce2"></i><span data-count="todo">{{ finished.total - finished.n }}</span>&nbsp;still to do</span>
       </div>
-      <p class="visually-hidden" role="status" aria-atomic="true" data-progress-text>{{ finished.n }} of {{ finished.total }} customers researched · Rs {{ "%.2f"|format(spent) }} spent</p>
+      <p class="visually-hidden" role="status" aria-atomic="true" data-progress-text>{{ finished.n }} of {{ finished.total }} customers researched · {{ (spent)|inr(2) }} spent</p>
       <div class="notice info" data-progress-new hidden style="margin:16px 0 0"><p><span data-progress-new-text></span> <button type="button" class="textlink" data-progress-reload>Show them</button></p></div>
       {% elif batch.status == "imported" %}
       <h3 class="title">{{ "{:,}".format(not_yet_researched) }} customer{{ "s are" if not_yet_researched != 1 else " is" }} ready to research</h3>
@@ -86,11 +87,11 @@
         {% set e = cost_estimate %}
         <div class="estimate" aria-label="Cost estimate">
           {% if e and e.expected_inr is not none %}
-          <p><b class="num">About Rs {{ "{:,.0f}".format(e.expected_inr) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
-          <p class="small muted">Rs {{ "%.2f"|format(e.per_customer_inr) }} each on average over {{ "your last researched customer" if e.based_on == 1 else "your last " ~ e.based_on ~ " researched" }}. At most Rs {{ "{:,.0f}".format(e.worst_inr) }} (limit of Rs {{ per_customer_cap }} per customer).</p>
+          <p><b class="num">About {{ (e.expected_inr)|inr(0) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
+          <p class="small muted">{{ (e.per_customer_inr)|inr(2) }} each on average over {{ "your last researched customer" if e.based_on == 1 else "your last " ~ e.based_on ~ " researched" }}. At most {{ (e.worst_inr)|inr(0) }} (limit of {{ per_customer_cap|inr(0) }} per customer).</p>
           {% elif e %}
-          <p><b class="num">At most Rs {{ "{:,.0f}".format(e.worst_inr) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
-          <p class="small muted">No cost history yet, so this assumes the limit of Rs {{ per_customer_cap }} per customer. Most cost far less.</p>
+          <p><b class="num">At most {{ (e.worst_inr)|inr(0) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
+          <p class="small muted">No cost history yet, so this assumes the limit of {{ per_customer_cap|inr(0) }} per customer. Most cost far less.</p>
           {% endif %}
         </div>
         <label class="field"><span>Spending limit for this list</span>
@@ -114,7 +115,7 @@
         <label class="field"><span>New spending limit (Rs)</span>
           <input id="new-cap" name="budget_cap_inr" inputmode="decimal" required placeholder="More than {{ "%.0f"|format(spent) }}"
                  value="{{ "%.0f"|format(batch.budget_cap_inr * 2) }}">
-          <span class="hint">Rs {{ "%.2f"|format(spent) }} spent so far. Research continues until the new limit.</span></label>
+          <span class="hint">{{ (spent)|inr(2) }} spent so far. Research continues until the new limit.</span></label>
         <button class="btn block">{{ ui.icon("play") }}Raise limit and resume</button>
       </form>
       {% endif %}
@@ -180,7 +181,7 @@
         {% for c in board.ready.customers %}
         <a class="kcard" href="/customers/{{ c.id }}/report">
           <span class="top"><b>{{ c.company_name or "(no company name)" }}</b><span class="score">{{ c.priority_score if c.priority_score is not none else "–" }}</span></span>
-          <span class="meta">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}</span>
+          <span class="meta">{{ place(c) or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}</span>
           {% set why = ui.fit_reasons(c.priority_parts) %}{% if why|trim %}<span class="why">{{ why }}</span>{% endif %}
           <span style="display:block;margin-top:10px">{% if c.website_status == "confirmed" %}{{ ui.badge("Website confirmed", "green") }}{% else %}{{ ui.badge("From your record only") }}{% endif %}</span>
         </a>
@@ -226,7 +227,7 @@
               {% for x in (a, b) %}
               <div>
                 <span class="primary">{{ x.company_name or "(no company)" }}</span>
-                <span class="small muted" style="display:block">Row {{ x.source_row }} · {{ [x.city, x.country]|select|join(", ") or "no location" }}</span>
+                <span class="small muted" style="display:block">Row {{ x.source_row }} · {{ place(x) or "no location" }}</span>
                 <span class="small muted" style="display:block">{{ x.business_domain or x.website_url or "no website" }} · quality {{ x.quality_score }}</span>
               </div>
               {% endfor %}

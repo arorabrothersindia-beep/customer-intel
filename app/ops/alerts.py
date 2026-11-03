@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.fmt import inr
 from app.models import Alert, IntegrityCheck, LLMCall, ProviderCall, RunStep, Tenant
 from app.ops.costs import queue_state
 from app.research.budget import month_spent
@@ -134,7 +135,7 @@ def _budget_rules(db: Session, settings: Settings) -> list[Firing]:
             Firing(
                 f"budget:{tenant.id}",
                 f"Workspace {name} has used {details['pct']}% of its monthly budget "
-                f"(Rs {spent:.2f} of Rs {budget:.2f})",
+                f"({inr(spent)} of {inr(budget)})",
                 details,
             )
         )

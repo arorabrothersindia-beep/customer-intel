@@ -271,7 +271,7 @@ def _batch_state() -> tuple[str, str | None, str]:
         # Rs 0.10 left: the queue lets the step start, the router's estimate stops the call.
         ("9.90", "Monthly budget reached"),
         # Fully spent: the queue stops before the step.
-        ("10", "Monthly budget of Rs 10.00 reached"),
+        ("10", "Monthly budget of ₹10 reached"),
     ],
 )
 def test_monthly_budget_pauses_the_batch(cipher: PiiCipher, spent: str, note: str) -> None:

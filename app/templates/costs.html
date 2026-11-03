@@ -13,7 +13,7 @@
     <td class="right num">{{ "{:,}".format(u.errors) }}</td>
     <td class="right">{{ rate(u) }}</td>
     {% if tokens %}<td class="right num">{{ "{:,}".format(u.input_tokens) }}</td><td class="right num">{{ "{:,}".format(u.output_tokens) }}</td>{% endif %}
-    <td class="right num">Rs {{ "%.2f" | format(u.cost_inr) }}</td>
+    <td class="right num">{{ (u.cost_inr)|inr(2) }}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
 {%- endmacro %}
@@ -28,7 +28,7 @@
 
 {% set age = c.queue.age_minutes(c.now) %}
 <div class="stats">
-  <div class="stat"><b>Rs {{ "%.2f" | format(c.total.cost_inr) }}</b><span>Spent</span></div>
+  <div class="stat"><b>{{ (c.total.cost_inr)|inr(2) }}</b><span>Spent</span></div>
   <div class="stat"><b>{{ "{:,}".format(c.total.calls) }}</b><span>Model and source calls</span></div>
   <div class="stat {{ 'attention' if c.total.errors and c.total.ratio >= settings.alert_fetch_error_ratio }}"><b>{{ "%.1f" | format(c.total.ratio * 100) }}%</b><span>Calls failed</span></div>
   <div class="stat {{ 'attention' if age is not none and age >= settings.alert_queue_age_minutes }}"><b>{{ age if age is not none else "–" }}{% if age is not none %} min{% endif %}</b><span>Oldest waiting ({{ c.queue.ready }} ready, {{ c.queue.queued }} queued)</span></div>

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}Run trace · Customer Intelligence{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/admin/costs", "Costs and failures"), (none, "Run trace")]) }}{% endblock %}
 {% block localnav %}
 <nav class="localnav" aria-label="Run">
   <div class="bar"><span class="crumb"><a href="/admin/health">System health</a> ›</span><h1>{{ customer.company_name if customer else "Deleted customer" }}</h1></div>
@@ -9,7 +10,7 @@
 {% block content %}
 <header class="page-head intro">
   <h2 class="headline">Research run</h2>
-  <div class="row" style="margin-top:14px">{{ ui.run_badge(run.status) }}<span class="muted">Attempt {{ run.attempts }} · Rs {{ "%.2f" | format(run.cost_inr) }}</span></div>
+  <div class="row" style="margin-top:14px">{{ ui.run_badge(run.status) }}<span class="muted">Attempt {{ run.attempts }} · {{ (run.cost_inr)|inr(2) }}</span></div>
   {% if run.error %}<div style="margin-top:16px">{{ ui.notice(run.error, "error") }}</div>{% endif %}
 </header>
 <section aria-labelledby="t-steps">
@@ -19,7 +20,7 @@
     <tbody>
     {% for st in steps %}<tr><td class="num">{{ st.started_at.strftime("%d %b %H:%M:%S") }}</td><td>{{ st.step|capitalize }}</td><td class="right num">{{ st.attempt }}</td>
       <td>{{ ui.badge(st.outcome|capitalize, {"ok": "green", "failed": "red"}.get(st.outcome, "orange")) }}</td>
-      <td class="right num">{{ "%.1f" | format(st.duration_ms / 1000) }} s</td><td class="right num">Rs {{ "%.2f" | format(st.cost_inr) }}</td><td class="right num">{{ st.gaps }}</td><td>{{ st.error_kind or "" }}</td></tr>
+      <td class="right num">{{ "%.1f" | format(st.duration_ms / 1000) }} s</td><td class="right num">{{ (st.cost_inr)|inr(2) }}</td><td class="right num">{{ st.gaps }}</td><td>{{ st.error_kind or "" }}</td></tr>
     {% else %}<tr><td colspan="8" class="muted">No steps recorded.</td></tr>{% endfor %}
     </tbody>
   </table></div>
@@ -29,7 +30,7 @@
   <div class="table-wrap"><table class="data">
     <thead><tr><th data-sort="text">Platform</th><th data-sort="text">Source</th><th data-sort="text">Operation</th><th class="right" data-sort="num">Results</th><th data-sort="text">Status</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th></tr></thead>
     <tbody>
-    {% for c in provider_calls %}<tr><td>{{ platform_name(c.platform) }}</td><td>{{ c.adapter }}</td><td>{{ c.operation }}</td><td class="right num">{{ c.results }}</td><td>{{ c.status }}{% if c.error_kind %} ({{ c.error_kind }}){% endif %}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
+    {% for c in provider_calls %}<tr><td>{{ platform_name(c.platform) }}</td><td>{{ c.adapter }}</td><td>{{ c.operation }}</td><td class="right num">{{ c.results }}</td><td>{{ c.status }}{% if c.error_kind %} ({{ c.error_kind }}){% endif %}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">{{ (c.cost_inr)|inr(2) }}</td></tr>
     {% else %}<tr><td colspan="7" class="muted">None.</td></tr>{% endfor %}
     </tbody>
   </table></div>
@@ -39,7 +40,7 @@
   <div class="table-wrap"><table class="data">
     <thead><tr><th data-sort="text">Task</th><th data-sort="text">Model</th><th class="right" data-sort="num">Tokens in / out</th><th data-sort="text">Status</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th></tr></thead>
     <tbody>
-    {% for c in llm_calls %}<tr><td>{{ c.task|capitalize }}</td><td>{{ c.model }}</td><td class="right num">{{ c.input_tokens }} / {{ c.output_tokens }}</td><td>{{ c.status }}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">Rs {{ "%.2f" | format(c.cost_inr) }}</td></tr>
+    {% for c in llm_calls %}<tr><td>{{ c.task|capitalize }}</td><td>{{ c.model }}</td><td class="right num">{{ c.input_tokens }} / {{ c.output_tokens }}</td><td>{{ c.status }}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">{{ (c.cost_inr)|inr(2) }}</td></tr>
     {% else %}<tr><td colspan="6" class="muted">None.</td></tr>{% endfor %}
     </tbody>
   </table></div>

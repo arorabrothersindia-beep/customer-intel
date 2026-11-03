@@ -31,7 +31,7 @@
           <dl>
             <dt>Name</dt><dd><b>{{ c.company_name or "(no company name)" }}</b></dd>
             {% if c.external_ref %}<dt>A/c ID</dt><dd class="mono">{{ c.external_ref }}</dd>{% endif %}
-            <dt>Place</dt><dd>{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}</dd>
+            <dt>Place</dt><dd>{{ place(c) or "Location unknown" }}</dd>
             {% if c.segment %}<dt>Segment</dt><dd>{{ c.segment }}</dd>{% endif %}
             <dt>List</dt><dd>{{ list_names.get(c.batch_id, "list") }}, row {{ c.source_row }}</dd>
           </dl>

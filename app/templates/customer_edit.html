@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}Edit {{ customer.company_name or "customer" }} · Customer Intelligence{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/customers", "Customers"), (none, "Edit " ~ (customer.company_name or "customer"))]) }}{% endblock %}
 {% block page_class %}narrow{% endblock %}
 {% block content %}
 <header class="page-head intro">

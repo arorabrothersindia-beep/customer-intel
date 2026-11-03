@@ -34,10 +34,10 @@
   </a>
   <div class="kpi">
     <span class="kpi-label">Spent this month</span>
-    <b class="kpi-value">Rs {{ "{:,.2f}".format(d.spent) }}</b>
+    <b class="kpi-value">{{ (d.spent)|inr(2) }}</b>
     {% if d.budget > 0 %}
     <span class="meter {{ 'warning' if d.budget_pct >= 80 }}" role="img" aria-label="{{ '%.1f'|format(d.budget_pct) }}% of the budget used"><i style="width: {{ [d.budget_pct, 100]|min|round(1) }}%"></i></span>
-    <span class="kpi-note">of Rs {{ "{:,.0f}".format(d.budget) }} budget{% if d.customers %} · Rs {{ "{:,.2f}".format(d.spent / d.customers) }} per customer{% endif %}</span>
+    <span class="kpi-note">of {{ (d.budget)|inr(0) }} budget{% if d.customers %} · {{ (d.spent / d.customers)|inr(2) }} per customer{% endif %}</span>
     {% else %}<span class="kpi-note">No monthly budget set</span>{% endif %}
   </div>
 </section>
@@ -83,7 +83,7 @@
     <p class="legend"><span><i style="background: var(--accent)"></i>Customers</span><span><i style="background: var(--success)"></i>Strong fit (60+)</span></p>
   </figure>
   <figure class="card dash-chart" aria-labelledby="spend-title">
-    <div class="dash-card-head"><h2 class="subtitle" id="spend-title">Research spend per day</h2><span class="small muted">Last {{ d.spend.rows|length }} days · Rs {{ "{:,.2f}".format(d.spend_total) }}</span></div>
+    <div class="dash-card-head"><h2 class="subtitle" id="spend-title">Research spend per day</h2><span class="small muted">Last {{ d.spend.rows|length }} days · {{ (d.spend_total)|inr(2) }}</span></div>
     {{ charts.bars(d.spend, "Research spend per day") }}
     <p class="legend"><span><i style="background: var(--accent)"></i>AI and searches, Rs</span>{% if auth.role == "admin" %}<a href="/admin/costs">Costs and failures</a>{% endif %}</p>
   </figure>

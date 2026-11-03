@@ -5,8 +5,9 @@ import datetime as dt
 
 import pytest
 
+from app.fmt import inr, local
 from app.social.urls import platform_name
-from app.web.deps import day, readable
+from app.web.deps import day, place, readable
 
 
 @pytest.mark.parametrize(
@@ -38,3 +39,38 @@ def test_day_reads_iso_text_and_datetimes() -> None:
     assert day(dt.datetime(2026, 11, 3, tzinfo=dt.UTC)) == "3 Nov 2026"
     assert day(None) == ""
     assert day("not a date") == "not a date"
+
+
+@pytest.mark.parametrize(
+    ("value", "places", "shown"),
+    [
+        (0, 2, "₹0.00"),
+        (12.5, 2, "₹12.50"),
+        (5000, 0, "₹5,000"),
+        (100000, 0, "₹1,00,000"),
+        ("12345678.5", 2, "₹1,23,45,678.50"),
+        (-950, 0, "-₹950"),
+        (None, 2, "₹0.00"),
+    ],
+)
+def test_rupees_use_indian_grouping(value: object, places: int, shown: str) -> None:
+    assert inr(value, places) == shown  # pyright: ignore[reportArgumentType]
+
+
+def test_times_show_in_india_time() -> None:
+    shown = local(dt.datetime(2026, 11, 3, 17, 15, tzinfo=dt.UTC))
+    assert shown is not None
+    assert (shown.hour, shown.minute) == (22, 45)
+    # 20:00 UTC is past midnight in India
+    assert day(dt.datetime(2026, 11, 3, 20, 0, tzinfo=dt.UTC)) == "4 Nov 2026"
+
+
+def test_place_tidies_erp_capitals() -> None:
+    class Row:
+        def __init__(self, city: str | None, region: str | None, country: str | None) -> None:
+            self.city, self.region, self.country = city, region, country
+
+    assert place(Row("LOS ANGELES", "CA", "US")) == "Los Angeles, CA"
+    assert place(Row("LONDON", None, "GB")) == "London, GB"
+    assert place(Row("McAllen", "TX", "US")) == "McAllen, TX"
+    assert place(Row(None, None, "US")) == "US"

@@ -16,6 +16,7 @@ from decimal import Decimal
 from sqlalchemy import ColumnElement, exists, func, select
 from sqlalchemy.orm import Session
 
+from app.fmt import inr
 from app.models import (
     AuditLog,
     Customer,
@@ -344,8 +345,8 @@ def spend_chart(days: Sequence[tuple[dt.date, Decimal]]) -> Chart:
             y if h >= 2 else PLOT_BOTTOM - 2,
             w,
             h if h >= 2 else 2,
-            f"Rs {v:,.2f}",
-            f"{day.day} {day:%b}: Rs {v:,.2f}",
+            inr(v),
+            f"{day.day} {day:%b}: {inr(v)}",
             "accent" if v > 0 else "empty",
         )
         for (x, y, w, h), v, (day, _) in zip(_bars(values, top, 0.55), values, days, strict=True)
@@ -358,7 +359,7 @@ def spend_chart(days: Sequence[tuple[dt.date, Decimal]]) -> Chart:
         label=(
             f"Research spend per day over {len(days)} days"
             + (
-                f", highest Rs {values[busiest]:,.2f} on {peak.day} {peak:%b}"
+                f", highest {inr(values[busiest])} on {peak.day} {peak:%b}"
                 if peak and any(values)
                 else ", none"
             )
@@ -367,7 +368,7 @@ def spend_chart(days: Sequence[tuple[dt.date, Decimal]]) -> Chart:
         grid=_axis(top),
         x_labels=[(bars[i].x + bars[i].w / 2, f"{days[i][0].day} {days[i][0]:%b}") for i in picks],
         show_values=False,
-        rows=[(f"{d.day} {d:%b}", f"Rs {v:,.2f}") for d, v in days],
+        rows=[(f"{d.day} {d:%b}", inr(v)) for d, v in days],
     )
 
 

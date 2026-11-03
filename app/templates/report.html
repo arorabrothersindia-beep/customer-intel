@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}{{ v.customer.company_name or "Customer" }} · Briefing{% endblock %}
+{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [(none, v.customer.company_name or "Customer")]) }}{% endblock %}
 {% macro refs(numbers) %}{% for n in numbers %}<a class="src" href="#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
 
 {% block content %}
@@ -15,7 +16,7 @@
     {% for r in around.rail %}
     <a href="/customers/{{ r.id }}/report" {% if r.id == c.id %}aria-current="page"{% endif %}>
       <span class="n">{{ r.priority_score if r.priority_score is not none else "–" }}</span>
-      <span class="who"><b>{{ r.company_name or "(no company name)" }}</b><span>{{ [r.city, r.country]|select|join(", ") or "Location unknown" }}</span></span>
+      <span class="who"><b>{{ r.company_name or "(no company name)" }}</b><span>{{ place(r) or "Location unknown" }}</span></span>
     </a>
     {% endfor %}
     {% if batch %}<a class="small" href="/queue?list={{ batch.id }}" style="justify-content:center;color:var(--blue)">Whole queue</a>{% endif %}
@@ -34,7 +35,7 @@
           </div>
           <p class="meta">
             {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
-            {{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}
+            {{ place(c) or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}
             · Version {{ v.report.version }}, written {{ v.report.created_at|ago }} · facts researched {{ v.run.created_at|ago }}
           </p>
         </div>
@@ -46,6 +47,7 @@
               {% set vq = ("?version=" ~ v.report.version) if v.report.version != latest_version else "" %}
               <a href="/customers/{{ c.id }}/report.pdf{{ vq }}">{{ ui.icon("doc") }}PDF</a>
               <a href="/customers/{{ c.id }}/report.docx{{ vq }}">{{ ui.icon("doc") }}Word document</a>
+              {% if auth.role == "admin" %}<hr><a href="#privacy">{{ ui.icon("shield") }}Privacy and data requests</a>{% endif %}
             </div>
           </details>
           <a class="btn accent" href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Start call</a>
@@ -165,12 +167,6 @@ If they say:
             <ul class="fit-parts">{% for p in parts %}<li><span>{{ p.reason|readable|capitalize }}</span><b>+{{ p.points }}</b></li>{% endfor %}</ul>
           </section>
           {% endif %}
-          <section class="card compact">
-            <h3 class="subtitle" style="margin-bottom:6px">How to read this</h3>
-            <p class="small" style="margin-bottom:8px">Every fact comes from the customer's own website, posts or your record, and the numbered tags link to it.</p>
-            <p class="small" style="margin-bottom:6px">{{ ui.badge("Verified", "green") }} Quoted word for word and checked.</p>
-            <p class="small" style="margin:0">{{ ui.badge("Inferred", "orange") }} Suggested by the text or an image. Never used alone in the pitch.</p>
-          </section>
         </aside>
       </div>
       {% else %}
@@ -237,7 +233,7 @@ If they say:
     {% endif %}
 
     <section id="facts" class="briefing-section" aria-labelledby="facts-title">
-      <div class="section-head"><h2 id="facts-title" class="title">Facts we checked</h2><p class="small muted">Each one is quoted from its source</p></div>
+      <div class="section-head"><h2 id="facts-title" class="title">Facts we checked</h2><p class="small muted legend-line">{{ ui.badge("Verified", "green") }} quoted word for word and checked · {{ ui.badge("Inferred", "orange") }} suggested by text or an image, never used alone in the pitch</p></div>
       {% set field_icons = {"Products": "box", "Services": "gear", "Target markets": "target", "Recent activity": "pulse",
                              "Locations": "pin", "Positioning": "shield", "Content themes": "message",
                              "Certifications": "check-circle", "Sales channels": "list"} %}
@@ -267,11 +263,13 @@ If they say:
               <p class="quote">{% if e.quote %}“{{ e.quote }}”{% else %}Image: {{ e.image_description }}{% endif %}
                 <br>{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ e.label }}</a>{% else %}<span class="tiny">{{ e.label }}</span>{% endif %}{% if e.kind == "page" and e.date %}<span class="tiny muted"> · read {{ ui.when(e.date, time=false) }}</span>{% endif %}</p>
               {% endfor %}
-              <form class="rate" method="post" action="/feedback">
-                {{ ui.csrf() }}<input type="hidden" name="claim_id" value="{{ cl.id }}">
-                <span class="tiny muted">Is this right?</span>
-                {% for verdict, label in (("useful", "Useful"), ("wrong", "Wrong"), ("outdated", "Outdated")) %}<button class="chip" name="verdict" value="{{ verdict }}">{{ label }}</button>{% endfor %}
-              </form>
+              <details class="rate">
+                <summary class="tiny">Rate this fact</summary>
+                <form method="post" action="/feedback">
+                  {{ ui.csrf() }}<input type="hidden" name="claim_id" value="{{ cl.id }}">
+                  {% for verdict, label in (("useful", "Useful"), ("wrong", "Wrong"), ("outdated", "Outdated")) %}<button class="chip" name="verdict" value="{{ verdict }}">{{ label }}</button>{% endfor %}
+                </form>
+              </details>
             </li>
           {% endfor %}
           </ul>
@@ -350,9 +348,9 @@ If they say:
     {% endif %}
 
     {% if auth.role == "admin" %}
-    <section id="privacy" class="briefing-section" aria-labelledby="privacy-title">
-      <div class="section-head"><h2 id="privacy-title" class="title">Privacy</h2></div>
-      <div class="tile">
+    <details id="privacy" class="briefing-section disclosure privacy-block">
+      <summary class="small muted">{{ ui.icon("chevron-right") }}Privacy and data requests for this customer</summary>
+      <div class="tile disclosure-body" style="margin-top:12px">
         <div class="grid-2" style="align-items:start">
           <div>
             <h3 class="subtitle">Export everything held</h3>
@@ -369,7 +367,7 @@ If they say:
           </form>
         </div>
       </div>
-    </section>
+    </details>
     {% endif %}
   </div>
 </div>

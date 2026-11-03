@@ -179,5 +179,5 @@ def test_spend_days_without_spend_still_show_as_a_stub() -> None:
     days = [(start + dt.timedelta(days=i), Decimal(v)) for i, v in enumerate(["0", "12.5", "0"])]
     chart = spend_chart(days)
     assert [b.tone for b in chart.bars] == ["empty", "accent", "empty"]
-    assert chart.rows[1] == ("2 Nov", "Rs 12.50")
-    assert "highest Rs 12.50 on 2 Nov" in chart.label
+    assert chart.rows[1] == ("2 Nov", "₹12.50")
+    assert "highest ₹12.50 on 2 Nov" in chart.label

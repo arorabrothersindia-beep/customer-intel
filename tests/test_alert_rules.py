@@ -107,7 +107,7 @@ def test_budget_alert_at_warning_share_and_again_when_used_up() -> None:
     with system_session() as db:
         firing = {f.key: f for f in alerts.check_rules(db, get_settings(), _now())}
     warn = firing[f"budget:{seed.tenant_id}"]
-    assert "used 80% of its monthly budget (Rs 80.00 of Rs 100.00)" in warn.message
+    assert "used 80% of its monthly budget (₹80.00 of ₹100.00)" in warn.message
     assert warn.details == {"spent_inr": 80.0, "budget_inr": 100.0, "pct": 80}
 
     _spend(seed, "25")

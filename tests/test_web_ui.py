@@ -276,14 +276,14 @@ def test_cost_estimate_raise_limit_and_budget_banner() -> None:
     first = make_batch(seed, 2)
     client = _signed_in(seed.admin_email)
     page = client.get(f"/batches/{first}").text
-    assert "At most Rs 30" in page  # 2 customers x Rs 15 default cap, no history yet
+    assert "At most ₹30" in page  # 2 customers x Rs 15 default cap, no history yet
 
     start_batch(seed, first)
     drain_steps(counting_steps(Counter(), cost=Decimal("2")))  # Rs 4 per customer
     second = make_batch(seed, 10)
     page = client.get(f"/batches/{second}").text
-    assert "About Rs 40" in page
-    assert "Rs 4.00 each on average over your last 2 researched" in page
+    assert "About ₹40" in page
+    assert "₹4.00 each on average over your last 2 researched" in page
 
     start_batch(seed, second, cap=Decimal("5"))
     drain_steps(counting_steps(Counter(), cost=Decimal("2")))
@@ -299,7 +299,7 @@ def test_cost_estimate_raise_limit_and_budget_banner() -> None:
                             latency_ms=1, status="ok"))  # fmt: skip
         db.commit()
     banner = client.get("/batches").text
-    assert "of this month's Rs 100 research budget is used (85%)" in banner
+    assert "of this month's ₹100 research budget is used (85%)" in banner
     assert 'href="/admin/settings">Adjust budget' in banner
 
 

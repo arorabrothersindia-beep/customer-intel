@@ -7,7 +7,7 @@
   <h1>{{ v.customer.company_name or "Customer" }}</h1>
   <p class="muted">
     {% if v.customer.resolved_website %}<a href="{{ v.customer.resolved_website }}" rel="noopener noreferrer nofollow">{{ v.customer.resolved_website }}</a> · {% endif %}
-    {{ v.customer.city or "" }} {{ v.customer.country or "" }}
+    {{ place(v.customer) }}
     · report v{{ v.report.version }}, {{ v.report.created_at.strftime("%d %b %Y") }}
     {% if v.profile_version %} · product profile v{{ v.profile_version }}{% endif %}
   </p>

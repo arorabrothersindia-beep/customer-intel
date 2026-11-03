@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}{{ v.customer.company_name or "Customer" }} · Call{% endblock %}
+{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [("/customers/" ~ v.customer.id ~ "/report", v.customer.company_name or "Customer"), (none, "Call")]) }}{% endblock %}
 {% block content %}
 {% set c = v.customer %}
 {% set opp = v.opportunities[0] if v.opportunities else none %}
@@ -22,7 +23,7 @@
   </div>
   <p class="small muted" style="margin:6px 0 0">
     {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a> · {% endif %}
-    {{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %} · researched {{ v.run.created_at|ago }}
+    {{ place(c) or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %} · researched {{ v.run.created_at|ago }}
   </p>
 </header>
 

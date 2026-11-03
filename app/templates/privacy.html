@@ -79,7 +79,7 @@
     {% for c, list_name in found %}
     <li style="flex-wrap:wrap">
       <span class="grow" style="min-width:220px"><span class="primary">{{ c.company_name or "(no company name)" }}</span>
-        <span class="small muted" style="display:block">{{ list_name }}, row {{ c.source_row }}{% if c.city %} · {{ c.city }}{% endif %}</span></span>
+        <span class="small muted" style="display:block">{{ list_name }}, row {{ c.source_row }}{% if c.city %} · {{ place(c) }}{% endif %}</span></span>
       <a class="btn small quiet" href="/customers/{{ c.id }}/access-export.json">{{ ui.icon("download") }}Export data</a>
       {% if c.id in requested %}{{ ui.badge("Erasure requested", "orange") }}
       {% else %}

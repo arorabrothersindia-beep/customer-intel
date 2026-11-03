@@ -199,7 +199,7 @@ def test_costs_page_admin_only() -> None:
     page = admin.get("/admin/costs")
     assert page.status_code == 200
     assert "claude-haiku-5-5" in page.text
-    assert "Rs 12.34" in page.text
+    assert "₹12.34" in page.text
     assert "other-tenant-model" not in page.text
     assert 'href="/admin/costs?days=30" aria-current="page"' in page.text
     assert admin.get("/admin/costs?days=7").status_code == 200

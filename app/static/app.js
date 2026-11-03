@@ -161,6 +161,9 @@
     firstError.focus({ preventScroll: false });
   }
 
+  // Rupees with Indian digit grouping, as the server writes them (app/fmt.py).
+  const rupees = (v) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(v) || 0);
+
   // Live research progress on a list page, without reloading what the user is doing.
   const live = document.querySelector("[data-progress-url]");
   if (live) {
@@ -191,11 +194,11 @@
         }
         const set = (selector, value) => { const el = live.querySelector(selector); if (el) el.textContent = value; };
         set("[data-progress-count]", p.finished);
-        set("[data-progress-spent]", "Rs " + p.spent);
+        set("[data-progress-spent]", rupees(p.spent));
         set('[data-count="ready"]', p.ready);
         set('[data-count="review"]', p.review);
         set('[data-count="todo"]', p.total - p.finished);
-        if (text) text.textContent = p.finished + " of " + p.total + " customers researched · Rs " + p.spent + " spent";
+        if (text) text.textContent = p.finished + " of " + p.total + " customers researched · " + rupees(p.spent) + " spent";
         const fresh = p.finished - startFinished;
         if (banner && (fresh > 0 || p.status !== "running")) {
           const stopped = { done: "Research finished.", paused: "Research paused.", cancelled: "Research cancelled." };

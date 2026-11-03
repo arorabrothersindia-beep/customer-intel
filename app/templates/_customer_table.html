@@ -41,7 +41,7 @@
       <td class="fitcell">{{ ui.fit(c.priority_score) }}</td>
       <td class="c-name">
         <span class="cname">{{ c.company_name or "(no company name)" }}</span>
-        <span class="sub">{{ [c.city, c.country]|select|join(", ") or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}{% if c.kind == "individual" %} · individual{% endif %}{% if not show_list %} · row {{ c.source_row }}{% endif %}</span>
+        <span class="sub">{{ place(c) or "Location unknown" }}{% if c.segment %} · {{ c.segment }}{% endif %}{% if c.kind == "individual" %} · individual{% endif %}{% if not show_list %} · row {{ c.source_row }}{% endif %}</span>
         {% if c.status != "ready" %}<span style="display:block;margin-top:6px">{{ ui.customer_badge(c.status) }}</span>{% endif %}
       </td>
       {% if show_list %}<td class="hide-md small"><a href="/batches/{{ c.batch_id }}">{{ cp.list_names.get(c.batch_id, "List") }}</a></td>{% endif %}
@@ -58,8 +58,8 @@
         {% set gaps = run.gaps.get("items", []) %}
         {% if gaps %}
         <details class="disclosure small" style="margin-top:6px">
-          <summary class="muted">{{ ui.icon("chevron-right") }}{{ gaps|length }} thing{{ "s" if gaps|length != 1 }} not found</summary>
-          <ul class="disclosure-body small muted" style="margin:6px 0 0;padding-left:18px">{% for gap in gaps %}<li>{{ gap }}</li>{% endfor %}</ul>
+          <summary class="muted">{{ ui.icon("chevron-right") }}{{ gaps|length }} research note{{ "s" if gaps|length != 1 }}</summary>
+          <ul class="disclosure-body small muted" style="margin:6px 0 0;padding-left:18px">{% for gap in gaps %}<li>{{ gap|readable }}</li>{% endfor %}</ul>
         </details>
         {% endif %}
         {% else %}<span class="faint small">Not started</span>{% endif %}

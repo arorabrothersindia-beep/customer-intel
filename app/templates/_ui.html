@@ -24,7 +24,7 @@
 {% macro run_badge(status) -%}
 {% set m = {
   "queued": ("Queued", ""), "running": ("Researching", "blue live"),
-  "done": ("Report ready", "green"), "partial": ("Ready, with gaps", "green"),
+  "done": ("Ready", "green"), "partial": ("Ready", "green"),
   "review": ("Needs review", "orange"), "failed": ("Failed", "red"),
   "cancelled": ("Cancelled", "")} %}
 {% set t = m.get(status, (status, "")) %}{{ badge(t[0], t[1]) }}
@@ -64,7 +64,7 @@
 {%- endmacro %}
 
 {% macro when(value, time=true) -%}
-{% if value %}{{ value.day }} {{ value.strftime("%b %Y" ~ (", %H:%M" if time else "")) }}{% endif %}
+{% if value %}{% set t = value|local if value.hour is defined else value %}{{ t.day }} {{ t.strftime("%b %Y" ~ (", %H:%M" if time else "")) }}{% endif %}
 {%- endmacro %}
 
 {% macro quality(score) -%}
@@ -119,4 +119,9 @@
   <p>{{ text }}</p>
   {% if action_href %}<a class="btn" href="{{ action_href }}">{{ action_label }}</a>{% endif %}
 </div>
+{%- endmacro %}
+
+{# Top-bar breadcrumbs: [(href, label), ...]; the last item is the current page. #}
+{% macro crumbs(items) -%}
+{% for href, label in items %}{% if not loop.last %}<a href="{{ href }}">{{ label }}</a><span class="sep" aria-hidden="true">/</span>{% else %}<span class="crumb-current" aria-current="page">{{ label }}</span>{% endif %}{% endfor %}
 {%- endmacro %}
