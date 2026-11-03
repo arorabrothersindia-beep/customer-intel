@@ -1,0 +1,41 @@
+{# Linear-style sidebar: one navigation for every width (a drawer on phones). Role rules are the
+   same as the old top bar's: Dashboard and Review for leads and admins, Products and the Admin
+   group for admins only. #}
+{% import "_ui.html" as ui with context %}
+{% macro item(href, icon_name, label, current) -%}
+<a class="sb-item" href="{{ href }}" title="{{ label }}" {% if current %}aria-current="page"{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
+{%- endmacro %}
+<nav class="sidebar" id="sidebar" aria-label="Main">
+  <a class="brand" href="{{ home_for(auth.role) }}">{{ ui.mark() }}<span class="sb-label">Customer Intelligence</span></a>
+  <ul class="sb-list">
+    {% if auth.role in ("admin", "lead") %}
+    <li>{{ item("/dashboard", "dashboard", "Dashboard", path.startswith("/dashboard")) }}</li>
+    {% endif %}
+    <li>{{ item("/queue", "phone", "Call queue", path.startswith("/queue")) }}</li>
+    <li>{{ item("/batches", "list", "Lists", path.startswith("/batches")) }}</li>
+    <li>{{ item("/customers", "building", "Customers", path.startswith("/customers")) }}</li>
+    {% if auth.role in ("admin", "lead") %}
+    <li>{% call item("/review/websites", "inbox", "Review", path.startswith("/review")) %}{% if review_waiting %} <span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span><span class="visually-hidden">, {{ review_waiting }} waiting</span>{% endif %}{% endcall %}</li>
+    {% endif %}
+    {% if auth.role == "admin" %}
+    <li>{{ item("/admin/product-profile", "box", "Products", path.startswith("/admin/product-profile")) }}</li>
+    {% endif %}
+  </ul>
+  {% if auth.role == "admin" %}
+  {% set in_admin = path.startswith("/admin") and not path.startswith("/admin/product-profile") %}
+  <details class="sb-group" {% if in_admin or sidebar_collapsed %}open{% endif %}>
+    <summary><span>Admin</span>{{ ui.icon("chevron-down") }}</summary>
+    <ul class="sb-list">
+      <li>{{ item("/admin/users", "users", "Users", path.startswith("/admin/users")) }}</li>
+      <li>{{ item("/admin/settings", "gear", "Settings and spend", path.startswith("/admin/settings")) }}</li>
+      <li>{{ item("/admin/privacy", "shield", "Privacy", path.startswith("/admin/privacy")) }}</li>
+      <li>{{ item("/admin/feedback", "message", "Rep feedback", path.startswith("/admin/feedback")) }}</li>
+      <li>{{ item("/admin/health", "pulse", "System health", path.startswith("/admin/health")) }}</li>
+      <li>{{ item("/admin/costs", "chart", "Costs and failures", path.startswith("/admin/costs") or path.startswith("/admin/runs")) }}</li>
+    </ul>
+  </details>
+  {% endif %}
+  <div class="sb-foot">
+    <button type="button" class="sb-item sb-collapse" data-sidebar-toggle aria-controls="sidebar" aria-expanded="{{ 'false' if sidebar_collapsed else 'true' }}" title="{{ 'Expand sidebar' if sidebar_collapsed else 'Collapse sidebar' }}">{{ ui.icon("panel-left") }}<span class="sb-label">Collapse sidebar</span></button>
+  </div>
+</nav>

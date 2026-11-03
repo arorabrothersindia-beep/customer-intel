@@ -12,7 +12,7 @@ from app.models import Customer, DataQualityIssue, ImportBatch
 from app.reports.exports import BATCH_COLUMNS, batch_rows, to_xlsx
 from app.research.budget import month_spent
 from app.research.queue import queue_customers, regenerate_report
-from app.web import call_queue, customer_table
+from app.web import call_queue, customer_table, dashboard
 from app.web.deps import (
     Auth,
     Cipher,
@@ -30,6 +30,12 @@ router = APIRouter()
 Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MAX_SELECTED = 500
+
+
+@router.get("/dashboard")
+def dashboard_page(request: Request, db: Db, ctx: Lead) -> Response:
+    """Home for admins and leads (D68): key figures, charts, what waits, recent activity."""
+    return render(request, "dashboard.html", ctx, dash=dashboard.load_dashboard(db, ctx.tenant_id))
 
 
 @router.get("/queue")

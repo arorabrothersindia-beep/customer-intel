@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "_charts.html" as charts %}
+{% block title %}Dashboard · Customer Intelligence{% endblock %}
+{% block content %}
+{% set d = dash %}
+<header class="page-head dash-head intro">
+  <div>
+    <h1 class="display">Dashboard</h1>
+    <p class="lede">{% if d.latest %}{{ d.latest.batch.file_name }} · {% if d.latest.running %}{{ d.latest.running }} customer{{ "s" if d.latest.running != 1 }} still researching{% else %}research {{ "complete" if d.latest.total else "not started" }}{% endif %}{% else %}Upload a customer list to start.{% endif %}</p>
+  </div>
+  <div class="row" style="gap:8px">
+    <a class="btn secondary" href="/customers">View customers</a>
+    <a class="btn" href="/queue">{{ ui.icon("phone") }}Open call queue</a>
+  </div>
+</header>
+
+<section class="kpis" aria-label="Key figures">
+  <div class="kpi">
+    <span class="kpi-label">Customers</span>
+    <b class="kpi-value">{{ "{:,}".format(d.customers) }}</b>
+    <span class="kpi-note">{% if d.websites.get("confirmed") %}{{ d.websites.get("confirmed") }} with a confirmed website{% else %}In your lists{% endif %}</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Ready to call</span>
+    <b class="kpi-value">{{ "{:,}".format(d.ready) }}</b>
+    {% if d.briefings_week %}<span class="kpi-note up">{{ ui.icon("arrow-up-right") }}{{ d.briefings_week }} briefing{{ "s" if d.briefings_week != 1 }} this week</span>
+    {% else %}<span class="kpi-note">Briefings written</span>{% endif %}
+  </div>
+  <a class="kpi" href="/review/websites">
+    <span class="kpi-label">Waiting on you</span>
+    <b class="kpi-value">{{ d.waiting }}</b>
+    <span class="kpi-note">{{ "Websites and profiles to check" if d.waiting else "All websites and profiles decided" }}</span>
+  </a>
+  <div class="kpi">
+    <span class="kpi-label">Spent this month</span>
+    <b class="kpi-value">Rs {{ "{:,.2f}".format(d.spent) }}</b>
+    {% if d.budget > 0 %}
+    <span class="meter {{ 'warning' if d.budget_pct >= 80 }}" role="img" aria-label="{{ '%.1f'|format(d.budget_pct) }}% of the budget used"><i style="width: {{ [d.budget_pct, 100]|min|round(1) }}%"></i></span>
+    <span class="kpi-note">of Rs {{ "{:,.0f}".format(d.budget) }} budget{% if d.customers %} · Rs {{ "{:,.2f}".format(d.spent / d.customers) }} per customer{% endif %}</span>
+    {% else %}<span class="kpi-note">No monthly budget set</span>{% endif %}
+  </div>
+</section>
+
+{% if d.latest %}{% set l = d.latest %}
+{% set w = d.websites %}{% set wt = (w.values()|sum) or 1 %}
+<section class="card dash-overview" aria-labelledby="overview-title"
+         {% if l.running %}data-progress-url="/batches/{{ l.batch.id }}/progress" data-finished="{{ l.ready + l.review + l.other }}"{% endif %}>
+  <div class="dash-card-head">
+    <h2 class="subtitle" id="overview-title">Research overview</h2>
+    <a class="small" href="/batches/{{ l.batch.id }}">{{ l.batch.file_name }} · uploaded {{ ui.when(l.batch.created_at, time=false) }}</a>
+  </div>
+  <div class="dash-overview-grid">
+    <div>
+      <span class="kpi-label">Briefings</span>
+      <p class="dash-figure"><span data-count="ready">{{ l.ready }}</span> <small>of {{ l.total }}</small></p>
+      <div class="stack-bar" data-progress-bar role="progressbar" aria-label="Briefings ready" aria-valuemin="0" aria-valuemax="{{ l.total }}" aria-valuenow="{{ l.ready }}">
+        <span class="ready" data-seg="ready" style="width: {{ (100 * l.ready / (l.total or 1))|round(1) }}%"></span><span class="review" data-seg="review" style="width: {{ (100 * l.review / (l.total or 1))|round(1) }}%"></span>
+      </div>
+      <p class="legend"><span><i style="background: var(--success)"></i>Ready</span>{% if l.review %}<span><i style="background: var(--warning)"></i><span data-count="review">{{ l.review }}</span> to review</span>{% endif %}{% if l.running %}<span>{{ l.running }} still running</span>{% endif %}</p>
+    </div>
+    <div>
+      <span class="kpi-label">Websites</span>
+      <p class="dash-figure">{{ w.get("confirmed", 0) }} <small>confirmed</small></p>
+      <div class="stack-bar" aria-hidden="true">
+        <span style="width: {{ (100 * w.get('confirmed', 0) / wt)|round(1) }}%; background: var(--accent)"></span><span style="width: {{ (100 * w.get('missing', 0) / wt)|round(1) }}%; background: var(--border)"></span><span style="width: {{ (100 * w.get('rejected', 0) / wt)|round(1) }}%; background: var(--ink-4)"></span>
+      </div>
+      <p class="legend"><span><i style="background: var(--accent)"></i>{{ w.get("confirmed", 0) }} confirmed</span><span><i style="background: var(--border)"></i>{{ w.get("missing", 0) }} not found</span>{% if w.get("rejected") %}<span><i style="background: var(--ink-4)"></i>{{ w.get("rejected") }} rejected</span>{% endif %}{% if w.get("review") %}<span>{{ w.get("review") }} to check</span>{% endif %}</p>
+    </div>
+    <div>
+      <span class="kpi-label">Social profiles read</span>
+      <p class="dash-figure">{{ d.profiles }} <small>profiles · {{ "{:,}".format(d.posts) }} posts</small></p>
+      <p class="small muted" style="margin:0">Accepted business profiles on Instagram, YouTube and the other platforms feed each briefing.</p>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<div class="dash-grid">
+  <figure class="card dash-chart" aria-labelledby="fit-title">
+    <div class="dash-card-head"><h2 class="subtitle" id="fit-title">Fit scores</h2><span class="small muted">{{ d.strong }} strong prospect{{ "s" if d.strong != 1 }} (60+)</span></div>
+    {{ charts.bars(d.fit, "Customers by fit score") }}
+    <p class="legend"><span><i style="background: var(--accent)"></i>Customers</span><span><i style="background: var(--success)"></i>Strong fit (60+)</span></p>
+  </figure>
+  <figure class="card dash-chart" aria-labelledby="spend-title">
+    <div class="dash-card-head"><h2 class="subtitle" id="spend-title">Research spend per day</h2><span class="small muted">Last {{ d.spend.rows|length }} days · Rs {{ "{:,.2f}".format(d.spend_total) }}</span></div>
+    {{ charts.bars(d.spend, "Research spend per day") }}
+    <p class="legend"><span><i style="background: var(--accent)"></i>AI and searches, Rs</span>{% if auth.role == "admin" %}<a href="/admin/costs">Costs and failures</a>{% endif %}</p>
+  </figure>
+</div>
+
+<div class="dash-grid">
+  <section class="card" aria-labelledby="tasks-title">
+    <div class="dash-card-head"><h2 class="subtitle" id="tasks-title">Pending tasks</h2><span class="small muted">{% set todo = d.tasks|selectattr("tone", "in", ["todo", "running"])|list %}{{ "Nothing urgent" if not todo else todo|length ~ " to do" }}</span></div>
+    <ul class="tasks">
+      {% for t in d.tasks %}
+      <li>
+        {% set pill = {"done": ("Done", "green"), "todo": ("To do", "orange"), "running": ("Running", "blue live"), "optional": ("Optional", "")}[t.tone] %}
+        {{ ui.badge(pill[0], pill[1]) }}
+        <span class="task-text"><b>{{ t.label }}</b><span class="small muted">{{ t.detail }}</span></span>
+        {% if t.href %}<a class="task-count" href="{{ t.href }}">{{ t.count }}{{ ui.icon("chevron-right") }}</a>{% else %}<span class="task-count muted">{{ t.count }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card" aria-labelledby="activity-title">
+    <div class="dash-card-head"><h2 class="subtitle" id="activity-title">Recent activity</h2></div>
+    {% if d.activity %}
+    <ol class="activity">
+      {% for a in d.activity %}
+      <li class="{{ a.tone }}"><span class="activity-dot" aria-hidden="true"></span><span><span>{{ a.text }}</span><span class="small muted">{{ ui.when(a.at) }}</span></span></li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="small muted">Uploads, decisions and refreshed briefings appear here.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

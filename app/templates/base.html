@@ -8,92 +8,67 @@
   <title>{% block title %}Customer Intelligence{% endblock %}</title>
   <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ static_url('app.css') }}">
-  <link rel="stylesheet" href="{{ static_url('nav.css') }}">
+  <link rel="stylesheet" href="{{ static_url('shell.css') }}">
   <script src="{{ static_url('app.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
 {% include "_icons.html" %}
 <a class="skip-link" href="#main">Skip to content</a>
-{% if auth and not auth.mfa_pending %}
+{% set shell = auth and not auth.mfa_pending %}
+{% if shell %}
 {% set path = request.url.path %}
-<header class="globalnav">
-  <nav class="bar" aria-label="Main">
-    <a class="brand" href="{{ home_for(auth.role) }}">{{ ui.mark() }}Customer Intelligence</a>
-    <ul class="navlinks">
-      <li class="primary-link"><a class="navlink" href="/queue" {% if path.startswith('/queue') %}aria-current="page"{% endif %}>Call queue</a></li>
-      <li class="primary-link"><a class="navlink" href="/batches" {% if path.startswith('/batches') %}aria-current="page"{% endif %}>Lists</a></li>
-      <li class="primary-link"><a class="navlink" href="/customers" {% if path.startswith('/customers') %}aria-current="page"{% endif %}>Customers</a></li>
-      {% if auth.role in ("admin", "lead") %}
-      <li class="primary-link"><a class="navlink" href="/review/websites" {% if path.startswith('/review') %}aria-current="page"{% endif %}>Review{% if review_waiting %} <span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span><span class="visually-hidden">, {{ review_waiting }} waiting</span>{% endif %}</a></li>
-      {% endif %}
-      {% if auth.role == "admin" %}
-      <li class="primary-link"><a class="navlink" href="/admin/product-profile" {% if path.startswith('/admin/product-profile') %}aria-current="page"{% endif %}>Products</a></li>
-      <li class="primary-link">
-        <details class="menu">
-          <summary {% if path.startswith('/admin') and not path.startswith('/admin/product-profile') %}aria-current="page"{% endif %}>Admin {{ ui.icon("chevron-down") }}</summary>
-          <div class="menu-panel">
-            <a href="/admin/users">{{ ui.icon("users") }}Users</a>
-            <a href="/admin/settings">{{ ui.icon("gear") }}Settings and spend</a>
-            <a href="/admin/privacy">{{ ui.icon("shield") }}Privacy</a>
-            <a href="/admin/feedback">{{ ui.icon("message") }}Rep feedback</a>
-            <a href="/admin/health">{{ ui.icon("pulse") }}System health</a>
-            <a href="/admin/costs">{{ ui.icon("sheet") }}Costs and failures</a>
-          </div>
-        </details>
-      </li>
-      {% endif %}
-    </ul>
-    <ul class="navtools">
-      <li class="navsearch">
-        <form method="get" action="/customers" role="search">
-          <label class="visually-hidden" for="global-search">Search all customers</label>
-          {{ ui.icon("search") }}
-          <input id="global-search" type="search" name="q" placeholder="Search customers" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
+{% set sidebar_collapsed = request.cookies.get("ui_sidebar") == "collapsed" %}
+{% set sections = [("/dashboard", "Dashboard"), ("/queue", "Call queue"), ("/batches", "Lists"), ("/customers", "Customers"),
+   ("/review", "Review"), ("/admin/product-profile", "Products"), ("/admin/users", "Users"), ("/admin/settings", "Settings and spend"),
+   ("/admin/privacy", "Privacy"), ("/admin/feedback", "Rep feedback"), ("/admin/health", "System health"),
+   ("/admin/costs", "Costs and failures"), ("/admin/runs", "Costs and failures"), ("/account", "Account")] %}
+{% set ns = namespace(section="") %}
+{% for prefix, name in sections %}{% if not ns.section and path.startswith(prefix) %}{% set ns.section = name %}{% endif %}{% endfor %}
+<div class="app-shell{% if sidebar_collapsed %} is-collapsed{% endif %}" data-shell>
+{% include "_sidebar.html" %}
+<div class="drawer-scrim" data-drawer-close hidden></div>
+<div class="app-main">
+<header class="topbar">
+  <button type="button" class="iconbtn menu-toggle" data-drawer-open aria-controls="sidebar" aria-label="Open navigation">{{ ui.icon("menu") }}</button>
+  <nav class="topbar-crumbs" aria-label="Breadcrumb">{% block crumbs %}<span class="crumb-current">{{ ns.section }}</span>{% endblock %}</nav>
+  <div class="topbar-tools">
+    <form class="topbar-search" method="get" action="/customers" role="search">
+      <label class="visually-hidden" for="global-search">Search all customers</label>
+      {{ ui.icon("search") }}
+      <input id="global-search" type="search" name="q" placeholder="Search customers" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
+    </form>
+    {% if auth.role in ("admin", "lead") %}
+    <a class="btn accent small topbar-upload" href="/batches#upload">{{ ui.icon("upload") }}Upload list</a>
+    {% endif %}
+    {% set alerts = (1 if review_waiting else 0) + (1 if budget_alert else 0) %}
+    <details class="menu">
+      <summary class="iconbtn" aria-label="Notifications{% if alerts %}, {{ alerts }} new{% endif %}">{{ ui.icon("bell") }}{% if alerts %}<span class="dot" aria-hidden="true"></span>{% endif %}</summary>
+      <div class="menu-panel notify-panel">
+        <div class="menu-head"><strong>Notifications</strong></div>
+        {% if review_waiting %}
+        <a href="/review/websites">{{ ui.icon("inbox") }}<span><b>{{ review_waiting }} waiting for your decision</b><span class="tiny muted">Websites and social profiles to check</span></span></a>
+        {% endif %}
+        {% if budget_alert %}
+        <a href="{{ '/admin/settings' if auth.role == 'admin' else '#' }}">{{ ui.icon("alert") }}<span><b>{{ budget_alert.pct }}% of this month's budget used</b><span class="tiny muted">Rs {{ "{:,.0f}".format(budget_alert.spent) }} of Rs {{ "{:,.0f}".format(budget_alert.budget) }}</span></span></a>
+        {% endif %}
+        {% if not alerts %}<p class="tiny muted notify-empty">Nothing new. Decisions and budget warnings show up here.</p>{% endif %}
+      </div>
+    </details>
+    <details class="menu">
+      <summary class="avatar-button" aria-label="Account"><span class="avatar">{{ auth.email[:1]|upper }}</span></summary>
+      <div class="menu-panel">
+        <div class="menu-head"><strong class="truncate">{{ auth.email }}</strong><span class="tiny muted">{{ ui.role_name(auth.role) }}</span></div>
+        <hr>
+        <a href="/account/password">{{ ui.icon("lock") }}Change password</a>
+        <a href="/account/2fa">{{ ui.icon("shield") }}Two-step sign-in</a>
+        <form method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
+          <button>{{ ui.icon("logout") }}Sign out</button>
         </form>
-      </li>
-      {% if auth.role in ("admin", "lead") %}
-      <li class="navupload"><a class="btn" href="/batches#upload">{{ ui.icon("upload") }}Upload list</a></li>
-      {% endif %}
-      <li class="navtoggle">
-        <details class="menu">
-          <summary aria-label="Menu">{{ ui.icon("menu") }}</summary>
-          <div class="menu-panel">
-            <a href="/queue">{{ ui.icon("phone") }}Call queue</a>
-            {% if auth.role in ("admin", "lead") %}<a href="/batches#upload">{{ ui.icon("upload") }}Upload list</a>{% endif %}
-            <a href="/batches">{{ ui.icon("list") }}Lists</a>
-            <a href="/customers">{{ ui.icon("search") }}Customers</a>
-            {% if auth.role in ("admin", "lead") %}<a href="/review/websites">{{ ui.icon("inbox") }}Review{% if review_waiting %}<span class="navcount" style="margin-left:auto">{{ review_waiting }}</span>{% endif %}</a>{% endif %}
-            {% if auth.role == "admin" %}
-            <a href="/admin/product-profile">{{ ui.icon("box") }}Products</a>
-            <hr>
-            <a href="/admin/users">{{ ui.icon("users") }}Users</a>
-            <a href="/admin/settings">{{ ui.icon("gear") }}Settings and spend</a>
-            <a href="/admin/privacy">{{ ui.icon("shield") }}Privacy</a>
-            <a href="/admin/feedback">{{ ui.icon("message") }}Rep feedback</a>
-            <a href="/admin/health">{{ ui.icon("pulse") }}System health</a>
-            <a href="/admin/costs">{{ ui.icon("sheet") }}Costs and failures</a>
-            {% endif %}
-          </div>
-        </details>
-      </li>
-      <li>
-        <details class="menu">
-          <summary class="avatar-button" aria-label="Account"><span class="avatar">{{ auth.email[:1]|upper }}</span></summary>
-          <div class="menu-panel">
-            <div class="menu-head"><strong class="truncate">{{ auth.email }}</strong><span class="tiny muted">{{ ui.role_name(auth.role) }}</span></div>
-            <hr>
-            <a href="/account/password">{{ ui.icon("lock") }}Change password</a>
-            <a href="/account/2fa">{{ ui.icon("shield") }}Two-step sign-in</a>
-            <form method="post" action="/logout">
-              <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-              <button>{{ ui.icon("logout") }}Sign out</button>
-            </form>
-          </div>
-        </details>
-      </li>
-    </ul>
-  </nav>
+      </div>
+    </details>
+  </div>
 </header>
 {% endif %}
 {% block localnav %}{% endblock %}
@@ -112,5 +87,9 @@
 </div>
 {% endblock %}
 </main>
+{% if shell %}
+</div>
+</div>
+{% endif %}
 </body>
 </html>

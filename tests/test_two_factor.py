@@ -66,7 +66,7 @@ def test_admin_must_enroll_then_signs_in_with_code() -> None:
     seed = seed_tenant("A", "admin@a.test")
     client = _client()
 
-    assert _login(client, seed.admin_email) == "/queue"
+    assert _login(client, seed.admin_email) == "/dashboard"
     assert client.get("/batches").headers["location"] == "/account/2fa"
     assert client.get("/admin/users").headers["location"] == "/account/2fa"
     secret, counter, codes = _enroll(client)
@@ -79,7 +79,7 @@ def test_admin_must_enroll_then_signs_in_with_code() -> None:
     replay = totp.code_at(secret, counter)  # the code used at enrollment
     assert client.post("/login/2fa", data={"code": replay}).status_code == 401
     following = totp.code_at(secret, counter + 1)
-    assert client.post("/login/2fa", data={"code": following}).headers["location"] == "/queue"
+    assert client.post("/login/2fa", data={"code": following}).headers["location"] == "/dashboard"
     assert client.get("/batches").status_code == 200
 
     # A recovery code works once.
@@ -144,4 +144,4 @@ def test_admin_resets_another_users_two_factor() -> None:
         assert other is not None
         assert other.totp_enabled_at is None
         assert other.recovery_hashes == []
-    assert _login(_client(), "admin2@a.test") == "/queue"
+    assert _login(_client(), "admin2@a.test") == "/dashboard"

@@ -1,0 +1,22 @@
+{# Minimal analytics charts: server-drawn SVG from app.web.dashboard.Chart geometry. No script,
+   so the CSP stays strict. Blue bars, green for positive ones, three light gridlines, a <title>
+   per bar as its tooltip, and the same numbers as a hidden table for screen readers. #}
+{% macro bars(chart, caption) -%}
+<svg class="chart" viewBox="0 0 560 210" role="img" aria-label="{{ chart.label }}" preserveAspectRatio="xMidYMid meet">
+  {% for y, tick in chart.grid %}
+  <line class="chart-grid{% if loop.first %} base{% endif %}" x1="40" y1="{{ y }}" x2="550" y2="{{ y }}"/>
+  <text class="chart-tick" x="32" y="{{ y + 4 }}" text-anchor="end">{{ tick }}</text>
+  {% endfor %}
+  {% for b in chart.bars %}
+  <rect class="chart-bar {{ b.tone }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="{{ 3 if b.tone != 'empty' else 0 }}"><title>{{ b.title }}</title></rect>
+  {% if chart.show_values and b.tone != "empty" %}<text class="chart-value" x="{{ b.x + b.w / 2 }}" y="{{ b.y - 7 }}" text-anchor="middle">{{ b.value_label }}</text>{% endif %}
+  {% endfor %}
+  {% for x, name in chart.x_labels %}
+  <text class="chart-tick" x="{{ x }}" y="192" text-anchor="middle">{{ name }}</text>
+  {% endfor %}
+</svg>
+<table class="visually-hidden">
+  <caption>{{ caption }}</caption>
+  <tbody>{% for name, value in chart.rows %}<tr><th scope="row">{{ name }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+</table>
+{%- endmacro %}

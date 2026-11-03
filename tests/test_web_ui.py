@@ -195,7 +195,7 @@ def test_change_password_rules_and_other_sessions_end() -> None:
         "/account/password",
         data=form | {"new": "a brand new passphrase", "confirm": "a brand new passphrase"},
     )
-    assert ok.headers["location"] == "/queue?done=password_changed"
+    assert ok.headers["location"] == "/dashboard?done=password_changed"
     assert laptop.get("/batches").status_code == 200  # this session survives
     assert phone.get("/batches").headers["location"].startswith("/login")  # the other one is gone
     fresh = TestClient(create_app(), follow_redirects=False)
@@ -670,7 +670,7 @@ def test_admin_changes_roles_and_names_but_keeps_an_admin() -> None:
     assert "by Priya Shah" in admin.get(f"/batches/{batch_id}").text
 
 
-def test_every_role_starts_on_the_call_queue_and_returns_after_sign_in() -> None:
+def test_reps_start_on_the_call_queue_staff_on_the_dashboard_and_return_after_sign_in() -> None:
     from tests.factories import add_user
 
     seed = seed_tenant("A", "a@a.test")
@@ -680,14 +680,23 @@ def test_every_role_starts_on_the_call_queue_and_returns_after_sign_in() -> None
     signed = fresh.post("/login", data={"email": "rep@a.test", "password": PASSWORD})
     assert signed.headers["location"] == rep_home
     assert fresh.get("/").headers["location"] == rep_home
-    assert f'class="brand" href="{rep_home}"' in fresh.get(rep_home).text
+    rep_page = fresh.get(rep_home).text
+    assert f'class="brand" href="{rep_home}"' in rep_page
+    assert 'href="/dashboard"' not in rep_page  # no Dashboard, Review or Admin for reps
+    assert 'href="/review/websites"' not in rep_page
+    assert 'href="/admin/users"' not in rep_page
+    assert fresh.get("/dashboard").status_code == 403
     admin = TestClient(create_app(), follow_redirects=False)
     assert (
         admin.post("/login", data={"email": seed.admin_email, "password": PASSWORD}).headers[
             "location"
         ]
-        == "/queue"
+        == "/dashboard"
     )
+    assert admin.get("/").headers["location"] == "/dashboard"
+    home = admin.get("/dashboard").text
+    assert 'class="brand" href="/dashboard"' in home
+    assert 'href="/dashboard" title="Dashboard" aria-current="page"' in home
 
     # A shared link survives sign-in; anything off-site or a sign-in page is ignored.
     visitor = TestClient(create_app(), follow_redirects=False)

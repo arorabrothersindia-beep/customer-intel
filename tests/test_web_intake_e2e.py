@@ -111,7 +111,7 @@ def test_lead_imports_reviews_and_exports(caplog: pytest.LogCaptureFixture) -> N
         data={"csrf_token": _csrf(lead, "/account/password"), "current": PASSWORD,
               "new": "lead's own long passphrase", "confirm": "lead's own long passphrase"},
     )  # fmt: skip
-    assert changed.headers["location"] == "/queue?done=password_changed"
+    assert changed.headers["location"] == "/dashboard?done=password_changed"
     batch_id = _upload_and_import(lead)
 
     page = lead.get(f"/batches/{batch_id}")

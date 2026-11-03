@@ -44,6 +44,76 @@
     document.querySelectorAll(".menu-panel[popover]:popover-open").forEach((m) => m.hidePopover());
   }, { passive: true });
 
+  // Sidebar: collapse to icons on wide screens (remembered in a cookie the server reads, so
+  // the next page renders collapsed without a flash); a drawer on narrow ones.
+  const shell = document.querySelector("[data-shell]");
+  if (shell) {
+    const sidebar = document.getElementById("sidebar");
+    const scrim = shell.querySelector("[data-drawer-close]");
+    const opener = shell.querySelector("[data-drawer-open]");
+    shell.querySelector("[data-sidebar-toggle]")?.addEventListener("click", (event) => {
+      const collapsed = shell.classList.toggle("is-collapsed");
+      document.cookie = "ui_sidebar=" + (collapsed ? "collapsed" : "open") + "; path=/; max-age=31536000; SameSite=Lax";
+      event.currentTarget.setAttribute("aria-expanded", String(!collapsed));
+      event.currentTarget.title = collapsed ? "Expand sidebar" : "Collapse sidebar";
+      // Collapsed, every item shows as an icon, so groups stay open.
+      if (collapsed) shell.querySelectorAll(".sb-group").forEach((g) => { g.open = true; });
+    });
+    const setDrawer = (open) => {
+      shell.classList.toggle("drawer-open", open);
+      scrim.hidden = !open;
+      opener?.setAttribute("aria-expanded", String(open));
+      if (open) sidebar.querySelector("a, button")?.focus();
+      else opener?.focus();
+    };
+    opener?.addEventListener("click", () => setDrawer(true));
+    scrim?.addEventListener("click", () => setDrawer(false));
+    document.addEventListener("keydown", (event) => {
+      if (!shell.classList.contains("drawer-open")) return;
+      if (event.key === "Escape") { setDrawer(false); return; }
+      if (event.key !== "Tab") return;
+      // Keep focus inside the open drawer.
+      const items = Array.from(sidebar.querySelectorAll("a[href], button, summary"))
+        .filter((el) => el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { last.focus(); event.preventDefault(); }
+      else if (!event.shiftKey && document.activeElement === last) { first.focus(); event.preventDefault(); }
+    });
+    window.matchMedia("(min-width: 900px)").addEventListener("change", (m) => { if (m.matches) setDrawer(false); });
+  }
+
+  // Confirmation in a styled dialog (window.confirm where <dialog> is missing). The question
+  // comes from data-confirm on the form or data-confirm-form on the button, as before.
+  const ask = (question, danger) => new Promise((resolve) => {
+    if (typeof HTMLDialogElement !== "function") { resolve(window.confirm(question)); return; }
+    const dialog = document.createElement("dialog");
+    dialog.className = "confirm-dialog";
+    const text = document.createElement("p");
+    text.textContent = question;
+    const actions = document.createElement("div");
+    actions.className = "confirm-actions";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "btn secondary";
+    cancel.textContent = "Cancel";
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = danger ? "btn danger" : "btn";
+    ok.textContent = "Continue";
+    actions.append(cancel, ok);
+    dialog.append(text, actions);
+    document.body.append(dialog);
+    const done = (answer) => { dialog.close(); dialog.remove(); resolve(answer); };
+    cancel.addEventListener("click", () => done(false));
+    ok.addEventListener("click", () => done(true));
+    dialog.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
+    dialog.showModal();
+    ok.focus();
+  });
+  const confirmed = new WeakSet();
+
   // Forms: ask before hard-to-undo actions, never submit twice, show that work started.
   document.addEventListener("submit", (event) => {
     const form = event.target;
@@ -52,10 +122,19 @@
       return;
     }
     const question = form.getAttribute("data-confirm") || event.submitter?.getAttribute("data-confirm-form");
-    if (question && !window.confirm(question)) {
+    if (question && !confirmed.has(form)) {
       event.preventDefault();
+      const submitter = event.submitter;
+      const danger = (submitter || form.querySelector("button")).classList.contains("danger") ||
+        (submitter || form.querySelector("button")).classList.contains("danger-text");
+      ask(question, danger).then((yes) => {
+        if (!yes) return;
+        confirmed.add(form);
+        form.requestSubmit(submitter || undefined);
+      });
       return;
     }
+    confirmed.delete(form);
     if (form.method.toLowerCase() === "post") {
       form.dataset.submitting = "1";
       form.setAttribute("aria-busy", "true");
@@ -263,6 +342,39 @@
       if (card) cards().forEach((c) => c.classList.toggle("is-current", c === card));
     });
   }
+
+  // Sortable tables: a th[data-sort="num"|"text"] gets a button; rows reorder in place.
+  document.querySelectorAll("table.data th[data-sort]").forEach((th) => {
+    const table = th.closest("table");
+    const body = table.tBodies[0];
+    if (!body) return;
+    const index = Array.from(th.parentElement.children).indexOf(th);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = th.innerHTML + '<svg class="icon" aria-hidden="true"><use href="#i-sort"/></svg>';
+    th.textContent = "";
+    th.append(button);
+    th.setAttribute("aria-sort", "none");
+    const value = (row) => {
+      const cell = row.cells[index];
+      const raw = (cell?.getAttribute("data-value") ?? cell?.textContent ?? "").trim();
+      if (th.dataset.sort !== "num") return raw.toLowerCase();
+      const n = parseFloat(raw.replace(/[^0-9.\-]/g, ""));
+      return Number.isNaN(n) ? -Infinity : n;
+    };
+    button.addEventListener("click", () => {
+      const ascending = th.getAttribute("aria-sort") !== "ascending";
+      th.parentElement.querySelectorAll("th[aria-sort]").forEach((h) => h.setAttribute("aria-sort", "none"));
+      th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
+      const rows = Array.from(body.rows);
+      rows.sort((a, b) => {
+        const x = value(a);
+        const y = value(b);
+        return (x < y ? -1 : x > y ? 1 : 0) * (ascending ? 1 : -1);
+      });
+      body.append(...rows);
+    });
+  });
 
   // Choosing a saved mapping applies it at once.
   document.querySelectorAll("select[data-autosubmit]").forEach((select) => {
