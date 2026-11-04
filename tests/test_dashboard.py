@@ -93,7 +93,7 @@ def test_figures_come_from_the_accounts_own_data() -> None:
     with tenant_session(seed.tenant_id) as db:
         d = load_dashboard(db, seed.tenant_id)
 
-    assert (d.customers, d.ready, d.briefings_week) == (3, 2, 2)
+    assert (d.customers, d.ready, d.briefings_recent) == (3, 2, 2)
     assert d.waiting == 2  # one website to confirm, one profile to check
     assert d.websites == {"confirmed": 1, "missing": 1, "review": 1}
     assert sum(int(v) for _, v in d.fit.rows) == d.ready

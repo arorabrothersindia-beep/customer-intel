@@ -36,6 +36,7 @@ from app.web.customer_table import status_filter, website_waiting
 
 ACTIVITY_LIMIT = 8
 SPEND_DAYS = 14
+PERIODS = (7, 30, 90)  # the Dashboard's period control (D78): briefings, calls and spend
 FIT_BUCKETS = ((0, 19), (20, 39), (40, 59), (60, 79), (80, 100))
 STRONG_FIT = 60
 EN_DASH = chr(0x2013)  # ranges read "60-79", as in print
@@ -86,7 +87,7 @@ class Activity:
 class Dashboard:
     customers: int
     ready: int
-    briefings_week: int
+    briefings_recent: int  # written in the last `days` days
     waiting: int
     spent: Decimal
     budget: Decimal
@@ -98,7 +99,8 @@ class Dashboard:
     strong: int
     spend: Chart
     spend_total: Decimal
-    calls_week: dict[str, int] = field(default_factory=dict[str, int])  # outcome -> count
+    calls_recent: dict[str, int] = field(default_factory=dict[str, int])  # outcome -> count
+    days: int = 7
     tasks: list[Task] = field(default_factory=list[Task])
     activity: list[Activity] = field(default_factory=list[Activity])
 
@@ -117,9 +119,11 @@ def _customers(db: Session, *where: ColumnElement[bool]) -> int:
 
 
 def load_dashboard(
-    db: Session, tenant_id: uuid.UUID, *, now: dt.datetime | None = None
+    db: Session, tenant_id: uuid.UUID, *, now: dt.datetime | None = None, days: int = 7
 ) -> Dashboard:
     now = now or dt.datetime.now(dt.UTC)
+    days = days if days in PERIODS else 7
+    since = now - dt.timedelta(days=days)
     live = Customer.status != "merged"
     has_report = exists().where(Report.customer_id == Customer.id)
 
@@ -157,16 +161,14 @@ def load_dashboard(
     websites_waiting = _customers(db, website_waiting())
     scores = db.scalars(select(Customer.priority_score).where(live, has_report)).all()
     fit, strong = fit_chart(scores)
-    days = spend_by_day(db, now)
-    spend = spend_chart(days)
+    per_day = spend_by_day(db, now, days)
+    spend = spend_chart(per_day)
 
     return Dashboard(
         customers=_customers(db),
         ready=_customers(db, has_report),
-        briefings_week=db.scalar(
-            select(func.count(func.distinct(Report.customer_id))).where(
-                Report.created_at >= now - dt.timedelta(days=7)
-            )
+        briefings_recent=db.scalar(
+            select(func.count(func.distinct(Report.customer_id))).where(Report.created_at >= since)
         )
         or 0,
         waiting=websites_waiting + profiles_waiting,
@@ -179,14 +181,15 @@ def load_dashboard(
         fit=fit,
         strong=strong,
         spend=spend,
-        spend_total=sum((v for _, v in days), Decimal(0)),
-        calls_week=dict(
+        spend_total=sum((v for _, v in per_day), Decimal(0)),
+        calls_recent=dict(
             db.execute(  # pyright: ignore[reportArgumentType]
                 select(CallLog.outcome, func.count())
-                .where(CallLog.created_at >= now - dt.timedelta(days=7))
+                .where(CallLog.created_at >= since)
                 .group_by(CallLog.outcome)
             ).all()
         ),
+        days=days,
         tasks=_tasks(db, websites_waiting, profiles_waiting),
         activity=recent_activity(db, tenant_id, limit=ACTIVITY_LIMIT),
     )
@@ -349,13 +352,15 @@ def fit_chart(scores: Sequence[int | None]) -> tuple[Chart, int]:
     return chart, sum(n for n, (lo, _) in zip(counts, FIT_BUCKETS, strict=True) if lo >= STRONG_FIT)
 
 
-def spend_by_day(db: Session, now: dt.datetime) -> list[tuple[dt.date, Decimal]]:
-    """Model and source spend per UTC day for the last SPEND_DAYS days, zeros included."""
-    start = (now - dt.timedelta(days=SPEND_DAYS - 1)).date()
+def spend_by_day(
+    db: Session, now: dt.datetime, days: int = SPEND_DAYS
+) -> list[tuple[dt.date, Decimal]]:
+    """Model and source spend per UTC day for the last `days` days, zeros included."""
+    start = (now - dt.timedelta(days=days - 1)).date()
     spent = {u.name: u.cost_inr for u in by_day(db, dt.datetime.combine(start, dt.time(), dt.UTC))}
     return [
         (day, Decimal(spent.get(day.isoformat(), 0)))
-        for day in (start + dt.timedelta(days=i) for i in range(SPEND_DAYS))
+        for day in (start + dt.timedelta(days=i) for i in range(days))
     ]
 
 

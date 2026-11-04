@@ -1393,3 +1393,26 @@ dialog.sheet.loading::after { content: "Loading…"; display: block; padding: va
 .pv-foot .btn { flex: 1; justify-content: center; }
 @media (prefers-reduced-motion: reduce) { dialog.sheet { animation: none; } }
 
+/* Keyboard shortcut sheet (D78). */
+dialog.keys-sheet { width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 720px); padding: var(--s5) var(--s6) var(--s6);
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-overlay); }
+dialog.keys-sheet::backdrop { background: var(--scrim); }
+.keys-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.keys-head .subtitle { margin: 0; }
+dialog.keys-sheet h3 { margin: 18px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+dialog.keys-sheet dl { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
+dialog.keys-sheet dt { white-space: nowrap; color: var(--ink-3); }
+dialog.keys-sheet dd { margin: 0; }
+dialog.keys-sheet kbd, .palette kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px;
+  border-radius: 6px; background: var(--hover); color: var(--ink); font-family: var(--mono); font-size: 12px; text-align: center; }
+
+/* Insight cards (D78): one sentence and one action each, beside "what waits for you". */
+.insights { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin: 0 0 var(--s6); }
+.insight { display: flex; align-items: center; gap: 12px; padding: 14px 12px 14px 16px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); }
+.insight .grow { flex: 1; min-width: 0; }
+.insight h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.insight p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
+.insight .btn { flex: none; }
+.insight .iconbtn { flex: none; width: 30px; height: 30px; color: var(--ink-3); }
+@media (max-width: 520px) { .insight { flex-wrap: wrap; } .insight .btn { order: 3; } }

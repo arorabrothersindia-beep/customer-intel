@@ -107,3 +107,28 @@ def test_a_flag_can_be_undone_from_its_toast() -> None:
     gone = client.post(undo.group(1), data={"csrf_token": token, "next": back})
     assert "done=feedback_removed" in gone.headers["location"]
 
+
+def test_dashboard_insights_and_period() -> None:
+    """D78: a card for strong fits never called, gone once called; the period drives the
+    briefing, call and spend figures, and an unknown period falls back to a week."""
+    seed = seed_tenant("A", "a@a.test")
+    first, _second = briefed(seed, 2)  # fits 90 and 89, both strong
+    client = signed_in(seed.admin_email)
+
+    page = client.get("/dashboard").text
+    assert "2 customers with fit 60 or more have a briefing but no call yet." in page
+    assert 'href="/queue?fit=60"' in page
+    assert '<span class="kpi-label">Calls this week</span>' in page
+
+    with system_session() as db:
+        from app.models import CallLog
+
+        db.add(CallLog(tenant_id=seed.tenant_id, customer_id=first, user_id=seed.admin_id,
+                       outcome="voicemail"))  # fmt: skip
+        db.commit()
+    page = client.get("/dashboard?days=30").text
+    assert "1 customer with fit 60 or more has a briefing but no call yet." in page
+    assert '<span class="kpi-label">Calls in 30 days</span>' in page
+    assert 'href="/dashboard?days=30" aria-current="page"' in page
+    assert "Last 30 days" in page
+    assert '<span class="kpi-label">Calls this week</span>' in client.get("/dashboard?days=12").text

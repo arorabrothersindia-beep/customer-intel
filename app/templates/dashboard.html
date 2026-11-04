@@ -4,17 +4,32 @@
 {% block title %}Dashboard · Customer Intelligence{% endblock %}
 {% block content %}
 {% set d = dash %}
+{% set when = "this week" if d.days == 7 else "in " ~ d.days ~ " days" %}
 <header class="page-head dash-head intro">
   <div>
     <h1 class="display">Dashboard</h1>
     <p class="lede">{% if d.latest %}{{ d.latest.batch.file_name }}<span class="sep">, </span>{% if d.latest.running %}{{ d.latest.running }} customer{{ "s" if d.latest.running != 1 }} still researching{% else %}research {{ "complete" if d.latest.total else "not started" }}{% endif %}{% else %}Upload a customer list to start.{% endif %}</p>
   </div>
-  <div class="row" style="gap:8px">
+  <div class="row" style="gap:8px;flex-wrap:wrap">
+    <nav class="segmented" aria-label="Period for briefings, calls and spend">
+      {% for p in periods %}<a href="/dashboard?days={{ p }}" {% if d.days == p %}aria-current="page"{% endif %}>{{ p }} days</a>{% endfor %}
+    </nav>
     <a class="btn secondary" href="/customers">View customers</a>
     <a class="btn" href="/queue">{{ ui.icon("phone") }}Open call queue</a>
   </div>
 </header>
 {% if gs %}{% include "_getting_started.html" %}{% endif %}
+{% if insights %}
+<section class="insights" aria-label="Worth a look">
+  {% for i in insights %}
+  <article class="insight" data-insight="{{ i.key }}">
+    <div class="grow"><h2>{{ i.title }}</h2><p>{{ i.text }}</p></div>
+    <a class="btn small secondary" href="{{ i.href }}">{{ i.action }}</a>
+    <button type="button" class="iconbtn js-only" data-insight-dismiss aria-label="Dismiss: {{ i.title|lower }}" title="Dismiss">{{ ui.icon("x") }}</button>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
 
 <section class="kpis" aria-label="Key figures">
   <div class="kpi">
@@ -25,12 +40,12 @@
   <div class="kpi">
     <span class="kpi-label">Ready to call</span>
     <b class="kpi-value">{{ "{:,}".format(d.ready) }}</b>
-    {% if d.briefings_week %}<span class="kpi-note up">{{ ui.icon("arrow-up-right") }}{{ d.briefings_week }} briefing{{ "s" if d.briefings_week != 1 }} this week</span>
+    {% if d.briefings_recent %}<span class="kpi-note up">{{ ui.icon("arrow-up-right") }}{{ d.briefings_recent }} briefing{{ "s" if d.briefings_recent != 1 }} {{ when }}</span>
     {% else %}<span class="kpi-note">Briefings written</span>{% endif %}
   </div>
-  {% set cw = d.calls_week %}{% set calls_n = cw.values()|sum %}
+  {% set cw = d.calls_recent %}{% set calls_n = cw.values()|sum %}
   <a class="kpi" href="/queue">
-    <span class="kpi-label">Calls this week</span>
+    <span class="kpi-label">Calls {{ when }}</span>
     <b class="kpi-value">{{ calls_n }}</b>
     <span class="kpi-note">{% if calls_n %}{{ cw.get("reached", 0) + cw.get("meeting", 0) }} spoke with them<span class="sep">, </span>{{ cw.get("meeting", 0) }} meeting{{ "s" if cw.get("meeting", 0) != 1 }}{% else %}Log outcomes in call mode{% endif %}</span>
   </a>

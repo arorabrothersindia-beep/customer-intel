@@ -570,6 +570,73 @@
   const pages = Array.from(document.querySelectorAll("#sidebar a.sb-item[href]")).map((a) => ({
     label: a.querySelector(".sb-label")?.textContent.trim() || "", detail: "Page", href: a.getAttribute("href"),
   }));
+  // Keyboard shortcut sheet (D78): "?" anywhere outside a text field, or from the palette.
+  const shortcuts = [
+    ["Everywhere", [["Ctrl K", "Go to a customer, list, page or action"], ["?", "Show these shortcuts"],
+      ["Esc", "Close a dialog, sheet or menu"]]],
+    ["Call screen", [["1 to 6", "Pick how the call went"], ["S", "Save the call"], ["N / P", "Next or previous step"]]],
+    ["Review", [["J / K", "Next or previous item"], ["A", "Keep it"], ["R", "Reject it"]]],
+    ["Briefing", [["Left / Right", "Move between tabs (when a tab has focus)"]]],
+  ];
+  let keySheet = null;
+  const openKeys = () => {
+    if (!keySheet) {
+      keySheet = document.createElement("dialog");
+      keySheet.className = "keys-sheet";
+      keySheet.setAttribute("aria-labelledby", "keys-title");
+      const head = document.createElement("div");
+      head.className = "keys-head";
+      const title = document.createElement("h2");
+      title.id = "keys-title";
+      title.className = "subtitle";
+      title.textContent = "Keyboard shortcuts";
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "btn small quiet";
+      close.textContent = "Close";
+      close.addEventListener("click", () => keySheet.close());
+      head.append(title, close);
+      keySheet.append(head);
+      shortcuts.forEach(([group, rows]) => {
+        const h = document.createElement("h3");
+        h.textContent = group;
+        const dl = document.createElement("dl");
+        rows.forEach(([keys, what]) => {
+          const dt = document.createElement("dt");
+          keys.split(" / ").forEach((k, i) => {
+            if (i) dt.append(" / ");
+            const kbd = document.createElement("kbd");
+            kbd.textContent = k;
+            dt.append(kbd);
+          });
+          const dd = document.createElement("dd");
+          dd.textContent = what;
+          dl.append(dt, dd);
+        });
+        keySheet.append(h, dl);
+      });
+      keySheet.addEventListener("click", (event) => { if (event.target === keySheet) keySheet.close(); });
+      document.body.append(keySheet);
+    }
+    if (!keySheet.open) keySheet.showModal();
+  };
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "?" || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    if (typeof HTMLDialogElement === "function") openKeys();
+  });
+  const has = (prefix) => pages.some((p) => p.href.startsWith(prefix));
+  const actions = [
+    { label: "Upload a list", detail: "Action", href: "/batches#upload", show: !!document.querySelector(".topbar-upload") },
+    { label: "Strong fits not called yet", detail: "Action", href: "/queue?fit=60", show: has("/queue") },
+    { label: "Customers ready to call", detail: "Action", href: "/customers?show=reports", show: has("/customers") },
+    { label: "Lab-grown customers", detail: "Action", href: "/customers?trade=lab_grown", show: has("/customers") },
+    { label: "Websites to confirm", detail: "Action", href: "/review/websites", show: has("/review") },
+    { label: "Profiles to check", detail: "Action", href: "/review/profiles", show: has("/review") },
+    { label: "Keyboard shortcuts", detail: "Action", key: "?", run: openKeys, show: true },
+  ].filter((a) => a.show);
   if (pages.length && typeof HTMLDialogElement === "function") {
     let palette = null;
     let items = [];
@@ -587,8 +654,13 @@
         const detail = document.createElement("span");
         detail.className = "detail";
         detail.textContent = item.detail;
+        if (item.key) {
+          const kbd = document.createElement("kbd");
+          kbd.textContent = item.key;
+          detail.append(" ", kbd);
+        }
         li.append(label, detail);
-        li.addEventListener("click", () => { window.location.href = item.href; });
+        li.addEventListener("click", () => go(item));
         li.addEventListener("mousemove", () => { if (active !== i) { active = i; render(); } });
         return li;
       }));
@@ -598,9 +670,12 @@
       palette.querySelector("[data-empty]").hidden = items.length > 0;
       list.children[active]?.scrollIntoView({ block: "nearest" });
     };
+    const go = (item) => {
+      if (item.run) { palette.close(); item.run(); } else window.location.href = item.href;
+    };
     const search = (text) => {
       const q = text.trim().toLowerCase();
-      const own = pages.filter((p) => !q || p.label.toLowerCase().includes(q));
+      const own = pages.concat(actions).filter((p) => !q || p.label.toLowerCase().includes(q));
       items = own;
       active = 0;
       render();
@@ -618,10 +693,10 @@
         palette.className = "palette";
         palette.setAttribute("aria-label", "Go to");
         palette.innerHTML = '<input type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" ' +
-          'aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Go to a customer, list or page" aria-label="Go to">' +
+          'aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Go to a customer, list, page or action" aria-label="Go to">' +
           '<ul id="palette-list" role="listbox" aria-label="Matches"></ul>' +
           '<p class="palette-empty small muted" data-empty hidden>Nothing matches yet. Keep typing a company or list name.</p>' +
-          '<p class="palette-foot tiny muted">Up and down to move, Enter to open, Esc to close</p>';
+          '<p class="palette-foot tiny muted">Up and down to move, Enter to open, Esc to close, ? for all shortcuts</p>';
         document.body.append(palette);
         const input = palette.querySelector("input");
         input.addEventListener("input", () => search(input.value));
@@ -633,7 +708,7 @@
             render();
           } else if (event.key === "Enter" && items[active]) {
             event.preventDefault();
-            window.location.href = items[active].href;
+            go(items[active]);
           }
         });
         palette.addEventListener("click", (event) => { if (event.target === palette) palette.close(); });
@@ -865,4 +940,18 @@
       });
     });
   }
+  // Insight cards (D78): dismissing hides this card until its number changes (the key holds
+  // it); kept in this browser only.
+  const dismissed = (() => { try { return JSON.parse(localStorage.getItem("ci-insights") || "[]"); } catch (_) { return []; } })();
+  document.querySelectorAll("[data-insight]").forEach((card) => {
+    if (dismissed.includes(card.dataset.insight)) { card.remove(); return; }
+    card.querySelector("[data-insight-dismiss]")?.addEventListener("click", () => {
+      dismissed.push(card.dataset.insight);
+      try { localStorage.setItem("ci-insights", JSON.stringify(dismissed.slice(-50))); } catch (_) { /* private mode */ }
+      const box = card.parentElement;
+      card.remove();
+      if (box && !box.children.length) box.remove();
+    });
+  });
+  document.querySelectorAll(".insights").forEach((box) => { if (!box.children.length) box.remove(); });
 })();
