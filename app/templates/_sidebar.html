@@ -37,6 +37,7 @@
   </details>
   {% endif %}
   <div class="sb-foot">
+    {{ item("/features", "info", "Features", path.startswith("/features")) }}
     <button type="button" class="sb-item sb-collapse" data-sidebar-toggle aria-controls="sidebar" aria-expanded="{{ 'false' if sidebar_collapsed else 'true' }}" >{{ ui.icon("panel-left") }}<span class="sb-label" data-collapse-label>{{ 'Expand sidebar' if sidebar_collapsed else 'Collapse sidebar' }}</span></button>
   </div>
 </nav>

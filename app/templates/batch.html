@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}{{ batch.file_name }} · Customer Intelligence{% endblock %}
-{% block crumbs %}{{ ui.crumbs([("/batches", "Lists"), (none, batch.file_name)]) }}{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/batches", "Lists"), (none, batch.file_name, "sheet")]) }}{% endblock %}
 {% block head %}{% if batch.research_status == "running" %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}{% endblock %}
 {% set finished = namespace(n=0, total=0) %}
 {% for status, n in run_counts.items() %}{% set finished.total = finished.total + n %}{% if status in ("done", "partial", "review", "failed", "cancelled") %}{% set finished.n = finished.n + n %}{% endif %}{% endfor %}

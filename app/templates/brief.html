@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}{{ v.customer.company_name or "Customer" }} · Call{% endblock %}
-{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [("/customers/" ~ v.customer.id ~ "/report", v.customer.company_name or "Customer"), (none, "Call")]) }}{% endblock %}
+{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [("/customers/" ~ v.customer.id ~ "/report", v.customer.company_name or "Customer"), (none, "Call", "phone")]) }}{% endblock %}
 {% block content %}
 {% set c = v.customer %}
 {% set opp = v.opportunities[0] if v.opportunities else none %}
@@ -30,12 +30,12 @@
 <div class="with-side call">
   <section class="main" aria-labelledby="step-title">
     <nav class="step-pill" aria-label="Steps of the call">
-      {% if step > 1 %}<a class="step-arrow" href="{{ here }}?step={{ step - 1 }}" aria-label="Back to {{ steps[step - 2]|lower }}" title="{{ steps[step - 2] }}">{{ ui.icon("chevron-left") }}</a>
+      {% if step > 1 %}<a class="step-arrow" href="{{ here }}?step={{ step - 1 }}" data-key-prev aria-label="Back to {{ steps[step - 2]|lower }}" title="{{ steps[step - 2] }}">{{ ui.icon("chevron-left") }}</a>
       {% else %}<span class="step-arrow" aria-hidden="true">{{ ui.icon("chevron-left") }}</span>{% endif %}
       <ol>{% for s in steps %}
         <li><a class="step-dot{{ ' done' if loop.index < step }}" href="{{ here }}?step={{ loop.index }}" title="{{ s }}"{% if loop.index == step %} aria-current="step"{% endif %}><span class="step-n">{{ loop.index }}</span><span class="step-name">{{ s }}</span></a></li>
       {% endfor %}</ol>
-      {% if step < 4 %}<a class="step-arrow next" href="{{ here }}?step={{ step + 1 }}" aria-label="Next: {{ steps[step]|lower }}" title="{{ steps[step] }}">{{ ui.icon("chevron-right") }}</a>
+      {% if step < 4 %}<a class="step-arrow next" href="{{ here }}?step={{ step + 1 }}" data-key-next aria-label="Next: {{ steps[step]|lower }}" title="{{ steps[step] }}">{{ ui.icon("chevron-right") }}</a>
       {% else %}<span class="step-arrow" aria-hidden="true">{{ ui.icon("chevron-right") }}</span>{% endif %}
     </nav>
 
@@ -61,10 +61,6 @@
       {% endif %}
     </div>
 
-    <div class="call-step-nav">
-      {% if step > 1 %}<a class="btn quiet" href="{{ here }}?step={{ step - 1 }}" data-key-prev>{{ ui.icon("chevron-left") }}{{ steps[step - 2] }}</a>{% else %}<span></span>{% endif %}
-      {% if step < 4 %}<a class="btn secondary" href="{{ here }}?step={{ step + 1 }}" data-key-next>Next: {{ steps[step]|lower }}{{ ui.icon("chevron-right") }}</a>{% endif %}
-    </div>
   </section>
 
   <aside class="side">

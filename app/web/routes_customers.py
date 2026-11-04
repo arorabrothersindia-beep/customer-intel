@@ -14,7 +14,7 @@ from app.models import Customer, DataQualityIssue, ImportBatch, Report
 from app.reports.exports import BATCH_COLUMNS, batch_rows, to_xlsx
 from app.research.budget import month_spent
 from app.research.queue import queue_customers, regenerate_report
-from app.web import call_queue, customer_table, dashboard
+from app.web import call_queue, customer_table, dashboard, features
 from app.web.deps import (
     Auth,
     Cipher,
@@ -39,6 +39,14 @@ MAX_SELECTED = 500
 def dashboard_page(request: Request, db: Db, ctx: Lead) -> Response:
     """Home for admins and leads (D68): key figures, charts, what waits, recent activity."""
     return render(request, "dashboard.html", ctx, dash=dashboard.load_dashboard(db, ctx.tenant_id))
+
+
+@router.get("/features")
+def features_page(request: Request, db: Db, ctx: Auth) -> Response:
+    """What the tool does, with this workspace's own numbers (D76). Every role sees it."""
+    return render(
+        request, "features.html", ctx, f=features.load_features(db), strong_fit=dashboard.STRONG_FIT
+    )
 
 
 @router.get("/lookup")

@@ -917,8 +917,6 @@ span.step-arrow { background: var(--selected); color: var(--ink-4); }
 .ticks { display: flex; flex-direction: column; }
 .ticks .check { padding: 12px 0; border-top: 1px solid var(--border-subtle); font-size: 16px; line-height: 1.5; }
 .ticks .check:first-child { border-top: 0; }
-.call-step-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px; }
-.call-step-nav .btn { min-height: 46px; }
 details.answer { border-top: 1px solid var(--border-subtle); padding: 12px 0; }
 details.answer summary { cursor: pointer; font-weight: 600; font-size: 14px; list-style: none; }
 details.answer summary::-webkit-details-marker { display: none; }
@@ -1230,3 +1228,73 @@ a.kpi:hover { border-color: var(--border-strong); color: var(--ink); text-decora
   .run-now-line { transition: none; }
   .run-bar.is-running::after { animation: none; display: none; }
 }
+
+/* Features page (D76): a centred heading, three cards each holding a live panel of this
+   workspace's numbers, then every feature grouped in the order you meet it. */
+.ft-hero { max-width: 760px; margin: 8px auto 0; text-align: center; }
+.ft-hero .eyebrow { color: var(--accent-ink); }
+.ft-hero .display { margin: 0; text-wrap: balance; }
+.ft-hero .lede { margin: 14px auto 0; max-width: 640px; text-wrap: pretty; }
+.ft-cards { display: grid; gap: var(--s5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); margin-top: 40px; }
+.ft-card { display: flex; flex-direction: column; gap: var(--s6); padding: var(--s4); border-radius: 28px; background: var(--hover);
+  border: 1px solid var(--border-subtle); }
+.ft-card-text { padding: var(--s3) var(--s3) 0; text-align: center; }
+.ft-card-text h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.012em; }
+.ft-card-text p { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.ft-panel { display: flex; flex-direction: column; gap: var(--s4); flex: 1; min-height: 340px; padding: var(--s5); border-radius: 22px;
+  background: var(--surface); box-shadow: 0 3px 8px -1px rgba(23, 23, 23, 0.04), 0 1px 2px -1px rgba(23, 23, 23, 0.05),
+  0 0 0 1px var(--border-subtle); }
+.ft-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.ft-panel-head > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.ft-panel-head .icon { color: var(--accent); font-size: 15px; }
+.ft-chip { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--ring-soft); background: var(--blue-tint); color: var(--accent-ink);
+  font-size: 12px; white-space: nowrap; }
+.ft-big { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ft-big b { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; line-height: 1; }
+.ft-big .muted { font-size: 13px; }
+.ft-bars { display: flex; align-items: flex-end; gap: 5px; height: 88px; }
+.ft-bars i { flex: 1; min-width: 4px; border-radius: 5px; background: var(--accent); opacity: 0.85; }
+.ft-bars i.none { background: var(--border); opacity: 1; }
+.ft-caption { margin: -8px 0 0; font-size: 12px; color: var(--ink-3); }
+.ft-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; }
+.ft-tiles > div { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--hover); }
+.ft-tiles span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); }
+.ft-tiles span .icon { font-size: 13px; }
+.ft-tiles b { font-size: 18px; font-weight: 600; }
+.ft-ring { --p: 0; position: relative; display: grid; place-items: center; align-content: center; gap: 2px; width: 128px; height: 128px;
+  margin: 4px auto; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--blue-tint) 0); }
+.ft-ring::before { content: ""; position: absolute; inset: 12px; border-radius: 50%; background: var(--surface); }
+.ft-ring > * { position: relative; }
+.ft-ring b { font-size: 24px; font-weight: 600; line-height: 1; }
+.ft-ring span { font-size: 12px; color: var(--ink-3); }
+.ft-meters { list-style: none; display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; }
+.ft-meters li { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; font-size: 13px; }
+.ft-meters li > span:first-child { color: var(--ink-2); }
+.ft-meters .meter { grid-column: 1 / -1; }
+.ft-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding: 10px 12px; border-radius: 12px;
+  background: var(--hover); color: var(--ink-2); font-size: 13px; }
+.ft-foot span { display: inline-flex; align-items: center; gap: 6px; }
+.ft-foot b { color: var(--ink); font-size: 16px; }
+a.ft-foot:hover { background: var(--selected); color: var(--ink); text-decoration: none; }
+.ft-all { margin-top: 64px; }
+.ft-all-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: var(--s5); }
+.ft-all-head .title { margin: 0; }
+.ft-all-head p { margin: 0; }
+.ft-groups { display: grid; gap: var(--s5); grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); align-items: start; }
+.ft-group { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.ft-group h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 16px; font-size: 15px; font-weight: 600;
+  border-bottom: 1px solid var(--border-subtle); background: var(--hover); }
+.ft-group h3 .icon { color: var(--accent); font-size: 17px; }
+.ft-group ul { list-style: none; margin: 0; padding: 0; }
+.ft-item { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; }
+.ft-item + .ft-item { border-top: 1px solid var(--border-subtle); }
+.ft-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--blue-tint);
+  color: var(--accent-ink); }
+.ft-icon .icon { font-size: 16px; }
+.ft-item h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.ft-item p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.ft-open { display: inline-flex; align-items: center; gap: 2px; flex: none; margin-top: 4px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.ft-open .icon { font-size: 14px; }
+.ft-who { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: var(--selected); color: var(--ink-2); font-size: 11.5px; font-weight: 500; vertical-align: 1px; }
+.ft-item > .grow { flex: 1; min-width: 0; }
+

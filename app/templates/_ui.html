@@ -122,6 +122,15 @@
 {%- endmacro %}
 
 {# Top-bar breadcrumbs: [(href, label), ...]; the last item is the current page. #}
+{# Each item is (href, label) or (href, label, icon); a link's icon follows the sidebar's for
+   that place (D76), and the last item is the current page. #}
 {% macro crumbs(items) -%}
-{% for href, label in items %}{% if not loop.last %}<a href="{{ href }}">{{ label }}</a><span class="sep" aria-hidden="true">/</span>{% else %}<span class="crumb-current" aria-current="page">{{ label }}</span>{% endif %}{% endfor %}
+{% for item in items %}{% set href, label = item[0], item[1] %}
+{%- set icon_name = item[2] if item|length > 2 else (
+      "list" if href == "/batches" else "sheet" if href and href.startswith("/batches/")
+      else "building" if href == "/customers" else "doc" if href and href.startswith("/customers/")
+      else "chart" if href and href.startswith("/admin/costs") else "doc") %}
+{%- if not loop.last %}<a class="crumb" href="{{ href }}">{{ icon(icon_name) }}<span>{{ label }}</span></a><span class="sep" aria-hidden="true">{{ icon("chevron-right") }}</span>
+{%- else %}<span class="crumb crumb-current" aria-current="page">{{ icon(icon_name) }}<span>{{ label }}</span></span>{% endif %}
+{%- endfor %}
 {%- endmacro %}

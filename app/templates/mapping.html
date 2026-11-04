@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}Check columns · {{ batch.file_name }}{% endblock %}
-{% block crumbs %}{{ ui.crumbs([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name), (none, "Check columns")]) }}{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name), (none, "Check columns", "check-circle")]) }}{% endblock %}
 {% block localnav %}
 <nav class="localnav" aria-label="List">
   <div class="bar">

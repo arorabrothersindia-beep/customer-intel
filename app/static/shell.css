@@ -61,11 +61,24 @@
   display: flex; align-items: center; gap: 12px; padding: 0 var(--s7);
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.topbar-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; }
-.topbar-crumbs a { color: var(--ink-2); }
-.topbar-crumbs a:hover { color: var(--ink); text-decoration: none; }
-.topbar-crumbs .sep { color: var(--ink-4); }
-.topbar-crumbs .crumb-current { font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+/* Breadcrumb (D76): an icon per place, chevrons between, the current page darker. Links
+   shrink before the current page does; every label ends in "…" rather than wrapping. */
+.topbar-crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; }
+.topbar-crumbs .crumb { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 6px; border-radius: 6px; }
+.topbar-crumbs .crumb > span { overflow: hidden; text-overflow: ellipsis; }
+.topbar-crumbs .crumb .icon { flex: none; font-size: 15px; color: var(--ink-3); }
+.topbar-crumbs a.crumb { flex: 0 10 auto; max-width: 240px; color: var(--ink-2); transition: background-color var(--dur) var(--ease); }
+.topbar-crumbs a.crumb:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
+.topbar-crumbs .crumb-current { flex: 0 1 auto; font-weight: 500; color: var(--ink); }
+.topbar-crumbs .crumb-current .icon { color: var(--ink-2); }
+.topbar-crumbs .sep { display: inline-flex; flex: none; color: var(--ink-4); }
+.topbar-crumbs .sep .icon { font-size: 14px; }
+.topbar-crumbs a.crumb, .topbar-crumbs .crumb-current { min-width: 72px; }
+/* Narrower screens keep the parent and the current page; earlier places drop out (the
+   sidebar and the parent link still lead back to them). */
+@media (max-width: 1279px) {
+  .topbar-crumbs > a.crumb:not(:nth-last-child(3)), .topbar-crumbs > a.crumb:not(:nth-last-child(3)) + .sep { display: none; }
+}
 .topbar-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .topbar-search { position: relative; display: flex; align-items: center; margin: 0; }
 .topbar-search .icon { position: absolute; left: 11px; font-size: 16px; color: var(--ink-2); pointer-events: none; }
@@ -114,6 +127,7 @@
 }
 @media (max-width: 640px) {
   .topbar-search, .topbar-upload { display: none; }
+  .topbar-crumbs a.crumb .icon { display: none; }  /* room for the names on a phone */
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -462,6 +462,36 @@ def test_error_page_survives_a_broken_layout(monkeypatch: pytest.MonkeyPatch) ->
     assert 'href="/batches"' in response.text
 
 
+def test_features_page_shows_this_workspaces_numbers_by_role() -> None:
+    from sqlalchemy import select
+
+    from app.db.session import system_session
+    from app.models import Customer
+    from tests.factories import add_user
+
+    seed = seed_tenant("A", "a@a.test")
+    make_batch(seed, 3)
+    with system_session() as db:
+        rows = db.scalars(select(Customer).order_by(Customer.source_row)).all()
+        rows[0].priority_parts = {"parts": [], "trade": ["lab_grown", "bridal"]}
+        rows[1].priority_parts = {"parts": [], "trade": ["bridal"]}
+        db.commit()
+    add_user(seed, "rep@a.test", "rep")
+
+    admin = _signed_in(seed.admin_email).get("/features")
+    assert admin.status_code == 200
+    assert "Know every customer before you call" in admin.text
+    assert '<b class="num">0</b><span class="muted">of 3 customers</span>' in admin.text
+    assert 'href="/admin/costs"' in admin.text  # admins see the workspace group
+    assert 'href="/features" aria-current="page"' in admin.text  # sidebar link
+
+    rep = _signed_in("rep@a.test").get("/features")
+    assert rep.status_code == 200
+    assert "Run the workspace" not in rep.text
+    assert 'aria-label="Open spending limits"' not in rep.text  # no links they cannot open
+    assert 'href="/queue"' in rep.text
+
+
 def test_customers_index_searches_across_lists() -> None:
     seed = seed_tenant("A", "a@a.test")
     make_batch(seed, 3)

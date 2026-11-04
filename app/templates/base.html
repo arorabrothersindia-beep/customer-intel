@@ -22,7 +22,12 @@
 {% set sections = [("/dashboard", "Dashboard"), ("/queue", "Call queue"), ("/batches", "Lists"), ("/customers", "Customers"),
    ("/review", "Review"), ("/admin/product-profile", "Products"), ("/admin/users", "Users"), ("/admin/settings", "Settings and spend"),
    ("/admin/privacy", "Privacy"), ("/admin/feedback", "Rep feedback"), ("/admin/health", "System health"),
-   ("/admin/costs", "Costs and failures"), ("/admin/runs", "Costs and failures"), ("/account", "Account")] %}
+   ("/admin/quality", "Research quality"), ("/admin/costs", "Costs and failures"), ("/admin/runs", "Costs and failures"),
+   ("/account", "Account"), ("/features", "Features")] %}
+{% set section_icons = {"Dashboard": "dashboard", "Call queue": "phone", "Lists": "list", "Customers": "building",
+   "Review": "inbox", "Products": "box", "Users": "users", "Settings and spend": "gear", "Privacy": "shield",
+   "Rep feedback": "message", "System health": "pulse", "Research quality": "check-circle",
+   "Costs and failures": "chart", "Account": "lock", "Features": "info"} %}
 {% set ns = namespace(section="") %}
 {% for prefix, name in sections %}{% if not ns.section and path.startswith(prefix) %}{% set ns.section = name %}{% endif %}{% endfor %}
 <div class="app-shell{% if sidebar_collapsed %} is-collapsed{% endif %}" data-shell>
@@ -31,7 +36,7 @@
 <div class="app-main">
 <header class="topbar">
   <button type="button" class="iconbtn menu-toggle" data-drawer-open aria-controls="sidebar" aria-label="Open navigation">{{ ui.icon("menu") }}</button>
-  <nav class="topbar-crumbs" aria-label="Breadcrumb">{% block crumbs %}<span class="crumb-current">{{ ns.section }}</span>{% endblock %}</nav>
+  <nav class="topbar-crumbs" aria-label="Breadcrumb">{% block crumbs %}{% if ns.section %}<span class="crumb crumb-current" aria-current="page">{{ ui.icon(section_icons.get(ns.section, "doc")) }}<span>{{ ns.section }}</span></span>{% endif %}{% endblock %}</nav>
   <div class="topbar-tools">
     <form class="topbar-search" method="get" action="/customers" role="search">
       <label class="visually-hidden" for="global-search">Search all customers</label>

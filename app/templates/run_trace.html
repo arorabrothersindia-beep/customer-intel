@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}Run trace · Customer Intelligence{% endblock %}
-{% block crumbs %}{{ ui.crumbs([("/admin/costs", "Costs and failures"), (none, "Run trace")]) }}{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/admin/costs", "Costs and failures"), (none, "Run trace", "pulse")]) }}{% endblock %}
 {% block localnav %}
 <nav class="localnav" aria-label="Run">
   <div class="bar"><span class="crumb"><a href="/admin/health">System health</a> ›</span><h1>{{ customer.company_name if customer else "Deleted customer" }}</h1></div>
