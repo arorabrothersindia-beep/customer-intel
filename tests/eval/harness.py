@@ -64,7 +64,12 @@ class CompanyRun:
         return sum((c.cost_inr for c in self.llm_calls), Decimal(0))
 
 
-def run_company(company: GoldenCompany, tools: Tools, settings: Settings) -> CompanyRun:
+def run_company(
+    company: GoldenCompany, tools: Tools, settings: Settings, *, crawl_supplied: bool = False
+) -> CompanyRun:
+    """One company end to end, as the worker does it. With `crawl_supplied` the website on file
+    is crawled even when it is left for Review, so facts are scored apart from website scoring
+    (the website verdict is still reported as resolved)."""
     started = time.monotonic()
     data = company.research_input()
     result = resolve_website(
@@ -79,7 +84,10 @@ def run_company(company: GoldenCompany, tools: Tools, settings: Settings) -> Com
     run.searches = [prior for call in result.searches for prior in (*call.prior, call)]
     if result.gap:
         run.gaps.append(result.gap)
-    if result.outcome == "confirmed" and result.url and result.page is not None:
+    crawl = result.outcome == "confirmed" or (
+        crawl_supplied and result.outcome == "review" and result.source == "supplied"
+    )
+    if crawl and result.url and result.page is not None:
         home = result.page
         pages = crawl_site(
             tools.crawl_fetcher, result.url, max_pages=settings.crawl_max_pages, first=home

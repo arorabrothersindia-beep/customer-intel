@@ -14,6 +14,8 @@ followed a rejected website are left out).
 Company-level fields only (name, city, region, country, the website column and a business
 email domain), never a contact person, phone number or address. The file is ignored by git.
 Re-run it whenever more customers have been reviewed: the benchmark grows with the team's work.
+Facts written by hand (`expected.facts`) are kept from the file being replaced, and from
+`facts.json` beside it, for every company whose expected website has not changed.
 """
 
 import argparse
@@ -32,6 +34,7 @@ from app.social.urls import parse_profile
 from tests.eval.golden import GOLDEN_VERSION, parse_golden
 
 GOLDEN = Path(__file__).parent / "golden" / "golden.json"
+FACTS_GOLDEN = GOLDEN.with_name("facts.json")
 DECIDED = ("website.confirm", "website.set_url", "website.reject")
 
 
@@ -130,11 +133,36 @@ def build() -> dict[str, Any]:
     }
 
 
+def carry_facts(data: dict[str, Any], *previous: dict[str, Any]) -> int:
+    """Keep hand-written facts from earlier golden files; returns how many companies kept some.
+    Facts belong to a website: a company whose expected site changed (or is gone) keeps none."""
+    old: dict[str, tuple[str | None, list[str]]] = {}
+    for doc in previous:
+        for c in doc.get("companies", []):
+            if facts := c.get("expected", {}).get("facts"):
+                old.setdefault(c["id"], (c["expected"].get("website"), facts))
+    kept = 0
+    for c in data["companies"]:
+        site, facts = old.get(c["id"], (None, []))
+        new_site = c["expected"]["website"]
+        if facts and site and new_site and _host(site) == _host(new_site):
+            c["expected"]["facts"] = list(facts)
+            kept += 1
+    return kept
+
+
+def _read(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    return cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tests.eval.from_reviews", description=__doc__)
     parser.add_argument("--out", type=Path, default=GOLDEN)
     args = parser.parse_args(argv)
     data = build()
+    kept = carry_facts(data, _read(args.out), _read(FACTS_GOLDEN))
     parse_golden(data)  # the same checks the eval runs: refuses personal keys and bad URLs
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -143,7 +171,8 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"{len(rows)} companies ({with_site} with a site, {len(rows) - with_site} without), "
         f"{sum(len(r['expected']['social']) for r in rows)} profiles, "
-        f"{sum(len(r['expected']['not_social']) for r in rows)} rejected profiles -> {args.out}",
+        f"{sum(len(r['expected']['not_social']) for r in rows)} rejected profiles, "
+        f"facts kept for {kept} -> {args.out}",
         file=sys.stderr,
     )
     return 0

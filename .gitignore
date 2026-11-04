@@ -13,3 +13,5 @@ __pycache__/
 
 # Golden set built from Review decisions (D73): customer company names and sites, kept local
 tests/eval/golden/golden.json
+tests/eval/golden/facts.json
+tests/eval/golden/facts-evidence.json

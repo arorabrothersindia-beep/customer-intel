@@ -129,6 +129,7 @@ def evaluate(
     *,
     progress: bool = True,
     max_inr: float | None = None,
+    crawl_supplied: bool = False,
 ) -> list[CompanyRun]:
     runs: list[CompanyRun] = []
     spent = 0.0
@@ -138,7 +139,7 @@ def evaluate(
             break
         if progress:
             print(f"[{number}/{len(companies)}] {company.id}", file=sys.stderr, flush=True)
-        run = run_company(company, tools, settings)
+        run = run_company(company, tools, settings, crawl_supplied=crawl_supplied)
         spent += float(run.search_cost_inr + run.llm_cost_inr)
         runs.append(run)
     return runs
@@ -199,6 +200,12 @@ def main(argv: list[str] | None = None) -> int:
         "--no-llm", action="store_true", help="websites and profiles only; no model calls"
     )
     parser.add_argument(
+        "--crawl-supplied",
+        action="store_true",
+        help="crawl the website on file even when it is left for Review: scores fact "
+        "extraction apart from website scoring (golden/facts.json)",
+    )
+    parser.add_argument(
         "--search-cache",
         type=Path,
         help="reuse search results from this file (and add new ones), for a fair comparison",
@@ -255,7 +262,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Website search is not set up ({settings.search_provider}).", file=sys.stderr)
 
     started = dt.datetime.now(dt.UTC)
-    runs = evaluate(companies, tools, settings, max_inr=args.max_inr)
+    runs = evaluate(
+        companies, tools, settings, max_inr=args.max_inr, crawl_supplied=args.crawl_supplied
+    )
     result = results_json(
         runs,
         settings=settings,

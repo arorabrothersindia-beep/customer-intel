@@ -52,6 +52,26 @@ Re-run it whenever more customers have been reviewed; the file is ignored by git
 metrics read the ruled-out answers: `website_rejected_hit` (a site a person rejected was
 confirmed again) and `social_false_accepts`.
 
+Facts written by hand survive a rebuild: `from_reviews` copies `expected.facts` from the file it
+replaces and from `golden/facts.json`, for every company whose expected website is unchanged
+(facts belong to a site, so a company whose site changed starts again with none).
+
+### Fact recall: `golden/facts.json`
+
+Ten golden companies with 3-6 true facts each, read from their confirmed websites, with
+`input.website` set to that site so the run scores fact extraction rather than website search.
+Every fact's supporting quote and page are in `golden/facts-evidence.json`, checked word for
+word against the live site when written. Both files are ignored by git (customer names).
+
+```powershell
+$env:EVAL = "1"
+uv run python -m tests.eval.run --golden tests/eval/golden/facts.json `
+  --search-cache tests/eval/results/search-cache.json --max-inr 100 --label facts
+```
+
+Re-check the evidence when a site changes; a fact that is no longer on the site is no longer a
+fair miss.
+
 ## Free checks on stored research (D73)
 
 ```powershell
