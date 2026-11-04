@@ -114,7 +114,7 @@ def jewelry_profile(items: Iterable[tuple[str, Evidenced]]) -> JewelryProfile:
         if field in _BY_FIELD:
             add(_BY_FIELD[field], item)
         for topic, pattern in _TOPICS.items():
-            if any(not _negated(text, m.start()) for m in pattern.finditer(text)):
+            if any(not _set_aside(text, m.start()) for m in pattern.finditer(text)):
                 add(topic, item)
         if _PRICE.search(text) or _LUXURY.search(text) or _BUDGET.search(text):
             add("price", item)
@@ -134,10 +134,29 @@ _NEGATION = re.compile(
 )
 
 
+# What a business measures itself against, not what it sells: "25% cheaper than natural
+# diamonds", "an ethical alternative to mined diamonds", "lab-grown vs natural". A comparative
+# is needed before "than", so "more than 500 natural diamonds" still counts.
+_COMPARISON = re.compile(
+    r"(?:\b(?:\w+er|more\s+\w+|less\s+\w+)\s+than|\b(?:vs\.?|versus|compared\s+(?:to|with)|"
+    r"comparing|comparison\s+(?:of|with|to|between)|alternatives?\s+to|instead\s+of|unlike|"
+    r"as\s+opposed\s+to|rival(?:s|ing|ling)?)\b)"
+    r"(?:\W+\w+){0,2}\W*$",
+    re.I,
+)
+
+
 def _negated(text: str, at: int) -> bool:
     """A keyword within two words after "not", "no", "never"... ("we do not sell lab-grown")
     is not a sign the business deals in it (D73)."""
     return _NEGATION.search(text[max(0, at - 60) : at]) is not None
+
+
+def _set_aside(text: str, at: int) -> bool:
+    """The keyword at `at` says nothing about what the business deals in: it is negated, or it
+    is what the business compares itself with."""
+    before = text[max(0, at - 60) : at]
+    return _negated(text, at) or _COMPARISON.search(before) is not None
 
 
 def _either[T: str](
