@@ -29,6 +29,7 @@ from app.models import (
     SuppressionEntry,
     Tenant,
 )
+from app.ops import costs
 from app.research.budget import month_spent
 from app.web import customer_table
 from app.web.deps import (
@@ -273,8 +274,11 @@ def access_export(
 # --- settings console -----------------------------------------------------------------------
 
 
+HISTORY_PERIODS = (7, 30, 90)
+
+
 def _settings_page(
-    request: Request, db: Db, ctx: AuthContext, error: str | None, saved: bool
+    request: Request, db: Db, ctx: AuthContext, error: str | None, saved: bool, days: int = 30
 ) -> Response:
     tenant = db.get(Tenant, ctx.tenant_id)
     if tenant is None:
@@ -290,6 +294,8 @@ def _settings_page(
         .where(ProviderCall.created_at >= since)
         .group_by(ProviderCall.platform)
     ).all()
+    days = days if days in HISTORY_PERIODS else 30
+    history = costs.by_day(db, dt.datetime.now(dt.UTC) - dt.timedelta(days=days))
     response = render(
         request,
         "settings.html",
@@ -299,6 +305,9 @@ def _settings_page(
         spent=month_spent(db, tenant.id),
         by_task=by_task,
         by_platform=by_platform,
+        history=history,
+        days=days,
+        periods=HISTORY_PERIODS,
         platform_adapters=tenant_settings.PLATFORM_ADAPTERS,
         error=error,
         saved=saved,
@@ -310,8 +319,10 @@ def _settings_page(
 
 
 @router.get("/admin/settings")
-def settings_page(request: Request, db: Db, ctx: Admin, saved: bool = False) -> Response:
-    return _settings_page(request, db, ctx, None, saved)
+def settings_page(
+    request: Request, db: Db, ctx: Admin, saved: bool = False, days: int = 30
+) -> Response:
+    return _settings_page(request, db, ctx, None, saved, days)
 
 
 @router.post("/admin/settings", dependencies=[Csrf])

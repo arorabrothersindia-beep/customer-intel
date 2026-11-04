@@ -18,6 +18,20 @@ MAX_ITEMS = 5
 
 PriceTier = Literal["budget", "mid", "luxury"]
 
+# Trade topics a rep filters and scans by (D74): saved with the priority score as
+# `priority_parts["trade"]`, shown as chips on the briefing and the customer list.
+TRADE_TOPICS: dict[str, str] = {
+    "lab_grown": "Lab-grown",
+    "natural_diamonds": "Natural diamonds",
+    "loose_diamonds": "Loose diamonds",
+    "bridal": "Bridal",
+    "fine_jewelry": "Fine jewellery",
+    "watches": "Watches",
+    "wholesale": "Wholesale",
+    "retail": "Retail",
+    "b2b_terms": "Trade terms",
+}
+
 _TOPICS: dict[str, re.Pattern[str]] = {
     "bridal": re.compile(
         r"\b(bridal|engagement|wedding (?:band|ring|set)s?|solitaires?|halo ring)", re.I
@@ -184,3 +198,10 @@ def price_tier(items: list[Evidenced]) -> PriceTier | None:
     if _BUDGET.search(text):
         return "budget"
     return None
+
+
+def trade_topics(profile: JewelryProfile | None) -> list[str]:
+    """The TRADE_TOPICS keys this profile has evidence for, in TRADE_TOPICS order."""
+    if profile is None:
+        return []
+    return [key for key in TRADE_TOPICS if getattr(profile, key)]

@@ -1,6 +1,7 @@
 import datetime as dt
 import uuid
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
@@ -8,6 +9,7 @@ from sqlalchemy import select
 
 from app import audit, calls
 from app.auth.service import AuthContext
+from app.intake.normalize import is_listing_host
 from app.models import CallLog, Customer, Feedback, ImportBatch
 from app.pii.vault import Contact, read_contact
 from app.reports.exports import (
@@ -30,6 +32,8 @@ from app.reports.view import (
     report_versions,
     what_changed,
 )
+from app.research.company_profile import build_profile
+from app.research.jewelry import TRADE_TOPICS, trade_topics
 from app.research.queue import regenerate_report
 from app.web.deps import (
     Auth,
@@ -109,7 +113,26 @@ def _report_page(
         calls=(history := calls.history(db, customer.id)),
         callers=calls.caller_names(db, history),
         outcomes=calls.OUTCOMES,
+        trade=_trade(db, customer, view.run.id),
     )  # fmt: skip
+
+
+def _trade(db: Db, customer: Customer, run_id: uuid.UUID) -> dict[str, object]:
+    """The company profile card (D74): their own confirmed website (a social page or directory
+    listing confirmed before D73 does not count), and trade chips, store count and price tier
+    from this run's checked facts."""
+    site = customer.resolved_website if customer.website_status == "confirmed" else None
+    if site and is_listing_host(urlsplit(site).hostname):
+        site = None
+    jewelry = build_profile(db, customer, run_id).jewelry
+    if jewelry is None:
+        return {"site": site, "labels": [], "stores": None, "price_tier": None}
+    return {
+        "site": site,
+        "labels": [TRADE_TOPICS[key] for key in trade_topics(jewelry)],
+        "stores": jewelry.store_count[0].value if jewelry.store_count else None,
+        "price_tier": jewelry.price_tier,
+    }
 
 
 def _profile_flags(db: Db, customer_id: uuid.UUID) -> dict[uuid.UUID, Feedback]:

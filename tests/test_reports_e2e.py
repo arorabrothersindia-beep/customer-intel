@@ -410,7 +410,8 @@ def test_call_mode_walks_through_the_call_one_step_at_a_time(cipher: PiiCipher) 
     revealed = rep.post(url, data={"csrf_token": _csrf(rep, url), "step": "3"})
     assert 'href="tel:+14155552671"' in revealed.text
     assert '<a href="/customers/' in revealed.text
-    assert 'aria-current="step">3. Ask</a>' in revealed.text  # stays on the step it was on
+    current = 'aria-current="step"><span class="step-n">3</span><span class="step-name">Ask</span>'
+    assert current in revealed.text  # stays on the step it was on
 
 
 def test_report_shows_freshness_and_older_versions(cipher: PiiCipher) -> None:

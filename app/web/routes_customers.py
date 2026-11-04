@@ -119,10 +119,12 @@ def customers_page(
     sort: str = "priority",
     page: Annotated[int, Query(ge=1)] = 1,
     issue: Annotated[str, Query(max_length=40)] = "",
+    trade: Annotated[list[str] | None, Query(max_length=40)] = None,
 ) -> Response:
+    trade = trade or []
     cp = customer_table.load_page(
         db, scope=[Customer.status != "merged"], base_url="/customers", anchor="",
-        q=q, show=show, sort=sort, page=page, issue=issue,
+        q=q, show=show, sort=sort, page=page, issue=issue, trade=trade,
     )  # fmt: skip
     return render(request, "customers.html", ctx, cp=cp, can_edit=ctx.role in ("admin", "lead"))
 

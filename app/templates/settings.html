@@ -12,21 +12,72 @@
 
 <section aria-labelledby="spend-title">
   <div class="section-head"><h2 id="spend-title" class="title">Spend this month</h2></div>
-  <div class="tile">
-    <div class="row" style="align-items:baseline;gap:10px">
-      <span class="headline num">{{ (spent)|inr(2) }}</span>
-      {% if tenant.monthly_budget_inr > 0 %}<span class="muted">of {{ tenant.monthly_budget_inr|inr(0) }}</span>{% endif %}
+  {% set budget = tenant.monthly_budget_inr %}{% set now_year = (history[0].name[:4]|int) if history else 0 %}
+  <div class="tile flush usage-card">
+    <div class="usage-top">
+      {% if budget > 0 %}
+      {% set used = 100 * spent / budget %}
+      {% set tone = "error" if used >= 100 else ("warning" if used >= 80 else "") %}
+      <div>
+        <p class="eyebrow">Budget used</p>
+        <span class="headline num">{{ "%.1f"|format(used) }}%</span>
+      </div>
+      {% if tone %}<span class="badge {{ 'red' if tone == 'error' else 'orange' }}">{{ "Research paused" if tone == "error" else "Near the limit" }}</span>{% endif %}
+      {% else %}
+      <div>
+        <p class="eyebrow">Spent</p>
+        <span class="headline num">{{ (spent)|inr(2) }}</span>
+      </div>
+      {% endif %}
     </div>
-    {% if tenant.monthly_budget_inr > 0 %}
-    {% set pct = [100, (100 * spent / tenant.monthly_budget_inr)|round|int]|min %}
-    <div class="meter {{ '' if pct >= 80 else 'green' }}" style="margin-top:14px"><i style="width: {{ pct }}%"></i></div>
+    {% if budget > 0 %}
+    {% set segments = 50 %}
+    {% set filled = [segments, (used * segments / 100)|round(0, "ceil")|int]|min %}
+    <div class="usage-bar {{ tone }}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ [used, 100]|min|round(1) }}" aria-label="{{ '%.1f'|format(used) }}% of the monthly budget used">
+      {% for i in range(segments) %}<i{% if i < filled %} class="on"{% endif %}></i>{% endfor %}
+    </div>
+    <div class="usage-legend">
+      <span><b class="num">{{ (spent)|inr(2) }}</b> <span class="muted">/ {{ budget|inr(0) }}</span></span>
+      <span><b class="num">{{ ([budget - spent, 0]|max)|inr(2) }}</b> <span class="muted">left</span></span>
+    </div>
+    {% else %}
+    <p class="usage-legend muted">No monthly budget set, so research never pauses for spend.</p>
     {% endif %}
-    {% if by_task or by_platform %}
-    <ul class="list" style="margin-top:20px">
-      {% for task, cost, n in by_task %}<li style="min-height:48px"><span class="grow">{{ ui.humanize(task) }} <span class="sep">, </span><span class="small muted">{{ n }} model call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
-      {% for platform, cost, n in by_platform %}<li style="min-height:48px"><span class="grow">{{ platform_name(platform) }} <span class="sep">, </span><span class="small muted">{{ n }} source call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
-    </ul>
-    {% else %}<p class="small muted" style="margin:14px 0 0">Nothing spent yet this month.</p>{% endif %}
+
+    <div class="usage-history">
+      <div class="usage-head">
+        <div class="row" style="gap:10px"><h3 class="subtitle" id="usage-title">Usage history</h3><a class="chip-link" href="/admin/costs?days={{ days }}">View all</a></div>
+        <nav class="segmented" aria-label="History period">
+          {% for d in periods %}<a href="/admin/settings?days={{ d }}#usage-title" {% if days == d %}aria-current="page"{% endif %}>{{ d }} days</a>{% endfor %}
+        </nav>
+      </div>
+      {% if history %}
+      <div class="table-wrap usage-table"><table class="data" id="usage-history" aria-labelledby="usage-title">
+        <thead><tr><th data-sort="text">Date</th><th class="right" data-sort="num">Calls</th><th class="right" data-sort="num">Failed</th><th class="right" data-sort="num">Cost</th></tr></thead>
+        <tbody>{% for u in history %}<tr>
+          {% set ymd = u.name.split("-") %}<td data-csv="{{ u.name }}" data-value="{{ u.name }}"><time datetime="{{ u.name }}">{{ ymd[2]|int }} {{ ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][ymd[1]|int - 1] }}{% if ymd[0]|int != now_year %} {{ ymd[0] }}{% endif %}</time></td>
+          <td class="right num">{{ "{:,}".format(u.calls) }}</td>
+          <td class="right num">{{ "{:,}".format(u.errors) }}</td>
+          <td class="right num"><b>{{ (u.cost_inr)|inr(2) }}</b></td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% else %}{{ ui.empty("sheet", "No calls in the last " ~ days ~ " days", "Model and source calls appear here once research runs.") }}{% endif %}
+
+      {% if by_task or by_platform %}
+      <details class="disclosure usage-split">
+        <summary class="small">{{ ui.icon("chevron-right") }}Where this month's spend went</summary>
+        <ul class="list disclosure-body">
+          {% for task, cost, n in by_task %}<li><span class="grow">{{ ui.humanize(task) }} <span class="sep">, </span><span class="small muted">{{ n }} model call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
+          {% for platform, cost, n in by_platform %}<li><span class="grow">{{ platform_name(platform) }} <span class="sep">, </span><span class="small muted">{{ n }} source call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+    </div>
+
+    <div class="usage-foot">
+      {% if history %}<button type="button" class="btn small quiet" data-export-csv="#usage-history" data-filename="research-spend-{{ days }}-days.csv">{{ ui.icon("download") }}<span>Export CSV</span></button>{% else %}<span></span>{% endif %}
+      <a class="btn small secondary" href="#budget">Adjust budget</a>
+    </div>
   </div>
 </section>
 

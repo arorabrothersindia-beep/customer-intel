@@ -884,12 +884,32 @@ table.data .cname { display: block; font-weight: 600; }
 
 /* ---------- Call mode ---------- */
 .call-head { margin-bottom: 20px; }
-.call-steps .call-progress { display: flex; gap: 8px; }
-.call-steps .call-progress i { flex: 1; height: 6px; border-radius: 3px; background: var(--border); }
-.call-steps .call-progress i.on { background: var(--blue); }
-.call-steps ol { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0 16px; padding: 0; }
-.call-steps a { font-size: 13px; font-weight: 600; color: var(--ink-3); }
-.call-steps a[aria-current="step"] { color: var(--ink); }
+/* Step navigator (D74): back, one dot per step, next, in a single pill. The current step
+   stretches to show its name; finished steps fill in. It never moves on by itself. */
+.step-pill { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin: 0 0 16px; padding: 4px;
+  border-radius: 999px; background: var(--hover); border: 1px solid var(--border); }
+.step-pill ol { list-style: none; display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 6px; min-width: 0; }
+.step-arrow { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--ink); color: var(--on-ink); transition: background-color var(--dur) var(--ease), transform var(--dur) var(--spring); }
+.step-arrow.next { background: var(--accent); }
+a.step-arrow:hover { background: var(--ink-hover); color: var(--on-ink); text-decoration: none; }
+a.step-arrow.next:hover { background: var(--accent-hover); }
+a.step-arrow:active { transform: scale(0.92); }
+span.step-arrow { background: var(--selected); color: var(--ink-4); }
+.step-arrow .icon { font-size: 18px; }
+.step-dot { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 14px; height: 14px; padding: 0;
+  border-radius: 999px; background: var(--border-strong); color: transparent; font-size: 0; overflow: hidden; white-space: nowrap;
+  transition: background-color 300ms var(--ease), min-width 300ms var(--spring), height 300ms var(--spring), padding 300ms var(--spring); }
+.step-dot:hover { background: var(--ink-4); text-decoration: none; }
+.step-dot.done { background: var(--accent); }
+.step-dot.done:hover { background: var(--accent-hover); }
+.step-dot[aria-current="step"] { height: 32px; padding: 0 14px 0 6px; background: var(--surface); color: var(--ink);
+  font-size: 13px; font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+.step-dot .step-n { display: none; }
+.step-dot[aria-current="step"] .step-n { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--accent); color: var(--on-ink); font-size: 11.5px; }
+.step-dot:not([aria-current]) .step-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (prefers-reduced-motion: reduce) { .step-dot, .step-arrow { transition: none; } a.step-arrow:active { transform: none; } }
 .say { padding: 32px 36px; border-color: var(--border); }
 .say .eyebrow { color: var(--blue); }
 .say-text { margin: 0; font-size: clamp(22px, 2.6vw, 30px); line-height: 1.35; font-weight: 600; letter-spacing: -0.015em; }
@@ -1119,3 +1139,94 @@ a.kpi:hover { border-color: var(--border-strong); color: var(--ink); text-decora
 .follow-head .follow-title { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; font-size: 13px; }
 .follow-ups .rank { color: var(--accent); }
 .resting-note { margin: 0 0 var(--s3); }
+
+/* Spend card on Settings: budget gauge, history and export (usage card). */
+.usage-card { display: flex; flex-direction: column; }
+.usage-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s4); padding: var(--s5) var(--s6) var(--s4); }
+.usage-top .eyebrow { margin-bottom: 4px; }
+.usage-bar { display: flex; gap: 3px; height: 12px; margin: 0 var(--s6); }
+.usage-bar > i { flex: 1 1 0; min-width: 2px; border-radius: 999px; background: var(--border-subtle);
+  transition: background-color 400ms var(--ease); }
+.usage-bar > i.on { background: var(--accent); }
+.usage-bar.warning > i.on { background: var(--warning); }
+.usage-bar.error > i.on { background: var(--error); }
+.usage-legend { display: flex; justify-content: space-between; gap: var(--s4); margin: 0; padding: var(--s3) var(--s6) var(--s5); font-size: 13px; }
+.usage-legend b { font-weight: 600; }
+.usage-history { border-top: 1px dashed var(--border); padding: var(--s5) var(--s6) var(--s4); }
+.usage-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s3); margin-bottom: var(--s3); }
+.usage-head .subtitle { margin: 0; }
+.chip-link { display: inline-flex; align-items: center; min-height: 24px; padding: 1px 10px; border: 1px solid var(--border);
+  border-radius: 999px; font-size: 12.5px; color: var(--ink-2); }
+.chip-link:hover { background: var(--hover); border-color: var(--border-strong); color: var(--ink); text-decoration: none; }
+.usage-history td:first-child { white-space: nowrap; }
+.usage-split { margin-top: var(--s4); }
+.usage-split > summary { color: var(--ink-2); }
+.usage-split .list > li { min-height: 44px; }
+.usage-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s6);
+  border-top: 1px solid var(--border); background: var(--hover); }
+@media (max-width: 520px) {
+  .usage-top, .usage-legend, .usage-history, .usage-foot { padding-left: var(--s4); padding-right: var(--s4); }
+  .usage-bar { margin: 0 var(--s4); gap: 2px; }
+  .usage-history .data th, .usage-history .data td { padding-left: 8px; padding-right: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .usage-bar > i { transition: none; } }
+
+/* Briefing: the company profile card at the top of the side column (D74). */
+.profile-card { padding: 0; overflow: hidden; }
+.profile-card > details > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; list-style: none; }
+.profile-card > details > summary::-webkit-details-marker { display: none; }
+.profile-card > details > summary:hover { background: var(--hover); }
+.profile-card summary .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.profile-card .initials { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius);
+  background: var(--blue-tint); color: var(--accent-ink); font-weight: 600; font-size: 15px; letter-spacing: 0.02em; }
+.profile-card .chev { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 8px; color: var(--ink-3); flex: none; }
+.profile-card .chev .icon { transition: transform 220ms var(--ease); }
+.profile-card details:not([open]) .chev .icon { transform: rotate(-90deg); }
+.profile-rows { margin: 0; padding: 6px 16px 14px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; }
+.profile-rows > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; padding: 6px 0; }
+.profile-rows > div + div { border-top: 1px solid var(--border-subtle); }
+.profile-rows dt { display: inline-flex; align-items: center; gap: 10px; flex: none; color: var(--ink-2); font-size: 13.5px; }
+.profile-rows dt .icon { color: var(--ink-4); font-size: 16px; }
+.profile-rows dd { margin: 0; min-width: 0; text-align: right; font-size: 14px; font-weight: 500; }
+.profile-rows dd.chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.url-pill { display: inline-flex; max-width: 100%; align-items: center; padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px;
+  font-size: 12.5px; color: var(--ink-2); }
+.url-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.url-pill:hover { border-color: var(--border-strong); color: var(--ink); text-decoration: none; }
+@media (prefers-reduced-motion: reduce) {
+  .profile-card .chev .icon { transition: none; }
+}
+
+/* Customer list: filter by trade (D74). Several chips narrow to customers with all of them. */
+.trade-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
+.trade-filter > .muted { margin-right: 2px; }
+.trade-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--hover); color: var(--ink-soft); font-size: 13px; font-weight: 500; white-space: nowrap;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--spring); }
+.trade-chip:hover { background: var(--surface); border-color: var(--border-strong); color: var(--ink); text-decoration: none; }
+.trade-chip:active { transform: scale(0.96); }
+.trade-chip .count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.trade-chip .icon { font-size: 14px; }
+.trade-chip[aria-current] { background: var(--blue-tint); border-color: var(--accent); color: var(--accent-ink); }
+.trade-chip[aria-current] .count { color: var(--accent-ink); }
+.trade-clear { min-height: 32px; }
+@media (prefers-reduced-motion: reduce) { .trade-chip { transition: none; } .trade-chip:active { transform: none; } }
+
+/* List research panel: what research is doing now (D74). A new line slides in only when the
+   stage changes; the bar shimmers only while research runs. */
+.run-now { position: relative; display: grid; margin: 0; min-height: 22px; overflow: hidden; font-size: 14px; }
+.run-now-line { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0;
+  transition: opacity 280ms var(--ease), transform 320ms var(--spring); }
+.run-now-line b { color: var(--ink); font-weight: 600; }
+.run-now-name { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.run-now-line.entering { opacity: 0; transform: translateY(10px); }
+.run-now-line.leaving { opacity: 0; transform: translateY(-10px); }
+.run-bar.is-running { position: relative; overflow: hidden; }
+.run-bar.is-running::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transform: translateX(-100%); animation: run-shimmer 2.4s linear infinite; }
+@keyframes run-shimmer { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .run-now-line { transition: none; }
+  .run-bar.is-running::after { animation: none; display: none; }
+}

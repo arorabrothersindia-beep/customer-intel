@@ -29,10 +29,41 @@ def test_progress_endpoint_reports_live_counts_per_tenant() -> None:
     before = client.get(f"/batches/{batch_id}/progress").json()
     assert before == {
         "status": "running", "finished": 0, "total": 3, "ready": 0, "review": 0,
-        "queued": 3, "running": 0, "spent": "0.00",
+        "queued": 3, "running": 0, "spent": "0.00", "now": None,
     }  # fmt: skip
     page = client.get(f"/batches/{batch_id}")
     assert f'data-progress-url="/batches/{batch_id}/progress"' in page.text
+    assert "<b>Starting the next customer</b>" in page.text
+
+    # One customer past its website step: the live line names it and what it is doing (D74).
+    import datetime as dt
+
+    from sqlalchemy import select, update
+
+    from app.db.session import system_session
+    from app.models import Customer, ResearchRun
+
+    with system_session() as db:
+        run, name = db.execute(
+            select(ResearchRun, Customer.company_name)
+            .join(Customer, Customer.id == ResearchRun.customer_id)
+            .order_by(Customer.source_row)
+            .limit(1)
+        ).one()
+        run.status, run.step, run.started_at = "running", "crawl", dt.datetime.now(dt.UTC)
+        db.commit()
+    now = client.get(f"/batches/{batch_id}/progress").json()["now"]
+    assert now == {"stage": "Reading their pages", "name": name}
+    page = client.get(f"/batches/{batch_id}")
+    assert f'<b>Reading their pages</b><span class="run-now-name">{name}</span>' in page.text
+    assert 'class="run-bar is-running"' in page.text
+    with system_session() as db:
+        db.execute(
+            update(ResearchRun)
+            .where(ResearchRun.id == run.id)
+            .values(status="queued", step=None, started_at=None)
+        )
+        db.commit()
 
     drain_steps(counting_steps(Counter(), cost=Decimal("0.5")))
     after = client.get(f"/batches/{batch_id}/progress").json()
@@ -303,6 +334,32 @@ def test_cost_estimate_raise_limit_and_budget_banner() -> None:
     assert 'href="/admin/settings">Adjust budget' in banner
 
 
+def test_settings_spend_card_shows_budget_gauge_and_history() -> None:
+    from app.db.session import system_session
+    from app.models import ProviderCall, Tenant
+
+    seed = seed_tenant("A", "a@a.test")
+    client = _signed_in(seed.admin_email)
+    with system_session() as db:
+        tenant = db.get(Tenant, seed.tenant_id)
+        assert tenant is not None
+        tenant.monthly_budget_inr = Decimal(200)
+        db.add(ProviderCall(tenant_id=seed.tenant_id, platform="web", adapter="x",
+                            operation="search", results=1, units=1, cost_inr=Decimal(170),
+                            latency_ms=1, status="ok"))  # fmt: skip
+        db.commit()
+    page = client.get("/admin/settings?days=7").text
+    assert "85.0%" in page
+    assert "Near the limit" in page
+    assert '₹30.00</b> <span class="muted">left' in page
+    assert 'href="/admin/settings?days=7#usage-title" aria-current="page"' in page
+    assert 'data-export-csv="#usage-history"' in page
+    assert "₹170.00" in page
+    # An unknown period falls back to 30 days rather than failing.
+    page = client.get("/admin/settings?days=12").text
+    assert 'href="/admin/settings?days=30#usage-title" aria-current="page"' in page
+
+
 def test_report_offers_the_pitch_as_plain_text() -> None:
     from app.pii.crypto import PiiCipher
     from tests.test_reports_e2e import (
@@ -325,6 +382,58 @@ def test_report_offers_the_pitch_as_plain_text() -> None:
     assert 'data-copy="pitch-text"' in page
     assert "Talking points:\n1. You design lab-grown engagement rings." in text.group(1)
     assert "<sup" not in text.group(1)  # no source numbers in the copy
+
+
+def test_briefing_company_profile_card() -> None:
+    from app.db.session import system_session
+    from app.models import Customer
+    from app.pii.crypto import PiiCipher
+    from tests.test_reports_e2e import (
+        PRODUCTS,
+        PitchModel,
+        run_pipeline,
+        save_profile_via_ui,
+        seed_customer_with_claims,
+    )
+
+    seed = seed_tenant("A", "a@a.test")
+    customer_id = seed_customer_with_claims(seed, PiiCipher(b"e" * 32, b"i" * 32))
+    client = _signed_in(seed.admin_email)
+    assert save_profile_via_ui(client, PRODUCTS) == 303
+    run_pipeline(PitchModel())
+
+    page = client.get(f"/customers/{customer_id}/report").text
+    card = page[page.index('class="card profile-card"') :]
+    card = card[: card.index("</section>")]
+    assert 'class="url-pill" href="https://acme-jewels.test"' in card
+    assert '<span class="badge blue">Lab-grown</span>' in card
+    assert '<span class="badge blue">Bridal</span>' in card
+    assert "Has 500 employees" not in card  # unverified facts never reach the card
+
+    # Scoring saved the same topics for the list filter, and the backfill rebuilds them.
+    from app.research.priority import backfill_trade
+
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        saved = (customer.priority_parts or {})["trade"]
+        assert {"lab_grown", "bridal"} <= set(saved)
+        customer.priority_parts = {"parts": []}
+        db.commit()
+        assert backfill_trade(db) == 1
+        assert (customer.priority_parts or {}).get("trade") == saved
+        assert backfill_trade(db) == 0  # nothing left to change
+        db.commit()
+
+    # A social page confirmed as the website before D73 is not shown as their website.
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        customer.resolved_website = "https://www.instagram.com/acmejewels/"
+        db.commit()
+    page = client.get(f"/customers/{customer_id}/report").text
+    card = page[page.index('class="card profile-card"') :]
+    assert '<span class="muted">Not found</span>' in card[: card.index("</section>")]
 
 
 def test_downloads_have_readable_names() -> None:
@@ -367,6 +476,39 @@ def test_customers_index_searches_across_lists() -> None:
     found = client.get("/customers?q=Co+1").text
     assert "1 to 2 of 2" in found  # "Co 1" in each list
     assert 'id="global-search"' in found
+
+
+def test_customers_filter_by_trade() -> None:
+    from sqlalchemy import select
+
+    from app.db.session import system_session
+    from app.models import Customer
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 3)
+    with system_session() as db:
+        rows = db.scalars(select(Customer).order_by(Customer.source_row)).all()
+        rows[0].priority_parts = {"parts": [], "trade": ["lab_grown", "bridal"]}
+        rows[1].priority_parts = {"parts": [], "trade": ["bridal"]}
+        db.commit()
+    client = _signed_in(seed.admin_email)
+
+    page = client.get("/customers").text
+    chip = 'href="/customers?trade=bridal">Bridal <span class="count">2</span>'
+    assert chip in page
+    assert "Watches" not in page  # a chip that would match nobody is left out
+    bridal = client.get("/customers?trade=bridal").text
+    assert "1 to 2 of 2" in bridal
+    assert "2 customers" in bridal
+    assert "with bridal" in bridal
+    assert '<input type="hidden" name="trade" value="bridal">' in bridal  # search keeps it
+    both = client.get("/customers?trade=bridal&trade=lab_grown").text
+    assert "1 to 1 of 1" in both
+    assert "2 selected" in both
+    assert 'href="/customers?trade=bridal"' in both  # Lab-grown chip now removes itself
+    assert "1 to 3 of 3" in client.get("/customers?trade=nonsense").text  # unknown keys ignored
+    on_list = client.get(f"/batches/{batch_id}?trade=lab_grown").text
+    assert "1 to 1 of 1" in on_list
 
 
 def test_bulk_research_rewrite_export_and_retry() -> None:

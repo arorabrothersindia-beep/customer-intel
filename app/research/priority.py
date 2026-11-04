@@ -9,10 +9,12 @@ import datetime as dt
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
-from app.models import Claim
+from app.models import Claim, Customer, Report
 from app.reports.erp_facts import ERP_FIELD, recency
 from app.research.company_profile import build_profile
+from app.research.jewelry import trade_topics
 from app.research.pipeline import StepContext, StepResult
 
 # (points, reason) per component; the score is their sum, capped at 100.
@@ -74,7 +76,7 @@ def priority_step(ctx: StepContext) -> StepResult:
             Claim.run_id == run.id, Claim.status == "verified", Claim.field != ERP_FIELD
         )
     )
-    customer.priority_score, customer.priority_parts = score(
+    customer.priority_score, parts = score(
         last_sale=customer.last_sale_on,
         segment_kind=customer.segment_kind,
         website_confirmed=customer.website_status == "confirmed",
@@ -82,4 +84,32 @@ def priority_step(ctx: StepContext) -> StepResult:
         web_facts=web_facts or 0,
         today=dt.datetime.now(dt.UTC).date(),
     )
+    customer.priority_parts = {**parts, "trade": trade_topics(jewelry)}  # for the list filter
     return StepResult()
+
+
+def backfill_trade(db: Session) -> int:
+    """Save trade topics for customers scored before D74, from the run behind their latest
+    briefing: stored facts only, no searches or model calls. Returns how many changed."""
+    latest = (
+        select(Report.customer_id, func.max(Report.version).label("version"))
+        .group_by(Report.customer_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(Customer, Report.run_id)
+        .join(latest, latest.c.customer_id == Customer.id)
+        .join(
+            Report,
+            (Report.customer_id == latest.c.customer_id) & (Report.version == latest.c.version),
+        )
+    ).all()
+    changed = 0
+    for customer, run_id in rows:
+        topics = trade_topics(build_profile(db, customer, run_id).jewelry)
+        parts = dict(customer.priority_parts or {})
+        if parts.get("trade") == topics:
+            continue
+        customer.priority_parts = {**parts, "trade": topics}
+        changed += 1
+    return changed

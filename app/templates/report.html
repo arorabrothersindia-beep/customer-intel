@@ -3,6 +3,28 @@
 {% block title %}{{ v.customer.company_name or "Customer" }} · Briefing{% endblock %}
 {% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [(none, v.customer.company_name or "Customer")]) }}{% endblock %}
 {% macro refs(numbers) %}{% for n in numbers %}<a class="src" href="#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
+{% macro glance_card() %}{% set c = v.customer %}
+<section class="card profile-card" aria-labelledby="glance-card-title">
+  <details open>
+    <summary>
+      {% set words = (c.company_name or "?").replace("&", " ").replace(".", " ").split() %}
+      <span class="initials" aria-hidden="true">{{ (words[0][:1] ~ (words[1][:1] if words|length > 1 else ""))|upper }}</span>
+      <span class="grow"><span class="subtitle" id="glance-card-title">Company profile</span><span class="tiny muted">{{ trade.labels|length }} trade fact{{ "s" if trade.labels|length != 1 }}{% if v.accounts %}<span class="sep">, </span>{{ v.accounts|length }} profile{{ "s" if v.accounts|length != 1 }}{% endif %}</span></span>
+      {% if c.priority_score is not none %}<span class="badge blue">Fit {{ c.priority_score }}</span>{% endif %}
+      <span class="chev">{{ ui.icon("chevron-down") }}</span>
+    </summary>
+    <dl class="profile-rows">
+      <div><dt>{{ ui.icon("external") }}Website</dt><dd>{% if trade.site %}<a class="url-pill" href="{{ trade.site }}" target="_blank" rel="noopener noreferrer nofollow"><span>{{ trade.site.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</span></a>{% else %}<span class="muted">Not found</span>{% endif %}</dd></div>
+      <div><dt>{{ ui.icon("pin") }}Location</dt><dd>{{ place(c) or "Unknown" }}</dd></div>
+      <div><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for label in trade.labels %}<span class="badge blue">{{ label }}</span>{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
+      {% if trade.stores %}<div><dt>{{ ui.icon("building") }}Stores</dt><dd>{{ trade.stores }}</dd></div>{% endif %}
+      {% if trade.price_tier %}<div><dt>{{ ui.icon("target") }}Price</dt><dd>{{ {"budget": "Budget", "mid": "Mid-range", "luxury": "Luxury"}[trade.price_tier] }}</dd></div>{% endif %}
+      <div><dt>{{ ui.icon("box") }}With us</dt><dd>{% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false), "green") }}{% elif c.segment %}No order yet{% else %}<span class="muted">Not in your records</span>{% endif %}{% if c.segment %}<span class="tiny muted" style="display:block;margin-top:4px">{{ c.segment }}</span>{% endif %}</dd></div>
+      {% if v.accounts %}<div><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in v.accounts %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}
+    </dl>
+  </details>
+</section>
+{% endmacro %}
 
 {% block content %}
 {% set c = v.customer %}
@@ -161,6 +183,7 @@ If they say:
           {% endif %}
         </div>
         <aside class="side">
+          {{ glance_card() }}
           <section class="card contact-card" aria-labelledby="contact-title">
             <h3 id="contact-title" class="subtitle" style="margin-bottom:6px">Contact</h3>
             {% if contact %}
@@ -191,7 +214,8 @@ If they say:
         </aside>
       </div>
       {% else %}
-      {{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. Research notes say what is missing.") }}
+      <div class="with-side"><div class="main">{{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. Research notes say what is missing.") }}</div>
+      <aside class="side">{{ glance_card() }}</aside></div>
       {% endif %}
     </section>
 

@@ -9,6 +9,7 @@
   <form method="get" action="{{ search_action }}" class="searchbar" role="search">
     {% if cp.show != "all" %}<input type="hidden" name="show" value="{{ cp.show }}">{% endif %}
     {% if cp.issue %}<input type="hidden" name="issue" value="{{ cp.issue }}">{% endif %}
+    {% for key in cp.trade %}<input type="hidden" name="trade" value="{{ key }}">{% endfor %}
     <label class="visually-hidden" for="customer-search">Search customers</label>
     <input id="customer-search" type="search" name="q" value="{{ cp.q }}" class="small-input" placeholder="Search name, city, website">
     <label class="visually-hidden" for="customer-sort">Sort</label>
@@ -18,10 +19,21 @@
     <button class="btn small quiet">Search</button>
   </form>
 </div>
-{% if cp.q or cp.issue %}<p class="small muted" style="margin:0 0 12px">
+{% if cp.trade or cp.trade_counts.values()|sum %}
+<div class="trade-filter" role="group" aria-label="Filter by trade">
+  <span class="small muted">Trade</span>
+  {% for key, label in cp.trade_topics.items() %}{% set on = key in cp.trade %}{% set n = cp.trade_counts[key] %}
+  {% if on or n %}{% set toggled = (cp.trade|reject("equalto", key)|list) if on else ((cp.trade|list) + [key]) %}
+  <a class="trade-chip" href="{{ cp.link(trade=toggled, page=1) }}"{% if on %} aria-current="true"{% endif %}>{% if on %}{{ ui.icon("check") }}{% endif %}{{ label }} <span class="count">{{ "{:,}".format(n) }}</span>{% if on %}<span class="visually-hidden"> (on, select to remove)</span>{% endif %}</a>
+  {% endif %}{% endfor %}
+  {% if cp.trade %}<a class="chip-link trade-clear" href="{{ cp.link(trade=[], page=1) }}">{{ cp.trade|length }} selected<span class="sep">, </span>Clear</a>{% endif %}
+</div>
+{% endif %}
+{% if cp.q or cp.issue or cp.trade %}<p class="small muted" style="margin:0 0 12px">
   {{ "{:,}".format(cp.total) }} customer{{ "s" if cp.total != 1 }}
   {% if cp.q %} matching “{{ cp.q }}”{% endif %}{% if cp.issue %} with “{{ ui.humanize(cp.issue)|lower }}”{% endif %}
- <span class="sep">, </span><a href="{{ cp.link(q='', issue='', page=1) }}">Show all</a></p>{% endif %}
+  {% if cp.trade %} with {% for key in cp.trade %}{{ cp.trade_topics[key]|lower }}{{ " and " if not loop.last }}{% endfor %}{% endif %}
+ <span class="sep">, </span><a href="{{ cp.link(q='', issue='', trade=[], page=1) }}">Show all</a></p>{% endif %}
 
 {% if not cp.customers %}
 {{ ui.empty("search", "No customers match", "Try a different search or show all customers.") }}

@@ -103,6 +103,9 @@ def main(argv: list[str] | None = None) -> int:
     reset.add_argument("--email", required=True)
     commands.add_parser("integrity", help="Run the source integrity checks now (SI-4, SI-5)")
     commands.add_parser("retention", help="Apply retention periods now (the worker runs it daily)")
+    commands.add_parser(
+        "trade-backfill", help="Save trade topics for the customer list filter (D74); free"
+    )
     args = parser.parse_args(argv)
     if args.command == "bootstrap":
         return bootstrap(args.tenant, args.email, args.monthly_budget_inr)
@@ -116,6 +119,14 @@ def main(argv: list[str] | None = None) -> int:
         from app.admin.retention import run_retention
 
         print(run_retention())
+        return 0
+    if args.command == "trade-backfill":
+        from app.research.priority import backfill_trade
+
+        with system_session() as db:
+            changed = backfill_trade(db)
+            db.commit()
+        print(f"Trade topics saved for {changed} customer(s).")
         return 0
     return 2  # pragma: no cover
 

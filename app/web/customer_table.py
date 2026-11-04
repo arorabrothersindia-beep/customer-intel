@@ -10,10 +10,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from urllib.parse import urlencode
 
-from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select, type_coerce
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from app.models import Customer, DataQualityIssue, ImportBatch, Report, ResearchRun, SocialAccount
+from app.research.jewelry import TRADE_TOPICS
 
 PAGE_SIZE = 100
 BOARD_CARDS = 50  # per column; the table shows everything
@@ -34,6 +36,7 @@ SORTS: dict[str, str] = {
 }
 _DEFAULTS: dict[str, object] = {
     "q": "", "show": "all", "sort": "priority", "page": 1, "issue": "", "view": "table",
+    "trade": (),
 }  # fmt: skip
 
 
@@ -92,6 +95,12 @@ def search_filter(q: str) -> ColumnElement[bool]:
     )
 
 
+def trade_filter(keys: Sequence[str]) -> ColumnElement[bool]:
+    """Customers whose saved trade topics include every one of `keys` (D74)."""
+    # The column is generic JSON (JSONB on Postgres): coerce so `contains` is `@>`, not LIKE.
+    return type_coerce(Customer.priority_parts, JSONB).contains({"trade": list(keys)})
+
+
 def issue_filter(code: str) -> ColumnElement[bool]:
     return exists().where(
         DataQualityIssue.customer_id == Customer.id,
@@ -112,6 +121,9 @@ class CustomerPage:
     issue: str
     filter_counts: dict[str, int]
     link: Callable[..., str]
+    trade: tuple[str, ...] = ()
+    trade_counts: dict[str, int] = field(default_factory=dict[str, int])
+    trade_topics: dict[str, str] = field(default_factory=lambda: TRADE_TOPICS)
     latest_runs: dict[uuid.UUID, ResearchRun] = field(default_factory=dict[uuid.UUID, ResearchRun])
     profiles: dict[uuid.UUID, list[SocialAccount]] = field(
         default_factory=dict[uuid.UUID, list[SocialAccount]]
@@ -144,12 +156,27 @@ def load_page(
     page: int = 1,
     issue: str = "",
     view: str = "table",
+    trade: Sequence[str] = (),
 ) -> CustomerPage:
     show = show if show in FILTERS else "all"
     sort = sort if sort in SORTS else "priority"
+    trade = tuple(key for key in TRADE_TOPICS if key in trade)  # known keys, one order
     searched = [*scope, *([search_filter(q)] if q.strip() else [])]
     if issue:
         searched.append(issue_filter(issue))
+    # Each chip's count: customers left if that chip were on, beside the others chosen.
+    unchosen = [*searched, *([s] if (s := status_filter(show)) is not None else [])]
+    trade_counts = {
+        key: db.scalar(
+            select(func.count())
+            .select_from(Customer)
+            .where(*unchosen, trade_filter(sorted({*trade, key})))
+        )
+        or 0
+        for key in TRADE_TOPICS
+    }
+    if trade:
+        searched.append(trade_filter(trade))
 
     def count(extra: ColumnElement[bool] | None) -> int:
         conditions = [*searched, *([extra] if extra is not None else [])]
@@ -199,14 +226,17 @@ def load_page(
             "page": page,
             "issue": issue,
             "view": view,
+            "trade": trade,
         }
         params |= changes
-        query = urlencode({k: v for k, v in params.items() if v != _DEFAULTS[k]})
+        params["trade"] = tuple(params["trade"])  # pyright: ignore[reportArgumentType]
+        query = urlencode({k: v for k, v in params.items() if v != _DEFAULTS[k]}, doseq=True)
         return base_url + (f"?{query}" if query else "") + (f"#{anchor}" if anchor else "")
 
     result = CustomerPage(
         customers=customers, total=total, page=page, pages=pages, q=q, show=show, sort=sort,
         issue=issue, filter_counts=filter_counts, link=link, view=view,
+        trade=trade, trade_counts=trade_counts,
     )  # fmt: skip
     if not ids:
         return result

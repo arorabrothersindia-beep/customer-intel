@@ -203,6 +203,39 @@
     const bannerText = live.querySelector("[data-progress-new-text]");
     const startFinished = Number(live.getAttribute("data-finished") || 0);
     live.querySelector("[data-progress-reload]")?.addEventListener("click", () => window.location.reload());
+    // What research is doing right now: the new line slides in only when the stage really
+    // changes (D74), never on a timer of its own.
+    const nowLine = live.querySelector("[data-progress-now]");
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const showNow = (p) => {
+      if (!nowLine) return;
+      if (p.status !== "running") { nowLine.hidden = true; bar?.classList.remove("is-running"); return; }
+      const stage = p.now ? p.now.stage : "Starting the next customer";
+      const name = p.now ? p.now.name : "";
+      const current = nowLine.querySelector(".run-now-line:not(.leaving)");
+      if (current && current.dataset.key === stage + "|" + name) return;
+      const next = document.createElement("span");
+      next.className = "run-now-line";
+      next.dataset.key = stage + "|" + name;
+      const b = document.createElement("b");
+      b.textContent = stage;
+      next.append(b);
+      if (name) {
+        const n = document.createElement("span");
+        n.className = "run-now-name";
+        n.textContent = name;
+        next.append(n);
+      }
+      if (calm || !current) { nowLine.replaceChildren(next); return; }
+      current.classList.add("leaving");
+      next.classList.add("entering");
+      nowLine.append(next);
+      void next.offsetWidth;  // apply the start state before animating out of it (no frame needed)
+      next.classList.remove("entering");
+      setTimeout(() => current.remove(), 320);
+    };
+    const first = nowLine?.querySelector(".run-now-line");
+    if (first) first.dataset.key = first.querySelector("b")?.textContent + "|" + (first.querySelector(".run-now-name")?.textContent || "");
     let timer = null;
     const poll = async () => {
       if (document.hidden) return;
@@ -229,6 +262,7 @@
         set('[data-count="review"]', p.review);
         set('[data-count="todo"]', p.total - p.finished);
         if (text) text.textContent = p.finished + " of " + p.total + " customers researched · " + rupees(p.spent) + " spent";
+        showNow(p);
         const fresh = p.finished - startFinished;
         if (banner && (fresh > 0 || p.status !== "running")) {
           const stopped = { done: "Research finished.", paused: "Research paused.", cancelled: "Research cancelled." };
@@ -691,5 +725,19 @@
   // Choosing a saved mapping applies it at once.
   document.querySelectorAll("select[data-autosubmit], input[data-autosubmit]").forEach((select) => {
     select.addEventListener("change", () => select.form.submit());
+  });
+  // Export a table as CSV: button[data-export-csv="#table-id"][data-filename].
+  document.querySelectorAll("[data-export-csv]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const table = document.querySelector(button.dataset.exportCsv);
+      if (!table) return;
+      const cell = (c) => '"' + (c.dataset.csv ?? c.textContent).trim().replace(/\s+/g, " ").replace(/"/g, '""') + '"';
+      const csv = Array.from(table.rows, (r) => Array.from(r.cells, cell).join(",")).join("\r\n");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+      link.download = button.dataset.filename || "export.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
   });
 })();

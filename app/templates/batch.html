@@ -48,7 +48,13 @@
   <div class="with-side" style="gap:28px">
     <div class="main" style="flex-basis:420px">
       {% if finished.total %}
-      <p class="small" style="margin:0;font-weight:600;color:var(--ink-2)">{% if batch.research_status == "running" %}Researching. Usually 1 to 2 minutes a customer{% elif batch.research_status == "paused" %}Paused{% elif batch.research_status == "cancelled" %}Cancelled{% else %}Research finished{% endif %}</p>
+      {% if batch.research_status == "running" %}
+      {% set first = working[0] if working else none %}
+      <p class="run-now" data-progress-now><span class="run-now-line">{% if first %}<b>{{ ui.stage(first[0]) }}</b><span class="run-now-name">{{ first[1].company_name or "a customer" }}</span>{% else %}<b>Starting the next customer</b>{% endif %}</span></p>
+      <p class="tiny muted" style="margin:2px 0 0">Usually 1 to 2 minutes a customer</p>
+      {% else %}
+      <p class="small" style="margin:0;font-weight:600;color:var(--ink-2)">{% if batch.research_status == "paused" %}Paused{% elif batch.research_status == "cancelled" %}Cancelled{% else %}Research finished{% endif %}</p>
+      {% endif %}
       <div class="row" style="justify-content:space-between;align-items:flex-end;gap:20px">
         <p class="headline-num"><span data-progress-count>{{ finished.n }}</span> <small>of {{ finished.total }} done</small></p>
         <div class="figures">
@@ -56,7 +62,7 @@
           <p class="small muted">Spent so far<b class="ink"><span data-progress-spent>{{ (spent)|inr(2) }}</span>{% if batch.budget_cap_inr %} <span class="small muted">of {{ batch.budget_cap_inr|inr(0) }} limit</span>{% endif %}</b></p>
         </div>
       </div>
-      <div class="run-bar" data-progress-bar role="progressbar" aria-valuemin="0" aria-valuemax="{{ finished.total }}" aria-valuenow="{{ finished.n }}" aria-label="Customers researched">
+      <div class="run-bar{{ ' is-running' if batch.research_status == 'running' }}" data-progress-bar role="progressbar" aria-valuemin="0" aria-valuemax="{{ finished.total }}" aria-valuenow="{{ finished.n }}" aria-label="Customers researched">
         <i class="ready" data-seg="ready" style="width: {{ (100 * ready_n / finished.total)|round(1) }}%"></i><i class="review" data-seg="review" style="width: {{ (100 * needs_review / finished.total)|round(1) }}%"></i>
       </div>
       <div class="legend">

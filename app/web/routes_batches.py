@@ -152,6 +152,33 @@ async def upload(
     return _lists_page(request, db, ctx, error)
 
 
+# What a running customer is doing now, from the last step its run finished (as the
+# `ui.stage` macro reads it): shown live above the list's progress bar (D74).
+STAGES = ("Finding the website", "Reading their pages", "Checking facts", "Writing the pitch",
+          "Scoring")  # fmt: skip
+_STEP_AT = {"website": 1, "crawl": 1, "social": 1, "collect": 2, "analyze": 3, "report": 3,
+            "priority": 4}  # fmt: skip
+
+
+def stage_of(step: str | None) -> str:
+    return STAGES[_STEP_AT.get(step or "", 0)]
+
+
+def _now_working(db: Db, batch_id: uuid.UUID) -> dict[str, str] | None:
+    """The customer research has been on longest, and its stage; None when nothing runs."""
+    row = db.execute(
+        select(ResearchRun.step, Customer.company_name)
+        .join(Customer, Customer.id == ResearchRun.customer_id)
+        .where(ResearchRun.batch_id == batch_id, ResearchRun.status == "running")
+        .order_by(ResearchRun.started_at)
+        .limit(1)
+    ).first()
+    if row is None:
+        return None
+    step, name = row
+    return {"stage": stage_of(step), "name": name or "a customer"}
+
+
 @router.get("/batches/{batch_id}/progress")
 def batch_progress(db: Db, ctx: Auth, batch_id: uuid.UUID) -> dict[str, object]:
     """Live research progress for the list page (polled while research runs)."""
@@ -177,6 +204,7 @@ def batch_progress(db: Db, ctx: Auth, batch_id: uuid.UUID) -> dict[str, object]:
         "queued": counts.get("queued", 0),
         "running": counts.get("running", 0),
         "spent": f"{spent:.2f}",
+        "now": _now_working(db, batch.id),
     }
 
 
@@ -294,11 +322,13 @@ def batch_page(
     page: Annotated[int, Query(ge=1)] = 1,
     issue: Annotated[str, Query(max_length=40)] = "",
     view: Literal["table", "board"] = "table",
+    trade: Annotated[list[str] | None, Query(max_length=40)] = None,
 ) -> Response:
+    trade = trade or []
     batch = _batch_or_404(db, batch_id)
     cp = customer_table.load_page(
         db, scope=[Customer.batch_id == batch.id], base_url=f"/batches/{batch.id}",
-        q=q, show=show, sort=sort, page=page, issue=issue, view=view,
+        q=q, show=show, sort=sort, page=page, issue=issue, trade=trade, view=view,
     )  # fmt: skip
     board = customer_table.load_board(db, batch_id=batch.id) if view == "board" else None
     status_counts = Counter(

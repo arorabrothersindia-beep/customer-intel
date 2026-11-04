@@ -29,9 +29,14 @@
 
 <div class="with-side call">
   <section class="main" aria-labelledby="step-title">
-    <nav class="call-steps" aria-label="Steps of the call">
-      <div class="call-progress" aria-hidden="true">{% for s in steps %}<i class="{{ 'on' if loop.index <= step }}"></i>{% endfor %}</div>
-      <ol>{% for s in steps %}<li><a href="{{ here }}?step={{ loop.index }}" {% if loop.index == step %}aria-current="step"{% endif %}>{{ loop.index }}. {{ s }}</a></li>{% endfor %}</ol>
+    <nav class="step-pill" aria-label="Steps of the call">
+      {% if step > 1 %}<a class="step-arrow" href="{{ here }}?step={{ step - 1 }}" aria-label="Back to {{ steps[step - 2]|lower }}" title="{{ steps[step - 2] }}">{{ ui.icon("chevron-left") }}</a>
+      {% else %}<span class="step-arrow" aria-hidden="true">{{ ui.icon("chevron-left") }}</span>{% endif %}
+      <ol>{% for s in steps %}
+        <li><a class="step-dot{{ ' done' if loop.index < step }}" href="{{ here }}?step={{ loop.index }}" title="{{ s }}"{% if loop.index == step %} aria-current="step"{% endif %}><span class="step-n">{{ loop.index }}</span><span class="step-name">{{ s }}</span></a></li>
+      {% endfor %}</ol>
+      {% if step < 4 %}<a class="step-arrow next" href="{{ here }}?step={{ step + 1 }}" aria-label="Next: {{ steps[step]|lower }}" title="{{ steps[step] }}">{{ ui.icon("chevron-right") }}</a>
+      {% else %}<span class="step-arrow" aria-hidden="true">{{ ui.icon("chevron-right") }}</span>{% endif %}
     </nav>
 
     <div class="card say">
