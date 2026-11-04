@@ -48,11 +48,11 @@
     <tbody>
     {% for c in cp.customers %}
     {% set run = cp.latest_runs.get(c.id) %}
-    <tr id="row-{{ c.id }}">
+    <tr id="row-{{ c.id }}" data-preview="/customers/{{ c.id }}/preview">
       {% if can_edit %}<td class="pick"><input type="checkbox" name="customer_ids" value="{{ c.id }}" form="bulk-form" aria-label="Select {{ c.company_name or 'customer' }}"></td>{% endif %}
       <td class="fitcell">{{ ui.fit(c.priority_score) }}</td>
       <td class="c-name">
-        <span class="cname">{{ c.company_name or "(no company name)" }}</span>
+        <span class="cname">{{ c.company_name or "(no company name)" }}<button type="button" class="preview-btn js-only" data-preview-open aria-label="Preview {{ c.company_name or 'customer' }}" title="Preview">{{ ui.icon("eye") }}</button></span>
         <span class="sub">{{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}{% if c.kind == "individual" %}<span class="sep">, </span>individual{% endif %}{% if show_row %}<span class="sep">, </span>row {{ c.source_row }}{% endif %}</span>
         {% if c.status != "ready" %}<span style="display:block;margin-top:6px">{{ ui.customer_badge(c.status) }}</span>{% endif %}
       </td>

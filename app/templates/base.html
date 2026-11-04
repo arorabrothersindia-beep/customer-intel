@@ -82,7 +82,19 @@
 {% block main %}
 <div class="page {% block page_class %}{% endblock %}">
 {% set done = done_message(request.query_params.get("done"), request.query_params.get("n")) if request else none %}
-{% if done %}{{ ui.notice(done, "success") }}{% endif %}
+{% if done %}
+{# A toast for what just happened (D77), with Undo where the action can be reversed. #}
+{% set undo = undo_target(request.query_params.get("undo")) %}
+<div class="toasts">
+  <div class="toast" role="status" aria-live="polite" data-toast>
+    <span class="toast-icon">{{ ui.icon("check-circle") }}</span>
+    <p>{{ done }}</p>
+    {% if undo %}<form method="post" action="{{ undo }}">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ without_done(request) }}"><button class="toast-undo">Undo</button></form>{% endif %}
+    <button type="button" class="toast-close js-only" aria-label="Dismiss" data-toast-close>{{ ui.icon("x") }}</button>
+    <i class="toast-timer" aria-hidden="true"></i>
+  </div>
+</div>
+{% endif %}
 {% if budget_alert %}
 <div class="notice {{ 'error' if budget_alert.stopped else 'warning' }}" role="status">{{ ui.icon("alert") }}
   <p>{% if budget_alert.stopped %}This month's research budget is used up ({{ (budget_alert.spent)|inr(0) }} of {{ (budget_alert.budget)|inr(0) }}). Research is paused until next month or until the budget is raised.{% else %}{{ (budget_alert.spent)|inr(0) }} of this month's {{ (budget_alert.budget)|inr(0) }} research budget is used ({{ budget_alert.pct }}%). Research pauses at 100%.{% endif %}

@@ -115,9 +115,9 @@
       {% if v.opener or v.personal_points %}
       <div class="glance-pitch">
         {% if v.opener %}<p class="eyebrow">Open with</p>
-        <p class="pitch-opener">“{{ v.opener.text }}”{{ refs(v.opener.refs) }}</p>{% endif %}
+        <p class="pitch-opener" data-copy-line="{{ v.opener.text }}">“{{ v.opener.text }}”{{ refs(v.opener.refs) }}</p>{% endif %}
         {% if v.personal_points %}<p class="eyebrow"{% if v.opener %} style="margin-top:18px"{% endif %}>Only for them</p>
-        <ul class="glance-points">{% for p in v.personal_points %}<li>{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>{% endif %}
+        <ul class="glance-points">{% for p in v.personal_points %}<li data-copy-line="{{ p.text }}">{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>{% endif %}
       </div>
       {% endif %}
       <dl class="glance-facts">
@@ -168,7 +168,7 @@ If they say:
           {% if v.talking_points %}
           <div class="card">
             <h3 class="subtitle" style="margin-bottom:8px">Talking points</h3>
-            <ol class="points">{% for p in v.talking_points %}<li><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
+            <ol class="points">{% for p in v.talking_points %}<li data-copy-line="{{ p.text }}"><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
           </div>
           {% endif %}
           {% if v.call_script %}
@@ -176,7 +176,7 @@ If they say:
             <h3 class="subtitle" style="margin-bottom:14px">Call script</h3>
             <ol class="timeline">
               {% for p in v.call_script %}
-              <li><span class="label">{% if loop.first %}Greeting{% elif loop.last %}Close{% elif p.text.rstrip().endswith("?") %}Question{% else %}Say{% endif %}</span>{{ p.text }}{{ refs(p.refs) }}</li>
+              <li data-copy-line="{{ p.text }}"><span class="label">{% if loop.first %}Greeting{% elif loop.last %}Close{% elif p.text.rstrip().endswith("?") %}Question{% else %}Say{% endif %}</span>{{ p.text }}{{ refs(p.refs) }}</li>
               {% endfor %}
             </ol>
           </div>
@@ -202,7 +202,7 @@ If they say:
           {% if v.objections %}
           <section class="card">
             <h3 class="subtitle" style="margin-bottom:4px">If they say</h3>
-            <dl style="margin:0">{% for o in v.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd>{{ o.response }}{{ refs(o.refs) }}</dd></div>{% endfor %}</dl>
+            <dl style="margin:0">{% for o in v.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd data-copy-line="{{ o.response }}">{{ o.response }}{{ refs(o.refs) }}</dd></div>{% endfor %}</dl>
           </section>
           {% endif %}
           {% if parts %}

@@ -404,20 +404,21 @@ def add_feedback(
         if account is None:
             raise HTTPException(status_code=404)
         customer_id, subject = account.customer_id, account.url
-    db.add(
-        Feedback(
-            tenant_id=ctx.tenant_id,
-            user_id=ctx.user_id,
-            customer_id=customer_id,
-            claim_id=claim_id,
-            account_id=account_id,
-            subject_text=subject[:500],
-            verdict=verdict,
-            note=note.strip()[:500] or None,
-        )
+    feedback = Feedback(
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user_id,
+        customer_id=customer_id,
+        claim_id=claim_id,
+        account_id=account_id,
+        subject_text=subject[:500],
+        verdict=verdict,
+        note=note.strip()[:500] or None,
     )
+    db.add(feedback)
     db.commit()
-    return RedirectResponse(f"/customers/{customer_id}/report?thanks=1#feedback", status_code=303)
+    back = f"/customers/{customer_id}/report#" + ("evidence" if claim_id else "profiles-title")
+    undo = f"/feedback/{feedback.id}/undo"
+    return RedirectResponse(with_done(back, "feedback_added", undo=undo), status_code=303)
 
 
 @router.post("/feedback/{feedback_id}/undo", dependencies=[Csrf])

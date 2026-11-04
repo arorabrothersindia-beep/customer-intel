@@ -740,4 +740,129 @@
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
   });
+  // Follow-up presets (D77): a chip fills the date box; a plain line says the date back.
+  document.querySelectorAll(".follow-up").forEach((box) => {
+    const input = box.querySelector('input[type="date"]');
+    const said = box.querySelector("[data-follow-up-said]");
+    const chips = box.querySelectorAll("[data-date]");
+    const show = () => {
+      chips.forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.date === input.value)));
+      if (!said) return;
+      if (!input.value) { said.textContent = ""; return; }
+      const d = new Date(input.value + "T12:00:00");
+      said.textContent = "Follow up " + d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    };
+    chips.forEach((chip) => chip.addEventListener("click", () => {
+      input.value = input.value === chip.dataset.date ? "" : chip.dataset.date;
+      show();
+      const later = document.querySelector('input[name="outcome"][value="call_back"]');
+      if (input.value && later && !document.querySelector('input[name="outcome"]:checked')) later.checked = true;
+    }));
+    input.addEventListener("change", show);
+    show();
+  });
+  // Copy one pitch line (D77): a small button on every [data-copy-line] copies exactly that
+  // line (no source numbers, labels or quote marks) and shows a tick for a moment.
+  const svgIcon = (name) => {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS(ns, "use");
+    use.setAttribute("href", "#i-" + name);
+    svg.append(use);
+    return svg;
+  };
+  document.querySelectorAll("[data-copy-line]").forEach((line) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "copy-line";
+    button.setAttribute("aria-label", "Copy this line");
+    button.title = "Copy this line";
+    button.append(svgIcon("copy"));
+    button.addEventListener("click", async (event) => {
+      event.preventDefault();  // inside a tick-box label, copying must not tick it
+      event.stopPropagation();
+      try {
+        await navigator.clipboard.writeText(line.dataset.copyLine.trim());
+      } catch (_) { return; }
+      button.replaceChildren(svgIcon("check"));
+      button.classList.add("done");
+      button.setAttribute("aria-label", "Copied");
+      setTimeout(() => {
+        button.replaceChildren(svgIcon("copy"));
+        button.classList.remove("done");
+        button.setAttribute("aria-label", "Copy this line");
+      }, 1800);
+    });
+    line.append(button);
+  });
+  // Getting started (D77): Hide keeps it away in this browser for a year.
+  document.querySelectorAll("[data-gs-hide]").forEach((button) => {
+    button.addEventListener("click", () => {
+      document.cookie = "ui_getting_started=hidden; path=/; max-age=31536000; samesite=lax";
+      button.closest("[data-getting-started]")?.remove();
+    });
+  });
+  // Toasts (D77): gone after 10 s, held while the pointer or focus is on them; a reload does
+  // not bring them back, since their parameters leave the address bar.
+  document.querySelectorAll("[data-toast]").forEach((toast) => {
+    const url = new URL(window.location.href);
+    ["done", "n", "undo"].forEach((k) => url.searchParams.delete(k));
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    let left = 10000;
+    let started = Date.now();
+    let timer = null;
+    const close = () => { toast.classList.add("leaving"); setTimeout(() => toast.remove(), 200); };
+    const run = () => { started = Date.now(); timer = setTimeout(close, left); toast.classList.remove("held"); };
+    const hold = () => { clearTimeout(timer); left -= Date.now() - started; toast.classList.add("held"); };
+    toast.addEventListener("mouseenter", hold);
+    toast.addEventListener("mouseleave", run);
+    toast.addEventListener("focusin", hold);
+    toast.addEventListener("focusout", run);
+    toast.querySelector("[data-toast-close]")?.addEventListener("click", close);
+    run();
+  });
+  // Customer preview sheet (D77): a row (or its eye button) opens the customer in a side
+  // sheet, so the table, its filters and its scroll position stay where they were. Links,
+  // buttons and tick boxes in the row keep their own job.
+  const rows = document.querySelectorAll("tr[data-preview]");
+  if (rows.length) {
+    const sheet = document.createElement("dialog");
+    sheet.className = "sheet";
+    sheet.setAttribute("aria-labelledby", "pv-title");
+    document.body.append(sheet);
+    let opener = null;
+    const open = async (row) => {
+      opener = row;
+      row.classList.add("is-previewed");
+      sheet.replaceChildren();
+      sheet.classList.add("loading");
+      if (!sheet.open) sheet.showModal();
+      try {
+        const response = await fetch(row.dataset.preview, { headers: { Accept: "text/html" } });
+        if (!response.ok) throw new Error(String(response.status));
+        sheet.innerHTML = await response.text();  // rendered and escaped by the server
+      } catch (_) {
+        sheet.close();
+        window.location.href = row.dataset.preview.replace(/\/preview$/, "/report");
+        return;
+      }
+      sheet.classList.remove("loading");
+      sheet.querySelector("[data-sheet-close]")?.focus();
+    };
+    sheet.addEventListener("click", (event) => {
+      if (event.target === sheet || event.target.closest("[data-sheet-close]")) sheet.close();
+    });
+    sheet.addEventListener("close", () => {
+      opener?.classList.remove("is-previewed");
+      opener?.querySelector("[data-preview-open]")?.focus();
+    });
+    rows.forEach((row) => {
+      row.addEventListener("click", (event) => {
+        if (event.target.closest("a, input, label, summary, details, form, button:not([data-preview-open])")) return;
+        open(row);
+      });
+    });
+  }
 })();

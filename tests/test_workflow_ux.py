@@ -1,0 +1,109 @@
+"""Sprint 1 workflow UX (D77): follow-up presets, the getting-started checklist, the customer
+preview sheet and Undo on a rep's flag. Copy-one-line and toasts for calls are covered in
+test_calls and in the browser checks."""
+
+import datetime as dt
+import re
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+
+from app.calls import follow_up_presets
+from app.db.session import system_session
+from app.models import Claim, ResearchRun, Tenant
+from tests.factories import add_user, seed_tenant
+from tests.test_calls import _csrf, briefed, signed_in  # pyright: ignore[reportPrivateUsage]
+
+pytestmark = pytest.mark.usefixtures("db_clean")
+
+
+def test_follow_up_presets_land_on_the_right_days() -> None:
+    wednesday = dt.date(2026, 11, 4)
+    assert follow_up_presets(wednesday) == [
+        ("Tomorrow", dt.date(2026, 11, 5)),
+        ("In 3 days", dt.date(2026, 11, 7)),
+        ("Next Monday", dt.date(2026, 11, 9)),
+        ("In 2 weeks", dt.date(2026, 11, 18)),
+    ]
+    monday = dt.date(2026, 11, 9)
+    assert dict(follow_up_presets(monday))["Next Monday"] == dt.date(2026, 11, 16)  # not today
+
+
+def test_call_screen_offers_the_presets() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    (first,) = briefed(seed, 1)
+    page = signed_in(seed.admin_email).get(f"/customers/{first}/brief").text
+    assert 'class="date-presets js-only"' in page
+    assert page.count("data-date=") == 4
+
+
+def test_getting_started_ticks_itself_off_per_role() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    admin = signed_in(seed.admin_email)
+    page = admin.get("/dashboard").text
+    assert "Getting started" in page
+    assert "0 of 6 done" in page or "1 of 6 done" in page  # a budget may come with the tenant
+    assert "(done)</span></span></li>" in page  # the rep added above ticks "Invite a rep"
+
+    with system_session() as db:
+        tenant = db.get(Tenant, seed.tenant_id)
+        assert tenant is not None
+        tenant.monthly_budget_inr = Decimal(5000)
+        db.commit()
+    budget_done = 'Set a monthly budget<span class="visually-hidden"> (done)'
+    assert budget_done in admin.get("/dashboard").text
+
+    rep = signed_in("rep@a.test")
+    queue = rep.get("/queue").text
+    assert "Log your first call" in queue
+    assert "Invite a rep" not in queue  # reps get their own steps
+    rep.cookies.set("ui_getting_started", "hidden")
+    hidden = rep.get("/queue").text
+    assert "Getting started" not in hidden
+
+
+def test_preview_sheet_shows_the_customer_and_stays_in_its_workspace() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    (first,) = briefed(seed, 1)
+    client = signed_in(seed.admin_email)
+    sheet = client.get(f"/customers/{first}/preview")
+    assert sheet.status_code == 200
+    assert "<html" not in sheet.text  # a fragment for the sheet, not a page
+    assert 'id="pv-title"' in sheet.text
+    assert f'href="/customers/{first}/brief"' in sheet.text  # Start call
+    assert "Not called yet" in sheet.text
+    table = client.get("/customers").text
+    assert f'data-preview="/customers/{first}/preview"' in table
+
+    other = seed_tenant("B", "b@b.test")
+    assert signed_in(other.admin_email).get(f"/customers/{first}/preview").status_code == 404
+
+
+def test_a_flag_can_be_undone_from_its_toast() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    (first,) = briefed(seed, 1)
+    with system_session() as db:
+        run_id = db.scalar(select(ResearchRun.id).where(ResearchRun.customer_id == first))
+        claim = Claim(tenant_id=seed.tenant_id, run_id=run_id, customer_id=first, field="product",
+                      text="Sells loose diamonds.", status="verified", basis="text")  # fmt: skip
+        db.add(claim)
+        db.commit()
+        claim_id = claim.id
+    client = signed_in(seed.admin_email)
+    token = _csrf(client, f"/customers/{first}/report")
+    flagged = client.post(
+        "/feedback", data={"csrf_token": token, "verdict": "wrong", "claim_id": str(claim_id)}
+    )
+    where = flagged.headers["location"]
+    assert where.startswith(f"/customers/{first}/report?done=feedback_added&undo=/feedback/")
+    assert where.endswith("#evidence")
+    page = client.get(where).text
+    assert "Thanks, your feedback was saved." in page
+    undo = re.search(r'action="(/feedback/[0-9a-f-]{36}/undo)"', page)
+    assert undo
+    back = f"/customers/{first}/report"
+    gone = client.post(undo.group(1), data={"csrf_token": token, "next": back})
+    assert "done=feedback_removed" in gone.headers["location"]
+

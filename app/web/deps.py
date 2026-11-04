@@ -7,6 +7,7 @@ from collections.abc import Callable, Generator
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlencode
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.templating import Jinja2Templates
@@ -75,7 +76,12 @@ DONE_MESSAGES: dict[str, str] = {
     "nothing_selected": "Select at least one customer first.",
     "customer_saved": "Customer details saved. Data quality and issues were rechecked.",
     "no_changes": "Nothing changed.",
+    "feedback_added": "Thanks, your feedback was saved.",
 }
+
+# Undo targets a toast may offer (D77): only these POST routes, so a crafted link cannot point
+# the Undo button anywhere else.
+_UNDO = re.compile(r"^/(calls/[0-9a-f-]{36}/delete|feedback/[0-9a-f-]{36}/undo)$")
 
 
 def slugify(text: str | None, fallback: str) -> str:
@@ -104,12 +110,25 @@ def home_for(role: str) -> str:
     return "/dashboard" if role in ("admin", "lead") else "/queue"
 
 
-def with_done(path: str, code: str, n: int | None = None) -> str:
-    """Add a confirmation code to a redirect target, keeping its #anchor last."""
+def with_done(path: str, code: str, n: int | None = None, undo: str | None = None) -> str:
+    """Add a confirmation code to a redirect target, keeping its #anchor last. `undo` is a
+    POST route that reverses the action; the toast offers it for a few seconds (D77)."""
     base, _, anchor = path.partition("#")
     sep = "&" if "?" in base else "?"
     extra = f"&n={n}" if n is not None else ""
+    if undo and _UNDO.match(undo):
+        extra += f"&undo={undo}"
     return f"{base}{sep}done={code}{extra}" + (f"#{anchor}" if anchor else "")
+
+
+def undo_target(value: str | None) -> str | None:
+    return value if value and _UNDO.match(value) else None
+
+
+def without_done(request: Request) -> str:
+    """This page's address without the toast's own parameters: where Undo comes back to."""
+    kept = [(k, v) for k, v in request.query_params.multi_items() if k not in ("done", "n", "undo")]
+    return request.url.path + (f"?{urlencode(kept)}" if kept else "")
 
 
 def done_message(code: str | None, n: str | None = None) -> str | None:
@@ -183,6 +202,8 @@ templates.env.globals["local_time"] = local_time  # pyright: ignore[reportArgume
 templates.env.globals["opens_for_team"] = opens_for_team  # pyright: ignore[reportArgumentType]
 templates.env.globals["home_for"] = home_for  # pyright: ignore[reportArgumentType]
 templates.env.globals["done_message"] = done_message  # pyright: ignore[reportArgumentType]
+templates.env.globals["undo_target"] = undo_target  # pyright: ignore[reportArgumentType]
+templates.env.globals["without_done"] = without_done  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly
 
 

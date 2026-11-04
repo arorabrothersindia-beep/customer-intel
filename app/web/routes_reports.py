@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app import audit, calls
 from app.auth.service import AuthContext
 from app.intake.normalize import is_listing_host
-from app.models import CallLog, Customer, Feedback, ImportBatch
+from app.models import CallLog, Customer, Feedback, ImportBatch, ResearchRun, SocialAccount
 from app.pii.vault import Contact, read_contact
 from app.reports.exports import (
     AUDIT_COLUMNS,
@@ -117,14 +117,14 @@ def _report_page(
     )  # fmt: skip
 
 
-def _trade(db: Db, customer: Customer, run_id: uuid.UUID) -> dict[str, object]:
+def _trade(db: Db, customer: Customer, run_id: uuid.UUID | None) -> dict[str, object]:
     """The company profile card (D74): their own confirmed website (a social page or directory
     listing confirmed before D73 does not count), and trade chips, store count and price tier
     from this run's checked facts."""
     site = customer.resolved_website if customer.website_status == "confirmed" else None
     if site and is_listing_host(urlsplit(site).hostname):
         site = None
-    jewelry = build_profile(db, customer, run_id).jewelry
+    jewelry = build_profile(db, customer, run_id).jewelry if run_id else None
     if jewelry is None:
         return {"site": site, "labels": [], "stores": None, "price_tier": None}
     return {
@@ -133,6 +133,34 @@ def _trade(db: Db, customer: Customer, run_id: uuid.UUID) -> dict[str, object]:
         "stores": jewelry.store_count[0].value if jewelry.store_count else None,
         "price_tier": jewelry.price_tier,
     }
+
+
+@router.get("/customers/{customer_id}/preview")
+def customer_preview(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
+    """The side sheet a table row opens (D77): fit and its reasons, the summary, website, trade,
+    profiles and the last call, with buttons to the briefing and the call screen. A fragment,
+    not a page; company-level details only."""
+    customer = _customer(db, customer_id)
+    report = latest_report(db, customer.id)
+    run = db.scalar(
+        select(ResearchRun)
+        .where(ResearchRun.customer_id == customer.id)
+        .order_by(ResearchRun.created_at.desc())
+        .limit(1)
+    )
+    accounts = db.scalars(
+        select(SocialAccount)
+        .where(SocialAccount.customer_id == customer.id, SocialAccount.status == "accepted")
+        .order_by(SocialAccount.platform)
+    ).all()
+    last = calls.history(db, customer.id, limit=1)
+    return render(
+        request, "_customer_preview.html", ctx, customer=customer, report=report, run=run,
+        summary=report.summary if report else None,
+        parts=(customer.priority_parts or {}).get("parts", [])[:4],
+        trade=_trade(db, customer, report.run_id if report else None),
+        accounts=accounts, last_call=last[0] if last else None, outcomes=calls.OUTCOMES,
+    )  # fmt: skip
 
 
 def _profile_flags(db: Db, customer_id: uuid.UUID) -> dict[uuid.UUID, Feedback]:
@@ -170,7 +198,8 @@ def _brief_page(
         post=latest_post(db, customer.id), around=report_neighbours(db, customer),
         batch=db.get(ImportBatch, customer.batch_id), step=step,
         calls=calls.history(db, customer.id, limit=3), outcomes=calls.OUTCOMES,
-        today=calls.today(), call_error=call_error, call_form=call_form or {},
+        today=(day := calls.today()), presets=calls.follow_up_presets(day),
+        call_error=call_error, call_form=call_form or {},
     )  # fmt: skip
     if call_error:
         response.status_code = 400
@@ -217,7 +246,7 @@ def log_call(
     customer = _customer(db, customer_id)
     try:
         when = dt.date.fromisoformat(follow_up_on) if follow_up_on else None
-        calls.log_call(
+        call = calls.log_call(
             db, customer=customer, user_id=ctx.user_id, outcome=outcome, note=note,
             follow_up_on=when, ip=client_ip(request),
         )  # fmt: skip
@@ -227,7 +256,8 @@ def log_call(
         form = {"outcome": outcome, "note": note, "follow_up_on": follow_up_on}
         return _brief_page(request, db, ctx, customer, None, step, message, form)
     db.commit()
-    return RedirectResponse(with_done("/queue", "call_logged"), status_code=303)
+    undo = f"/calls/{call.id}/delete"
+    return RedirectResponse(with_done("/queue", "call_logged", undo=undo), status_code=303)
 
 
 @router.post("/calls/{call_id}/delete", dependencies=[Csrf])

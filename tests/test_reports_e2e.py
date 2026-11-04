@@ -402,7 +402,7 @@ def test_call_mode_walks_through_the_call_one_step_at_a_time(cipher: PiiCipher) 
     assert '<input type="checkbox"><span>You design lab-grown engagement rings.</span>' in points
     assert f'href="{url}?step=3"' in points  # Next: ask
     ask = rep.get(f"{url}?step=3").text
-    assert "<li>Which ring styles sell best for you?</li>" in ask
+    assert '<li data-copy-line="Which ring styles sell best for you?">' in ask
     assert "Hi, I&#39;m calling about your bridal launch." not in ask  # not a question
     assert "Copy a follow-up email" in rep.get(f"{url}?step=4").text
     assert rep.get(f"{url}?step=5").status_code == 422

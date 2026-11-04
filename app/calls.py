@@ -51,6 +51,18 @@ def today() -> dt.date:
     return (local(now) or now).date()
 
 
+def follow_up_presets(day: dt.date) -> list[tuple[str, dt.date]]:
+    """One-tap follow-up dates for the outcome form (D77): tomorrow, in 3 days, next Monday
+    (a week on if today is Monday) and in 2 weeks."""
+    monday = day + dt.timedelta(days=(7 - day.weekday()) % 7 or 7)
+    return [
+        ("Tomorrow", day + dt.timedelta(days=1)),
+        ("In 3 days", day + dt.timedelta(days=3)),
+        ("Next Monday", monday),
+        ("In 2 weeks", day + dt.timedelta(days=14)),
+    ]
+
+
 def due_on(call: CallLog) -> dt.date:
     """When the customer is next due after this call."""
     if call.follow_up_on is not None:

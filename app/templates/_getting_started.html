@@ -1,0 +1,21 @@
+{# Getting-started checklist (D77). Expects gs (onboarding.Checklist). Steps tick themselves
+   off from what has happened; Hide sets a cookie for this browser. #}
+<section class="card getting-started" aria-labelledby="gs-title" data-getting-started>
+  <div class="gs-head">
+    <div>
+      <h2 id="gs-title" class="subtitle">Getting started</h2>
+      <p class="small muted">{{ gs.done }} of {{ gs.total }} done{% if gs.next %}<span class="sep">, </span>next: {{ gs.next.label|lower }}{% endif %}</p>
+    </div>
+    <button type="button" class="btn small quiet js-only" data-gs-hide>Hide</button>
+  </div>
+  <div class="gs-bar" role="img" aria-label="{{ gs.done }} of {{ gs.total }} steps done">{% for s in gs.steps %}<i{% if s.done %} class="on"{% endif %}></i>{% endfor %}</div>
+  <ol class="gs-steps">
+    {% for s in gs.steps %}
+    {% if s.done %}
+    <li class="done"><span class="gs-mark">{{ ui.icon("check") }}</span><span class="grow">{{ s.label }}<span class="visually-hidden"> (done)</span></span></li>
+    {% else %}
+    <li{% if s is sameas gs.next %} class="current"{% endif %}><a href="{{ s.href }}"><span class="gs-mark">{{ loop.index }}</span><span class="grow"><b>{{ s.label }}</b><span class="small muted">{{ s.detail }}</span></span><span class="chev">{{ ui.icon("chevron-right") }}</span></a></li>
+    {% endif %}
+    {% endfor %}
+  </ol>
+</section>

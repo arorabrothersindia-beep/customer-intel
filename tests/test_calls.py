@@ -108,7 +108,7 @@ def test_a_logged_call_leaves_the_queue_until_due_and_follow_ups_come_first() ->
     rep = signed_in("rep@a.test")
 
     saved = post_call(rep, first, outcome="voicemail", note="Ask for Priya, buyer for melee")
-    assert saved.headers["location"] == "/queue?done=call_logged"
+    assert saved.headers["location"].startswith("/queue?done=call_logged&undo=/calls/")
     queue = rep.get("/queue").text
     assert f"/customers/{first}/report" not in queue  # resting for 3 days
     assert "1 customer called recently is hidden until due again" in queue
@@ -173,3 +173,25 @@ def test_calls_reach_the_dashboard_and_the_privacy_export() -> None:
     export = admin.get(f"/customers/{first}/access-export.json")
     assert export.status_code == 200
     assert export.json()["calls"][0]["note"] == "Interested in sealed bags"
+
+
+def test_a_call_logged_by_mistake_is_undone_from_the_toast() -> None:
+    """D77: the toast after logging a call offers Undo, which removes that call."""
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    (first,) = briefed(seed, 1)
+    rep = signed_in("rep@a.test")
+
+    where = post_call(rep, first, outcome="voicemail").headers["location"]
+    page = rep.get(where).text
+    assert "Call saved. The next customer to call is at the top." in page
+    undo = re.search(r'<form method="post" action="(/calls/[0-9a-f-]{36}/delete)">', page)
+    assert undo
+    assert '<input type="hidden" name="next" value="/queue">' in page  # back to the queue
+    assert f"/customers/{first}/report" not in rep.get("/queue").text  # resting after the call
+
+    gone = rep.post(undo.group(1), data={"csrf_token": _csrf(rep, "/queue"), "next": "/queue"})
+    assert gone.headers["location"] == "/queue?done=call_removed"
+    assert f"/customers/{first}/report" in rep.get("/queue").text  # due again
+    # A toast never offers Undo for a route outside the allowlist.
+    assert "toast-undo" not in rep.get("/queue?done=call_logged&undo=/admin/users").text

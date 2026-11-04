@@ -1298,3 +1298,98 @@ a.ft-foot:hover { background: var(--selected); color: var(--ink); text-decoratio
 .ft-who { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: var(--selected); color: var(--ink-2); font-size: 11.5px; font-weight: 500; vertical-align: 1px; }
 .ft-item > .grow { flex: 1; min-width: 0; }
 
+/* Follow-up presets (D77): one-tap dates above the date box. */
+.follow-up > label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
+.date-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.date-presets .chip[aria-pressed="true"] { background: var(--blue-tint); border-color: var(--accent); color: var(--accent-ink); }
+
+/* Copy one pitch line (D77): shown on hover or focus, always on touch screens. */
+.copy-line { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-left: 6px; padding: 0; vertical-align: -6px;
+  border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--ink-3); cursor: pointer;
+  opacity: 0; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.copy-line .icon { font-size: 14px; }
+[data-copy-line]:hover > .copy-line, .copy-line:focus-visible, .copy-line.done { opacity: 1; }
+.copy-line:hover { color: var(--ink); border-color: var(--border-strong); }
+.copy-line.done { color: var(--accent-ink); border-color: var(--accent); }
+@media (hover: none) { .copy-line { opacity: 0.7; } }
+.say-text .copy-line { vertical-align: 4px; }
+
+/* Getting started (D77): a segmented bar and steps that tick themselves off. */
+.getting-started { margin: 0 0 var(--s6); padding: var(--s5); }
+.gs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.gs-head .subtitle { margin: 0; }
+.gs-head p { margin: 2px 0 0; }
+.gs-bar { display: flex; gap: 4px; margin: 14px 0 6px; }
+.gs-bar i { flex: 1; height: 6px; border-radius: 3px; background: var(--border-subtle); }
+.gs-bar i.on { background: var(--success); }
+.gs-steps { list-style: none; margin: 0; padding: 0; }
+.gs-steps li { border-top: 1px solid var(--border-subtle); }
+.gs-steps li:first-child { border-top: 0; }
+.gs-steps li > a, .gs-steps li.done { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 4px; color: var(--ink); }
+.gs-steps li > a:hover { background: var(--hover); text-decoration: none; }
+.gs-steps .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gs-steps .grow b { font-weight: 500; }
+.gs-mark { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border-strong);
+  font-size: 12px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.gs-steps li.current .gs-mark { border-color: var(--accent); background: var(--accent); color: var(--on-ink); }
+.gs-steps li.done { color: var(--ink-3); }
+.gs-steps li.done .gs-mark { border-color: var(--success); background: var(--success); color: var(--on-ink); }
+.gs-steps li.done .gs-mark .icon { font-size: 13px; }
+
+/* Toasts (D77): bottom corner, one line, Undo where it can be undone, a 10-second timer. */
+.toasts { position: fixed; z-index: 90; right: max(20px, env(safe-area-inset-right, 0px)); bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
+.toast { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; overflow: hidden; pointer-events: auto;
+  border-radius: 12px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-overlay); animation: toast-in 220ms var(--spring); }
+.toast p { flex: 1; margin: 0; font-size: 14px; line-height: 1.4; }
+.toast-icon { display: grid; color: var(--green-edge); }
+.toast-icon .icon { font-size: 18px; }
+.toast form { margin: 0; }
+.toast-undo { padding: 6px 12px; border: 1px solid var(--on-ink-line); border-radius: 8px; background: transparent; color: var(--on-ink);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.toast-undo:hover { background: var(--on-ink-hover); }
+.toast-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: transparent;
+  color: var(--on-ink-muted); cursor: pointer; }
+.toast-close:hover { background: var(--on-ink-hover); color: var(--on-ink); }
+.toast-timer { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--on-ink-line); transform-origin: left;
+  animation: toast-timer 10s linear forwards; }
+.toast.held .toast-timer { animation-play-state: paused; }
+.toast.leaving { opacity: 0; transform: translateY(6px); transition: opacity 180ms var(--ease), transform 180ms var(--ease); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes toast-timer { to { transform: scaleX(0); } }
+@media (max-width: 640px) { .toasts { left: 16px; right: 16px; width: auto; bottom: max(16px, env(safe-area-inset-bottom, 0px)); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } .toast-timer { animation: none; display: none; } }
+
+/* Customer preview sheet (D77): from the right, over a dimmed table; full width on phones. */
+tr[data-preview] { cursor: pointer; }
+tr[data-preview].is-previewed > td { background: var(--blue-tint); }
+.preview-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-left: 6px; padding: 0; vertical-align: -6px;
+  border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--ink-3); cursor: pointer; opacity: 0;
+  transition: opacity var(--dur) var(--ease); }
+.preview-btn .icon { font-size: 15px; }
+tr[data-preview]:hover .preview-btn, .preview-btn:focus-visible { opacity: 1; }
+.preview-btn:hover { border-color: var(--border); color: var(--ink); background: var(--surface); }
+@media (hover: none) { .preview-btn { opacity: 0.7; } }
+dialog.sheet { position: fixed; inset: 0 0 0 auto; width: min(480px, 100vw); height: 100%; max-height: none; max-width: none; margin: 0; padding: 0;
+  border: 0; border-left: 1px solid var(--border); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-overlay);
+  animation: sheet-in 240ms var(--spring); }
+dialog.sheet::backdrop { background: var(--scrim); }
+dialog.sheet.loading::after { content: "Loading…"; display: block; padding: var(--s6); color: var(--ink-3); font-size: 14px; }
+@keyframes sheet-in { from { transform: translateX(24px); opacity: 0; } }
+.pv { display: flex; flex-direction: column; height: 100%; }
+.pv-head { display: flex; align-items: flex-start; gap: 12px; padding: var(--s5) var(--s5) var(--s4); border-bottom: 1px solid var(--border-subtle); }
+.pv-head .grow { flex: 1; min-width: 0; }
+.pv-head .eyebrow { margin: 0 0 2px; }
+.pv-head h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.012em; }
+.pv-head p { margin: 4px 0 0; }
+.pv-body { flex: 1; overflow-y: auto; padding: var(--s4) var(--s5); }
+.pv-fit { padding: 12px 14px; border-radius: var(--radius); background: var(--hover); }
+.pv-fit ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.pv-fit li { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-2); }
+.pv-fit li b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.pv-summary { margin: var(--s4) 0 var(--s2); font-size: 14.5px; line-height: 1.55; }
+.pv .profile-rows { padding: 0; border-top: 0; }
+.pv-foot { display: flex; gap: 8px; padding: var(--s4) var(--s5); border-top: 1px solid var(--border-subtle); background: var(--surface); }
+.pv-foot .btn { flex: 1; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { dialog.sheet { animation: none; } }
+

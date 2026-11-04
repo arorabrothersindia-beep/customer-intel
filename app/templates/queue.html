@@ -9,6 +9,7 @@
   </div>
   {% if staff and queue.list_id %}<a class="btn quiet" href="/batch/{{ queue.list_id }}/export">{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
 </header>
+{% if gs %}{% include "_getting_started.html" %}{% endif %}
 
 {% set f = queue.filters %}
 {% if queue.lists or queue.total or f.active %}

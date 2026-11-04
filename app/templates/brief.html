@@ -42,21 +42,21 @@
     <div class="card say">
       <h2 id="step-title" class="eyebrow">{{ ("Say this", "Talking points", "Ask", "Close")[step - 1] }}</h2>
       {% if step == 1 %}
-        {% if v.opener %}<p class="say-text">“{{ v.opener.text }}”</p>
-        {% elif script %}<p class="say-text">“{{ script[0].text }}”</p>
+        {% if v.opener %}<p class="say-text" data-copy-line="{{ v.opener.text }}">“{{ v.opener.text }}”</p>
+        {% elif script %}<p class="say-text" data-copy-line="{{ script[0].text }}">“{{ script[0].text }}”</p>
         {% else %}<p class="muted">No opener could be backed by checked facts. Introduce yourself and ask how they buy today.</p>{% endif %}
         {% if v.opener %}<p class="small muted" style="margin:18px 0 0">Based on {{ v.opener.refs|length }} checked fact{{ "s" if v.opener.refs|length != 1 }}. Every line links to its source in the full briefing.</p>{% endif %}
       {% elif step == 2 %}
         {% set all_points = v.talking_points + v.personal_points %}
         {% if all_points %}
-        <div class="ticks">{% for p in all_points %}<label class="check"><input type="checkbox"><span>{{ p.text }}</span></label>{% endfor %}</div>
+        <div class="ticks">{% for p in all_points %}<label class="check" data-copy-line="{{ p.text }}"><input type="checkbox"><span>{{ p.text }}</span></label>{% endfor %}</div>
         <p class="tiny muted" style="margin:12px 0 0">Ticks help you keep track during the call; they are not saved.</p>
         {% else %}<p class="muted">No talking points could be backed by checked facts.</p>{% endif %}
       {% elif step == 3 %}
-        {% if questions %}<ul class="say-list">{% for q in questions %}<li>{{ q.text }}</li>{% endfor %}</ul>
+        {% if questions %}<ul class="say-list">{% for q in questions %}<li data-copy-line="{{ q.text }}">{{ q.text }}</li>{% endfor %}</ul>
         {% else %}<p class="muted">This script has no questions. Ask how they source lab-grown diamonds today.</p>{% endif %}
       {% else %}
-        {% if close %}<p class="say-text">“{{ close.text }}”</p>{% else %}<p class="muted">Agree a next step: send the stone list, or book a follow-up call.</p>{% endif %}
+        {% if close %}<p class="say-text" data-copy-line="{{ close.text }}">“{{ close.text }}”</p>{% else %}<p class="muted">Agree a next step: send the stone list, or book a follow-up call.</p>{% endif %}
         {% if v.opener or points %}<button type="button" class="btn quiet js-only" data-copy="email-text" style="margin-top:18px">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy a follow-up email</span></button>{% endif %}
       {% endif %}
     </div>
@@ -95,8 +95,14 @@
           {% endfor %}
         </fieldset>
         <div class="after-pick">
-        <label class="field" style="margin:12px 0 8px"><span>Follow up on <span class="muted" style="font-weight:400">(needed for "Call back later")</span></span>
-          <input id="follow_up_on" type="date" name="follow_up_on" min="{{ today.isoformat() }}" value="{{ call_form.get('follow_up_on', '') }}"></label>
+        <div class="field follow-up" style="margin:12px 0 8px">
+          <label for="follow_up_on">Follow up on <span class="muted" style="font-weight:400">(needed for "Call back later")</span></label>
+          <div class="date-presets js-only" role="group" aria-label="Quick follow-up dates">
+            {% for label, d in presets %}<button type="button" class="chip" data-date="{{ d.isoformat() }}" aria-pressed="{{ 'true' if call_form.get('follow_up_on') == d.isoformat() else 'false' }}">{{ label }}</button>{% endfor %}
+          </div>
+          <input id="follow_up_on" type="date" name="follow_up_on" min="{{ today.isoformat() }}" value="{{ call_form.get('follow_up_on', '') }}" aria-describedby="follow-up-said">
+          <p class="tiny muted" id="follow-up-said" data-follow-up-said aria-live="polite" style="margin:6px 0 0"></p>
+        </div>
         <label class="field" style="margin-bottom:12px"><span>Note <span class="muted" style="font-weight:400">(optional)</span></span>
           <textarea id="call_note" name="note" maxlength="1000" rows="3" placeholder="What did they say? What should the next call cover?">{{ call_form.get("note", "") }}</textarea></label>
         </div>
@@ -108,7 +114,7 @@
     {% if v.personal_points %}
     <section class="card compact" aria-labelledby="mine-title">
       <h2 id="mine-title" class="subtitle" style="margin-bottom:6px">Only for them</h2>
-      <ol class="points">{% for p in v.personal_points[:3] %}<li><span>{{ p.text }}</span></li>{% endfor %}</ol>
+      <ol class="points">{% for p in v.personal_points[:3] %}<li data-copy-line="{{ p.text }}"><span>{{ p.text }}</span></li>{% endfor %}</ol>
     </section>
     {% endif %}
 
@@ -118,7 +124,7 @@
       {% for o in v.objections %}
       <details class="answer">
         <summary>“{{ o.objection }}”</summary>
-        <p class="small">{{ o.response }}</p>
+        <p class="small" data-copy-line="{{ o.response }}">{{ o.response }}</p>
       </details>
       {% endfor %}
     </section>
