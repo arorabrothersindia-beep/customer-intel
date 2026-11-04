@@ -333,7 +333,14 @@ def score_page(
     key = join_letters(data.company_key or "")
     names = facts.site_names
     distinct = distinctive(key)
-    name_score = max((_name_score(key, distinct, n) for n in names), default=0.0) if key else 0.0
+    # The namesake guards (D73) are for search hits. A site the customer gave us, or their
+    # email's domain, is theirs unless the page says otherwise (D75).
+    strict = source == "search"
+    name_score = (
+        max((_name_score(key, distinct, n, strict=strict) for n in names), default=0.0)
+        if key
+        else 0.0
+    )
     if key and not distinct:
         signals["generic_name"] = True  # every word is a trade word: never enough on its own
     if key and any(_is_acronym(key, n) for n in names):
@@ -452,12 +459,16 @@ def strong(words: list[str]) -> bool:
     return any(len(w) >= 5 for w in words) or sum(map(len, words)) >= 7
 
 
-def _name_score(key: str, distinct: list[str], site_name: str) -> float:
+def _name_score(key: str, distinct: list[str], site_name: str, *, strict: bool = True) -> float:
     """How well a site's own name matches, on distinctive words only (D73): "Diamonds" is not a
     match for "Smith Diamonds" just because one name holds the other's only word.
 
     A name of initials ("A & M" -> "am") has to match the site's whole distinctive name: "AM"
-    is not "AM Radio Sports". Real words may sit inside a longer name ("Lamden Fine Jewelry")."""
+    is not "AM Radio Sports". Real words may sit inside a longer name ("Lamden Fine Jewelry").
+
+    `strict=False` (a website on file or the business email's domain, D75): provenance already
+    ties the site to the customer, so the name is compared leniently, as before D73: initials
+    may sit inside the site's name ("A&M" in "A&M Custom Jewelry") and other words cost nothing."""
     other = join_letters(company_key(site_name) or "")
     if not distinct:
         return fuzz.token_set_ratio(key, other) / 100
@@ -465,6 +476,8 @@ def _name_score(key: str, distinct: list[str], site_name: str) -> float:
     if not theirs:
         return 0.0
     ours, their_text = " ".join(distinct), " ".join(theirs)
+    if not strict:
+        return max(fuzz.token_set_ratio(ours, their_text) / 100, 0.4)
     if not strong(distinct):
         # A title that does not hold the initials at all says nothing either way.
         return fuzz.ratio(ours, their_text) / 100 if set(distinct) & set(theirs) else 0.4

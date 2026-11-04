@@ -181,6 +181,52 @@ def test_a_name_of_initials_needs_the_sites_whole_name() -> None:
     assert second_query(data) is None  # "am Austin TX" would find anything
 
 
+def test_initials_on_a_site_the_customer_gave_us_match_leniently() -> None:
+    """D75: the initials rule guards against namesakes found by search. The customer's own
+    website or business email domain is theirs unless the page says otherwise."""
+    page = (
+        "<title>A&amp;M Custom Jewelry</title>"
+        "<p>A&amp;M Custom Jewelry: Cuban chains, pendants and custom rings.</p>"
+    )
+    url = "https://amcustomjewelry.test"  # the first address an email domain is tried at
+    for supplied, domain, source in (
+        (url, None, "supplied"),
+        (None, "amcustomjewelry.test", "email"),
+    ):
+        data = research_input(
+            company_name="A&M Company", company_key="a and m", city="Fort Lee",
+            supplied_url=supplied, business_domain=domain,
+        )  # fmt: skip
+        fetcher = StubFetcher({url: html_page(url, page)})
+        result = resolve_website(data, fetcher, confirm_threshold=THRESHOLD)
+        assert (result.outcome, result.source) == ("confirmed", source)
+        assert result.signals["name"] == 1.0
+
+    # The same site found only by search still needs the whole name and a person.
+    searched = _searching("A&M Company", "a and m", "Fort Lee", region="NJ", country="US")
+    found = score_page(searched, html_page(url, page), "search")
+    assert found.signals["name"] < 0.5
+    fetcher = StubFetcher({url: html_page(url, page)})
+    result = resolve_website(
+        searched, fetcher, confirm_threshold=THRESHOLD, search=FakeSearch([url])
+    )
+    assert result.outcome != "confirmed"
+
+
+def test_a_supplied_site_that_names_someone_else_still_waits() -> None:
+    """Lenient is not blind: an initials name whose own site says nothing about them stays in
+    Review rather than confirming on the website column alone."""
+    page = "<title>Home</title><p>Welcome. Opening hours and directions.</p>"
+    url = "https://xq.test/"
+    data = research_input(
+        company_name="X Q", company_key="x q", city="Leeds", supplied_url=url, business_domain=None
+    )
+    result = resolve_website(
+        data, StubFetcher({url: html_page(url, page)}), confirm_threshold=THRESHOLD
+    )
+    assert result.outcome == "review"
+
+
 def test_a_name_inside_a_longer_unrelated_name_is_not_a_match() -> None:
     data = _searching("A Stern Diamonds", "a stern diamonds", "Rockville", region="MD",
                       country="US")  # fmt: skip
