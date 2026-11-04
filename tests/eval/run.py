@@ -12,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,33 @@ TEMPLATE = HERE / "golden" / "template.json"
 GOLDEN = HERE / "golden" / "golden.json"
 RESULTS = HERE / "results"
 FORMAT = 1
+
+
+class CachedSearch:
+    """Search results kept in a file and reused (D73): two runs compared on the same results, so
+    a difference comes from the code, not from what the search engine returned that hour. A
+    query not in the file is searched live and added. Costs are reported as first paid."""
+
+    def __init__(self, inner: Any, path: Path) -> None:
+        self.inner, self.path, self.name = inner, path, inner.name
+        self.data: dict[str, Any] = (
+            json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        )
+
+    def search(self, query: str, *, country: str | None) -> tuple[Any, Any]:
+        from app.research.search import SearchCall, SearchHit
+
+        key = f"{country or ''}|{query}"
+        if key not in self.data:
+            hits, call = self.inner.search(query, country=country)
+            self.data[key] = {
+                "hits": [{"url": h.url, "title": h.title} for h in hits],
+                "cost_inr": str(call.cost_inr),
+            }
+            self.path.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
+        item = self.data[key]
+        hits = [SearchHit(h["url"], h["title"]) for h in item["hits"]]
+        return hits, SearchCall(self.name, len(hits), Decimal(item["cost_inr"]), 0, "ok")
 
 
 def live_tools(settings: Settings) -> Tools:
@@ -100,12 +128,19 @@ def evaluate(
     settings: Settings,
     *,
     progress: bool = True,
+    max_inr: float | None = None,
 ) -> list[CompanyRun]:
     runs: list[CompanyRun] = []
+    spent = 0.0
     for number, company in enumerate(companies, start=1):
+        if max_inr is not None and spent >= max_inr:
+            print(f"Stopped at the spend cap: {spent:.2f} INR of {max_inr:.2f}", file=sys.stderr)
+            break
         if progress:
             print(f"[{number}/{len(companies)}] {company.id}", file=sys.stderr, flush=True)
-        runs.append(run_company(company, tools, settings))
+        run = run_company(company, tools, settings)
+        spent += float(run.search_cost_inr + run.llm_cost_inr)
+        runs.append(run)
     return runs
 
 
@@ -154,6 +189,20 @@ def main(argv: list[str] | None = None) -> int:
         metavar="ID",
         help="score just this company id (repeatable)",
     )
+    parser.add_argument(
+        "--max-inr",
+        type=float,
+        default=None,
+        help="stop starting new companies once this many rupees are spent (D73)",
+    )
+    parser.add_argument(
+        "--no-llm", action="store_true", help="websites and profiles only; no model calls"
+    )
+    parser.add_argument(
+        "--search-cache",
+        type=Path,
+        help="reuse search results from this file (and add new ones), for a fair comparison",
+    )
     parser.add_argument("--label", help="name for this run, e.g. m1-baseline")
     parser.add_argument("--out", type=Path, default=RESULTS, help="folder for the results file")
     parser.add_argument(
@@ -196,13 +245,17 @@ def main(argv: list[str] | None = None) -> int:
     else:
         settings = get_settings()
         tools = live_tools(settings)
-        if tools.llm is None:
+        if args.search_cache and tools.search is not None:
+            tools.search = CachedSearch(tools.search, args.search_cache)
+        if args.no_llm:
+            tools.llm = None
+        elif tools.llm is None:
             print("No language model is configured: facts will not be scored.", file=sys.stderr)
         if tools.search is None:
             print(f"Website search is not set up ({settings.search_provider}).", file=sys.stderr)
 
     started = dt.datetime.now(dt.UTC)
-    runs = evaluate(companies, tools, settings)
+    runs = evaluate(companies, tools, settings, max_inr=args.max_inr)
     result = results_json(
         runs,
         settings=settings,

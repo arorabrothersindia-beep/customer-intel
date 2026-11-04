@@ -3,6 +3,7 @@
 import datetime as dt
 import uuid
 from typing import Literal
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,6 +27,14 @@ def resolve_website_review(
     user_id: uuid.UUID,
     ip: str | None,
 ) -> None:
+    # What the machine had decided, kept before a person overrides it (D73): the quality page
+    # and the eval's golden set read how often people agree with it.
+    machine = {
+        "status": customer.website_status,
+        "source": customer.website_source,
+        "confidence": customer.website_confidence,
+        "host": _site_host(customer.resolved_website),
+    }
     if action == "confirm":
         if not customer.resolved_website:
             raise ReviewError("There is no candidate website to confirm; enter one instead")
@@ -49,9 +58,15 @@ def resolve_website_review(
         action=f"website.{action}",
         target=str(customer.id),
         ip=ip,
+        details={"machine": machine, "host": _site_host(customer.resolved_website)},
     )
     # Either way the run goes on: with the confirmed site, or (rejected) from our records alone.
     requeue_after_review(db, customer=customer)
+
+
+def _site_host(url: str | None) -> str | None:
+    """The website's host: company-level, never contact data."""
+    return (urlsplit(url).hostname or "").removeprefix("www.") or None if url else None
 
 
 def _reject_profiles_from_site(db: Session, *, customer: Customer, user_id: uuid.UUID) -> None:

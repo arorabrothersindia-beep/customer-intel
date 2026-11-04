@@ -10,3 +10,6 @@ __pycache__/
 /data/
 /exports/
 *.log
+
+# Golden set built from Review decisions (D73): customer company names and sites, kept local
+tests/eval/golden/golden.json

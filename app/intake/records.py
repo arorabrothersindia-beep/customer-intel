@@ -2,6 +2,8 @@ import datetime as dt
 from dataclasses import dataclass, field
 from typing import Literal
 
+from app.intake.normalize import is_listing_host
+
 CanonicalField = Literal[
     "external_ref",
     "company_name",
@@ -96,8 +98,10 @@ class CleanRecord:
     @property
     def business_domain(self) -> str | None:
         """Domain usable for website resolution: the website host, else a non-free email domain."""
-        if self.website_host:
+        if self.website_host and not is_listing_host(self.website_host):
             return self.website_host
+        # A Facebook page or a Yelp listing in the website column is not a website (D73): the
+        # business email's domain, if any, is the better place to start.
         if self.email_domain and not self.is_free_mail:
             return self.email_domain
         return None

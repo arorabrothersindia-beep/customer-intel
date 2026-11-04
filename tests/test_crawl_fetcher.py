@@ -202,3 +202,11 @@ def test_non_ascii_links_are_percent_encoded() -> None:
     )
     assert ascii_url("https://bücher.test/a%20b") == "https://xn--bcher-kva.test/a%20b"
     assert ascii_url("https://plain.test/x?y=1") == "https://plain.test/x?y=1"
+
+
+def test_a_broken_compressed_body_is_a_fetch_error() -> None:
+    """D73: a body labelled gzip that is neither gzip nor deflate fails this page only."""
+    from app.crawl.fetcher import _decode_encoding  # pyright: ignore[reportPrivateUsage]
+
+    with pytest.raises(FetchError, match="broken gzip body"):
+        _decode_encoding("gzip", b"definitely not compressed", 1_000_000)

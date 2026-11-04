@@ -9,6 +9,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -84,9 +85,20 @@ class Completion:
 
 
 class ProviderError(Exception):
-    def __init__(self, kind: Literal["retryable", "fatal"], message: str) -> None:
+    """`outage`: the provider itself is down or refusing us (a bad key, the local server not
+    running, the model not pulled), not just this one request (D73)."""
+
+    def __init__(
+        self, kind: Literal["retryable", "fatal"], message: str, *, outage: bool = False
+    ) -> None:
         super().__init__(message)
         self.kind = kind
+        self.outage = outage
+
+
+# After an outage a provider is skipped for this long, by every call of this worker (D73): a
+# revoked key or a stopped Ollama failed 66 calls one by one, each waiting for its own error.
+PAUSE_SECONDS = 600
 
 
 class LLMProvider(Protocol):
@@ -186,6 +198,21 @@ class Router:
         )
         self.provider: LLMProvider | None = None if isinstance(providers, Mapping) else providers
         self.settings = settings
+        self._paused: dict[str, tuple[float, str]] = {}  # provider -> (until, why)
+        self._pause_lock = threading.Lock()
+
+    def paused(self, provider: str) -> str | None:
+        """Why the provider is paused, or None when it may be called."""
+        with self._pause_lock:
+            until, why = self._paused.get(provider, (0.0, ""))
+        return why if until > time.monotonic() else None
+
+    def _pause(self, provider: str, why: str) -> None:
+        with self._pause_lock:
+            was = self._paused.get(provider, (0.0, ""))[0] > time.monotonic()
+            self._paused[provider] = (time.monotonic() + PAUSE_SECONDS, why)
+        if not was:
+            log.warning("LLM provider %s paused for %ds after: %s", provider, PAUSE_SECONDS, why)
 
     def _provider(self, model: str) -> LLMProvider | None:
         if self.providers is None:
@@ -240,6 +267,9 @@ class Router:
             provider = self._provider(model)
             if provider is None or provider.name in failed_providers:
                 last_error = f"{model}: provider not available"
+                continue
+            if why := self.paused(provider.name):
+                last_error = f"{model}: paused after {why}"
                 continue
             batched = (
                 batch_key is not None and self.batch is not None
@@ -297,6 +327,8 @@ class Router:
                 budget.charge(call)
                 sink(call)
                 last_error = str(exc)
+                if exc.outage:
+                    self._pause(provider.name, str(exc))
                 if exc.kind == "fatal":
                     # A revoked key or missing model will not recover; another provider
                     # (the local model, say) still may.

@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.auth.service import AuthContext
 from app.models import Customer, LLMCall, ProviderCall, ResearchRun, RunStep
-from app.ops import costs
+from app.ops import costs, quality
 from app.ops.health import snapshot
 from app.web.deps import AppSettings, Db, render, require_role
 
@@ -19,6 +19,19 @@ COST_PERIODS = (1, 7, 30, 90)
 @router.get("/health")
 def health_page(request: Request, db: Db, ctx: Admin, settings: AppSettings) -> Response:
     return render(request, "health.html", ctx, s=snapshot(db, settings), settings=settings)
+
+
+@router.get("/quality")
+def quality_page(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> Response:
+    """How often people agree with the research, and where it fails (D73)."""
+    return render(
+        request, "quality.html", ctx, q=quality.report(db, days=days), periods=quality.PERIODS
+    )
 
 
 @router.get("/costs")

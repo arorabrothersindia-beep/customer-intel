@@ -114,7 +114,7 @@ def jewelry_profile(items: Iterable[tuple[str, Evidenced]]) -> JewelryProfile:
         if field in _BY_FIELD:
             add(_BY_FIELD[field], item)
         for topic, pattern in _TOPICS.items():
-            if pattern.search(text):
+            if any(not _negated(text, m.start()) for m in pattern.finditer(text)):
                 add(topic, item)
         if _PRICE.search(text) or _LUXURY.search(text) or _BUDGET.search(text):
             add("price", item)
@@ -125,6 +125,19 @@ def jewelry_profile(items: Iterable[tuple[str, Evidenced]]) -> JewelryProfile:
     profile.business_model = _either(profile.wholesale, profile.retail, "wholesale", "retail")
     profile.price_tier = price_tier(profile.price)
     return profile
+
+
+_NEGATION = re.compile(
+    r"\b(?:not|no|never|don't|do not|doesn't|does not|without|nor|neither|non)\b"
+    r"(?:\W+\w+){0,2}\W*$",
+    re.I,
+)
+
+
+def _negated(text: str, at: int) -> bool:
+    """A keyword within two words after "not", "no", "never"... ("we do not sell lab-grown")
+    is not a sign the business deals in it (D73)."""
+    return _NEGATION.search(text[max(0, at - 60) : at]) is not None
 
 
 def _either[T: str](

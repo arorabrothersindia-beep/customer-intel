@@ -17,8 +17,46 @@ FREE_MAIL_DOMAINS = frozenset(
         "aol.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com",
         "rediffmail.com", "zoho.com", "zohomail.in", "gmx.com", "gmx.net", "mail.com",
         "yandex.com", "btinternet.com", "sky.com", "comcast.net", "verizon.net", "att.net",
+        # ISP and regional mail (D73): a customer's address there says nothing about a website.
+        "optonline.net", "sbcglobal.net", "bellsouth.net", "earthlink.net", "cox.net",
+        "charter.net", "roadrunner.com", "rr.com", "twc.com", "frontier.com", "windstream.net",
+        "centurylink.net", "embarqmail.com", "juno.com", "netzero.net", "aim.com", "pacbell.net",
+        "optimum.net", "snet.net", "prodigy.net", "hotmail.fr", "hotmail.it", "hotmail.es",
+        "live.co.uk", "live.ca", "outlook.fr", "yahoo.ca", "yahoo.com.au", "yahoo.fr",
+        "yahoo.com.hk", "yahoo.com.sg", "rogers.com", "shaw.ca", "sympatico.ca", "videotron.ca",
+        "telus.net", "virginmedia.com", "talktalk.net", "ntlworld.com", "blueyonder.co.uk",
+        "bigpond.com", "optusnet.com.au", "xtra.co.nz", "netvigator.com", "singnet.com.sg",
+        "qq.com", "163.com", "126.com", "sina.com", "naver.com", "hanmail.net", "web.de",
+        "t-online.de", "orange.fr", "free.fr", "wanadoo.fr", "libero.it", "sify.com",
     }
 )  # fmt: skip
+
+# Sites that list or mention businesses but are never a business's own website (D73: one list
+# for intake, website resolution and search).
+LISTING_HOSTS = (
+    "facebook.com", "fb.com", "instagram.com", "linkedin.com", "twitter.com", "x.com",
+    "youtube.com", "tiktok.com", "pinterest.com", "threads.net", "yelp.com", "yelp.ca",
+    "yelp.co.uk", "yelp.com.au", "yellowpages.com", "yellowpages.ca", "yp.com", "bbb.org",
+    "mapquest.com", "manta.com", "zoominfo.com", "dnb.com", "bloomberg.com", "crunchbase.com",
+    "opencorporates.com", "bizapedia.com", "buzzfile.com", "chamberofcommerce.com",
+    "wikipedia.org", "amazon.com", "etsy.com", "ebay.com", "google.com", "goo.gl", "apple.com",
+    "foursquare.com", "tripadvisor.com", "glassdoor.com", "indeed.com", "rapaport.com",
+    "jewelers.org", "dandb.com", "cylex.us.com", "hotfrog.com", "superpages.com",
+    "nextdoor.com", "angi.com", "thumbtack.com", "houzz.com", "alibaba.com", "made-in-china.com",
+    "justdial.com", "indiamart.com", "tradeindia.com", "exportersindia.com", "sulekha.com",
+    "birdeye.com", "merchantcircle.com", "showmelocal.com", "citysearch.com", "brownbook.net",
+    "local.com", "dexknows.com", "loc8nearme.com", "storeboard.com", "trustpilot.com",
+    "theknot.com", "weddingwire.com", "zola.com", "opengovus.com", "bizstanding.com",
+    "allbiz.com", "whitepages.com", "spokeo.com", "kompass.com", "europages.co.uk",
+    "1stdibs.com", "chrono24.com", "wix.com", "wixsite.com", "squareup.com", "linktr.ee",
+)  # fmt: skip
+
+
+def is_listing_host(host: str | None) -> bool:
+    """A directory, marketplace or social network: never the company's own website."""
+    host = (host or "").casefold().removeprefix("www.")
+    return bool(host) and any(host == d or host.endswith("." + d) for d in LISTING_HOSTS)
+
 
 _COUNTRY_ALIASES = {
     "usa": "US", "us": "US", "u.s.": "US", "u.s.a.": "US", "america": "US",

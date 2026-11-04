@@ -18,18 +18,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.config import Settings
-
-# Sites that list or mention businesses but are not their own website.
-_NOT_A_WEBSITE = (
-    "facebook.com", "instagram.com", "linkedin.com", "twitter.com", "x.com", "youtube.com",
-    "tiktok.com", "pinterest.com", "yelp.com", "yellowpages.com", "yp.com", "bbb.org",
-    "mapquest.com", "manta.com", "zoominfo.com", "dnb.com", "bloomberg.com", "crunchbase.com",
-    "opencorporates.com", "bizapedia.com", "buzzfile.com", "chamberofcommerce.com",
-    "wikipedia.org", "amazon.com", "etsy.com", "ebay.com", "google.com", "apple.com",
-    "foursquare.com", "tripadvisor.com", "glassdoor.com", "indeed.com", "rapaport.com",
-    "jewelers.org", "dandb.com", "cylex.us.com", "hotfrog.com", "superpages.com",
-    "nextdoor.com", "angi.com", "thumbtack.com", "houzz.com", "alibaba.com", "made-in-china.com",
-)  # fmt: skip
+from app.intake.normalize import is_listing_host
 
 
 def _records(value: object) -> list[dict[str, Any]]:
@@ -92,7 +81,10 @@ class _HttpSearch:
                 response.status_code, "unavailable"
             )
             raise SearchError(f"{self.name}: HTTP {response.status_code} ({kind})")
-        body: object = response.json()
+        try:
+            body: object = response.json()
+        except ValueError as exc:  # a proxy's HTML error page, a cut-off reply (D73)
+            raise SearchError(f"{self.name}: reply was not JSON") from exc
         return (cast(dict[str, Any], body) if isinstance(body, dict) else {}), SearchCall(
             self.name, 0, self._cost, latency, "ok"
         )
@@ -217,7 +209,10 @@ class SearxngSearch:
             raise SearchError(f"{self.name}: {type(exc).__name__}") from exc
         if response.status_code >= 400:
             raise SearchError(f"{self.name}: HTTP {response.status_code}")
-        body: object = response.json()
+        try:
+            body: object = response.json()
+        except ValueError as exc:
+            raise SearchError(f"{self.name}: reply was not JSON") from exc
         rows = _records(cast(dict[str, Any], body).get("results")) if isinstance(body, dict) else []
         hits = [SearchHit(str(r["url"]), str(r.get("title") or "")) for r in rows if r.get("url")]
         hits = hits[: self._count]
@@ -240,7 +235,7 @@ class DdgsSearch:
             if self._text is None:
                 from ddgs import DDGS  # pyright: ignore[reportUnknownVariableType]  # untyped
 
-                rows = DDGS().text(query, max_results=self._count)
+                rows = DDGS(timeout=10).text(query, max_results=self._count)
             else:
                 rows = self._text(query, max_results=self._count)
         except Exception as exc:  # ddgs raises its own errors for rate limits and timeouts
@@ -330,7 +325,10 @@ def _host(url: str) -> str:
     return (urlsplit(url).hostname or "").lower().removeprefix("www.")
 
 
-def website_candidates(hits: list[SearchHit], limit: int = 3) -> list[str]:
+SEARCH_CANDIDATES = 5  # top results fetched and scored (D73: 3 missed sites ranked 4th-5th)
+
+
+def website_candidates(hits: list[SearchHit], limit: int = SEARCH_CANDIDATES) -> list[str]:
     """Homepages of the top results that could be the business's own site, best first."""
     found: list[str] = []
     seen: set[str] = set()
@@ -339,7 +337,7 @@ def website_candidates(hits: list[SearchHit], limit: int = 3) -> list[str]:
         host = _host(hit.url)
         if parts.scheme not in ("http", "https") or not host or host in seen:
             continue
-        if any(host == d or host.endswith("." + d) for d in _NOT_A_WEBSITE):
+        if is_listing_host(host):
             continue
         seen.add(host)
         found.append(f"{parts.scheme}://{parts.hostname}/")

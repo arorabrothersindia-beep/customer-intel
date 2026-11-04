@@ -103,7 +103,7 @@ class AnthropicProvider:
             )  # fmt: skip
             response = cast(anthropic.types.Message, self._client.messages.create(**params))
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
-            raise ProviderError("fatal", f"auth: {type(exc).__name__}") from exc
+            raise ProviderError("fatal", f"auth: {type(exc).__name__}", outage=True) from exc
         except anthropic.NotFoundError as exc:
             raise ProviderError("retryable", "model not found") from exc
         except anthropic.BadRequestError as exc:

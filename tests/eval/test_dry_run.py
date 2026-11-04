@@ -62,8 +62,10 @@ def test_dry_run_stays_off_the_network() -> None:
     assert isinstance(tools.search, FakeSearch)
     assert tools.llm is not None
     assert isinstance(tools.llm.provider, FakeModel)
-    # Aurora is settled by its email domain; the other two need a search.
-    assert len(tools.search.queries) == 2
+    # Aurora is settled by its email domain; the other two need a search, and Cobalt, which
+    # the first search cannot place, a second one without the trade words (D73).
+    assert len(tools.search.queries) == 3
+    assert tools.search.queries[-1] == "cobalt finch Hong Kong HK"
     assert all(".test" in u or "instagram" in u or "facebook" in u for u in tools.fetcher.fetched)
     assert [r.outcome for r in runs] == ["confirmed", "confirmed", "missing"]
     assert runs[1].social_review == ["https://www.instagram.com/jckmagazine/"]  # press mention

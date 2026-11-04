@@ -24,10 +24,11 @@ TEXT_TYPES = ("text/html", "application/xhtml+xml", "text/plain")
 class FetchError(Exception):
     """Fetch failed in a way that is a gap in the report, not a bug (blocked, timeout, ...)."""
 
-    def __init__(self, reason: str, url: str) -> None:
+    def __init__(self, reason: str, url: str, *, transient: bool = False) -> None:
         super().__init__(f"{reason}: {url}")
         self.reason = reason
         self.url = url
+        self.transient = transient  # the connection dropped mid-way: worth one more try
 
 
 def ascii_url(url: str) -> str:
@@ -178,6 +179,13 @@ class Fetcher:
                 time.sleep(wait)
             try:
                 return self._request(url, deadline)
+            except FetchError as exc:
+                # One more try when an open connection dropped (D73), if time is left; a refused
+                # connection or an unknown domain would only fail again.
+                if not exc.transient or deadline - time.monotonic() < 2 * self.host_interval:
+                    raise
+                time.sleep(self.host_interval)
+                return self._request(url, deadline)
             finally:
                 state.last_request = time.monotonic()
 
@@ -215,6 +223,8 @@ class Fetcher:
             raise FetchError("blocked address", url) from exc
         except httpcore.TimeoutException as exc:
             raise FetchError("timed out", url) from exc
+        except (httpcore.ReadError, httpcore.WriteError, httpcore.RemoteProtocolError) as exc:
+            raise FetchError("connection failed", url, transient=True) from exc
         except (httpcore.NetworkError, httpcore.ProtocolError, httpcore.UnsupportedProtocol) as exc:
             raise FetchError("connection failed", url) from exc
 
@@ -236,7 +246,10 @@ def _decode_encoding(encoding: str | None, body: bytes, max_bytes: int) -> bytes
     try:
         return zlib.decompressobj(wbits).decompress(body, max_bytes)
     except zlib.error:
-        return zlib.decompressobj(-zlib.MAX_WBITS).decompress(body, max_bytes)
+        try:  # some servers send raw deflate under the gzip label
+            return zlib.decompressobj(-zlib.MAX_WBITS).decompress(body, max_bytes)
+        except zlib.error as exc:  # D73: a broken body is this page's failure, not the crawl's
+            raise FetchError(f"broken {encoding} body", "") from exc
 
 
 _META_CHARSET = re.compile(rb"""<meta[^>]+charset=["']?([\w-]+)""", re.I)

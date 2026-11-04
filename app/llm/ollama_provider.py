@@ -90,10 +90,16 @@ class OllamaProvider:
         try:
             with self._slot:
                 response = self._client.post("/api/chat", json=payload)
+        except httpx.ConnectError as exc:  # the server is not running: pause it (D73)
+            raise ProviderError(
+                "retryable", "ollama unreachable: ConnectError", outage=True
+            ) from exc
         except httpx.HTTPError as exc:
             raise ProviderError("retryable", f"ollama unreachable: {type(exc).__name__}") from exc
         if response.status_code == 404:
-            raise ProviderError("fatal", f"model not pulled: run `ollama pull {payload['model']}`")
+            raise ProviderError(
+                "fatal", f"model not pulled: run `ollama pull {payload['model']}`", outage=True
+            )
         if response.status_code >= 400:
             raise ProviderError("retryable", f"ollama HTTP {response.status_code}")
         data: dict[str, Any] = response.json()

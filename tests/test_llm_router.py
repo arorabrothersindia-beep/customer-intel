@@ -175,3 +175,23 @@ def test_quote_check_is_verbatim_modulo_typography() -> None:
     assert not quote_found("crafted in Mumbai since 1985", page)  # changed word
     assert not quote_found("Surat", page)  # too short to count as evidence
     assert quote_found(f"{lsq}Our", f"{lsq}Our 'best' range") is False  # too short
+
+
+def test_an_outage_pauses_the_provider_for_later_calls() -> None:
+    """D73: a revoked key or a stopped local server is tried once, not by every call."""
+    llm = ScriptedLLM(
+        {"claude-haiku-5-5": [ProviderError("fatal", "auth: AuthenticationError", outage=True)]}
+    )
+    router = Router(llm, get_settings())
+
+    def ask() -> None:
+        router.run(
+            "extract", system="sys", content=[{"type": "text", "text": "hello"}], output=Answer,
+            prompt_version="v1", budget=Budget(Decimal(15), None), sink=lambda _: None,
+        )  # fmt: skip
+
+    for _ in range(3):
+        with pytest.raises(LLMUnavailableError):
+            ask()
+    assert len(llm.requests) == 1  # the next two calls skipped it without waiting
+    assert router.paused("fake") == "auth: AuthenticationError"

@@ -81,6 +81,9 @@ _QUOTES = str.maketrans(
         "\u00a0": " ",
     }
 )
+# Characters that never show on a page but break a verbatim match (D73).
+_INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"))
+ELIDED_GAP = 400  # characters a "..." in a quote may skip on the page
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,13 +99,50 @@ class Doc:
 
 def normalize(text: str) -> str:
     """Comparison form for the quote check: Unicode, quotes and whitespace normalized."""
-    text = unicodedata.normalize("NFKC", text).translate(_QUOTES)
+    text = unicodedata.normalize("NFKC", text).translate(_QUOTES).translate(_INVISIBLE)
     return " ".join(text.split()).casefold()
 
 
+def _find(haystack: str, needle: str, start: int = 0) -> int:
+    """Where the needle starts as whole words ("ring sets" is not inside "earring sets")."""
+    before = r"(?<![a-z0-9])" if needle[:1].isalnum() else ""
+    after = r"(?![a-z0-9])" if needle[-1:].isalnum() else ""
+    found = re.compile(before + re.escape(needle) + after).search(haystack, start)
+    return found.start() if found else -1
+
+
 def quote_found(quote: str, doc_text: str) -> bool:
+    """The quote is on the page, word for word (D26). Since D73 on whole words only, and a quote
+    the model shortened with "..." counts when every part is there, in order, close together."""
     needle = normalize(quote)
-    return len(needle) >= MIN_QUOTE_CHARS and needle in normalize(doc_text)
+    if len(needle) < MIN_QUOTE_CHARS:
+        return False
+    haystack = normalize(doc_text)
+    if _find(haystack, needle) >= 0:
+        return True  # word for word, a literal "..." included
+    parts = [p.strip(" ,;:") for p in needle.split("...")]
+    parts = [p for p in parts if p]
+    if len(parts) <= 1:
+        return False
+    if sum(map(len, parts)) < MIN_QUOTE_CHARS or any(len(p) < 4 for p in parts):
+        return False
+    at = _find(haystack, parts[0])
+    for part in parts[1:]:
+        if at < 0:
+            return False
+        nxt = _find(haystack, part, at + 1)
+        if nxt < 0 or nxt - at > ELIDED_GAP + len(part):
+            return False
+        at = nxt
+    return at >= 0
+
+
+def _engagement(metrics: dict[str, Any]) -> int:
+    """Likes plus comments, whichever names the source used (D73: the no-login YouTube source
+    writes like_count / comment_count, so its engagement always read 0)."""
+    likes = metrics.get("likes", metrics.get("like_count", 0)) or 0
+    comments = metrics.get("comments", metrics.get("comment_count", 0)) or 0
+    return int(likes) + int(comments)
 
 
 def load_docs(ctx: StepContext) -> list[Doc]:
@@ -313,9 +353,10 @@ def is_sensitive(text: str, company_name: str | None) -> bool:
     dropping a claim; a dropped claim is a gap, a wrongly kept one is a privacy breach.
     """
     if company_name:
+        # Any case (D73): an ERP name in capitals, "JAIN JEWELLERS", protects "Jain Jewellers".
         for name in {company_name, *company_name.split(" ")}:
-            if len(name) >= 3 and name[0].isupper():
-                text = re.sub(rf"\b{re.escape(name)}\b", " ", text)
+            if len(name) >= 3 and name[0].isalpha():
+                text = re.sub(rf"\b{re.escape(name)}\b", " ", text, flags=re.I)
     return bool(_SENSITIVE.search(text))
 
 
@@ -507,9 +548,7 @@ def content_stats(ctx: StepContext) -> dict[str, Any]:
         by_platform.setdefault(platform, []).append(post)
     for platform, posts in by_platform.items():
         recent = [p for p in posts if now - p.posted_at <= dt.timedelta(days=90)]
-        engagement = [
-            int(p.metrics.get("likes", 0)) + int(p.metrics.get("comments", 0)) for p in posts
-        ]
+        engagement = [_engagement(p.metrics) for p in posts]
         half = len(engagement) // 2
         older, newer = engagement[:half], engagement[half:]
         trend = None

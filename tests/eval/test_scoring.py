@@ -18,7 +18,9 @@ from tests.eval.scoring import (
     fact_topics,
     match_fact,
     parse_flag,
+    rejected_hit,
     same_website,
+    social_false_accepts,
     social_score,
     website_verdict,
 )
@@ -229,3 +231,27 @@ def test_compare_marks_better_and_worse() -> None:
     assert lines["cost_inr_per_company"].endswith("better")
     assert lines["claims"].endswith("changed")
     assert "label" not in lines
+
+
+def test_ruled_out_sites_and_profiles_count_as_mistakes() -> None:
+    """D73: a site or profile a person rejected in Review must not be accepted again."""
+    rejected = ("https://www.namesake-jewelers.com/",)
+    assert rejected_hit(rejected, "confirmed", "https://namesake-jewelers.com/about")
+    assert not rejected_hit(rejected, "review", "https://namesake-jewelers.com/")  # Review decides
+    assert not rejected_hit(rejected, "confirmed", "https://the-right-one.com/")
+    assert not rejected_hit((), "confirmed", "https://anything.com/")
+    wrong = ["https://www.instagram.com/partnerbrand/"]
+    assert social_false_accepts(wrong, ["https://instagram.com/PartnerBrand"]) == 1
+    assert social_false_accepts(wrong, ["https://instagram.com/ourshop"]) == 0
+
+
+def test_golden_takes_ruled_out_answers_and_checks_them() -> None:
+    data = json.loads(TEMPLATE.read_text(encoding="utf-8"))
+    data["companies"][0]["expected"]["not_website"] = ["https://wrong.test/"]
+    data["companies"][0]["expected"]["not_social"] = ["https://www.instagram.com/someoneelse/"]
+    [first, *_] = parse_golden(data)
+    assert first.not_website == ("https://wrong.test/",)
+    assert first.not_social == ("https://www.instagram.com/someoneelse/",)
+    data["companies"][0]["expected"]["not_website"] = ["wrong.test"]
+    with pytest.raises(GoldenError, match="not_website"):
+        parse_golden(data)

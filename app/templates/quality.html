@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Research quality · Customer Intelligence{% endblock %}
+{% block content %}
+{% macro pct(value) -%}{% if value is none %}None yet{% else %}{{ "%.0f"|format(value * 100) }}%{% endif %}{%- endmacro %}
+<header class="page-head intro">
+  <h1 class="display">Research quality</h1>
+  <p class="lede">How often your team agrees with what the research decided, and where it falls short. Every figure comes from decisions and records already in the app.</p>
+</header>
+
+<nav class="segmented" aria-label="Period" style="margin-bottom:20px">
+  {% for d in periods %}<a href="/admin/quality?days={{ d }}" {% if d == q.days %}aria-current="page"{% endif %}>Last {{ d }} days</a>{% endfor %}
+</nav>
+
+<section class="kpis" aria-label="Agreement">
+  <div class="kpi">
+    <span class="kpi-label">Websites people kept</span>
+    <b class="kpi-value">{{ pct(q.website_agreement) }}</b>
+    <span class="kpi-note">{{ q.website_kept }} kept, {{ q.website_corrected }} corrected, {{ q.website_rejected }} rejected in Review</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Profiles people accepted</span>
+    <b class="kpi-value">{{ pct(q.profile_agreement) }}</b>
+    <span class="kpi-note">{{ q.profile_accepted }} accepted, {{ q.profile_rejected }} rejected in Review</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Quotes found on the page</span>
+    <b class="kpi-value">{{ pct(q.quote_rate) }}</b>
+    <span class="kpi-note">{{ "{:,}".format(q.quotes_found) }} of {{ "{:,}".format(q.quotes) }} quotes behind new facts</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">Websites decided without a person</span>
+    <b class="kpi-value">{{ q.auto_confirmed }}</b>
+    <span class="kpi-note">{{ q.in_review }} waiting in Review, {{ q.no_site }} with no site found</span>
+  </div>
+</section>
+<p class="small muted" style="margin-top:12px">"Kept" is a person confirming the site the research found. When it falls, the website rules are worth a look; a new benchmark from these decisions: <code>python -m tests.eval.from_reviews</code>.</p>
+
+<section class="section" aria-labelledby="model-title">
+  <div class="section-head"><h2 id="model-title" class="title">Language model answers</h2></div>
+  {% if q.tasks %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th data-sort="text">Task</th><th class="right" data-sort="num">Calls</th><th class="right" data-sort="num">Usable</th><th class="right" data-sort="num">Not in the right form</th><th class="right" data-sort="num">Failed</th></tr></thead>
+    <tbody>{% for t in q.tasks %}<tr><td>{{ ui.humanize(t.task) }}</td><td class="right num">{{ t.calls }}</td>
+      <td class="right">{% if t.ok_rate < 0.9 %}{{ ui.badge(pct(t.ok_rate), "orange") }}{% else %}<span class="num">{{ pct(t.ok_rate) }}</span>{% endif %}</td>
+      <td class="right num">{{ t.invalid }}</td><td class="right num">{{ t.error }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}{{ ui.empty("pulse", "No model calls in this period", "Extraction, checking and pitch writing show here as research runs.") }}{% endif %}
+</section>
+
+<section class="section" aria-labelledby="gap-title">
+  <div class="section-head"><h2 id="gap-title" class="title">What research could not find</h2><p class="small muted">The most common gaps across {{ q.runs }} finished run{{ "s" if q.runs != 1 }}.</p></div>
+  {% if q.gaps %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th data-sort="text">Gap</th><th class="right" data-sort="num">Runs</th></tr></thead>
+    <tbody>{% for gap, n in q.gaps %}<tr><td>{{ gap|readable }}</td><td class="right num">{{ n }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}{{ ui.empty("search", "No gaps in this period", "Runs that finish with something missing list it here.") }}{% endif %}
+</section>
+
+<section class="section" aria-labelledby="fb-title">
+  <div class="section-head"><h2 id="fb-title" class="title">Rep feedback</h2></div>
+  {% if q.feedback %}
+  <ul class="list">{% for verdict, n in q.feedback.items() %}<li><span class="grow">{{ {"useful": "Useful", "wrong": "Wrong", "outdated": "Outdated", "wrong_profile": "Wrong profile"}.get(verdict, ui.humanize(verdict)) }}</span><span class="num">{{ n }}</span></li>{% endfor %}</ul>
+  {% else %}{{ ui.empty("message", "No feedback in this period", "Reps rate facts and flag wrong profiles from a briefing; those ratings show here.") }}{% endif %}
+</section>
+{% endblock %}

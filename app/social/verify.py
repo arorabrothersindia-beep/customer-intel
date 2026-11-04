@@ -9,7 +9,7 @@ website, the profile is the company's own and the website's link counts in full.
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.social.discovery import ACCEPT_AT, domain_label, name_similarity
+from app.social.discovery import ACCEPT_AT, UNLIKE_NAME, domain_label, name_similarity
 from app.sources.base import Adapter, CallRecord, ProfileTarget, SourceError
 
 MATCHING_NAME = 0.8  # a channel title this close to the company or domain name is theirs
@@ -62,4 +62,10 @@ def confirm_profile(
         "links_back": links_back,
     }
     evidence = 1.0 if links_back else similarity if similarity >= MATCHING_NAME else 0.0
-    return Confirmation(round(min(score + 0.20 * evidence, 1.0), 3), signals, [call])
+    new = min(score + 0.20 * evidence, 1.0)
+    if similarity < UNLIKE_NAME and (handle or title):
+        # A link back from a channel whose name and title are nothing like the company's is
+        # often a staff member's or a partner's own account (D73): a person decides.
+        signals["unlike_name"] = True
+        new = min(new, ACCEPT_AT - 0.01)
+    return Confirmation(round(new, 3), signals, [call])

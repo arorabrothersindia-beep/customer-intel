@@ -27,7 +27,8 @@ def test_ordinary_brackets_stay() -> None:
 
 
 def test_a_tag_in_the_text_counts_as_a_citation() -> None:
-    claims = cast(dict[str, Claim], {"C1": cast(Any, SimpleNamespace(status="verified"))})
+    fact = SimpleNamespace(status="verified", field="products", text="Sells loose stones.")
+    claims = cast(dict[str, Claim], {"C1": cast(Any, fact)})
     check = _Validator(claims, None)
 
     line = check.cited("talking_points", Cited(text="You sell loose stones (C1).", claims=[],

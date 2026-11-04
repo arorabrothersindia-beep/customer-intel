@@ -26,6 +26,7 @@ def decide_profile(
 ) -> None:
     if action == "accept" and account.account_type == "personal":
         raise ProfileReviewError("Personal accounts are never analyzed")
+    machine = {"status": account.status, "score": account.match_score}  # before the override (D73)
     account.status = "accepted" if action == "accept" else "rejected"
     account.decided_by = user_id
     account.decided_at = dt.datetime.now(dt.UTC)
@@ -36,7 +37,7 @@ def decide_profile(
         action=f"profile.{action}ed",
         target=str(account.id),
         ip=ip,
-        details={"platform": account.platform},
+        details={"platform": account.platform, "machine": machine},
     )
 
 

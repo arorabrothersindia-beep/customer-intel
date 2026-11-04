@@ -71,6 +71,15 @@ def website_verdict(expected: str | None, outcome: str, found: str | None) -> We
     return "correct" if outcome == "confirmed" else "review"
 
 
+def rejected_hit(not_website: Iterable[str], outcome: str, found: str | None) -> bool:
+    """A site a person ruled out was confirmed again (D73): the mistake Review exists to catch."""
+    return (
+        outcome == "confirmed"
+        and found is not None
+        and any(same_website(url, found) for url in not_website)
+    )
+
+
 # --- Social profiles --------------------------------------------------------------------------
 
 
@@ -103,6 +112,12 @@ def social_score(expected: Iterable[str], found: Iterable[str]) -> SetScore:
     want = {k for k in map(profile_key, expected) if k is not None}
     got = {k for k in map(profile_key, found) if k is not None}
     return SetScore(len(want & got), len(got), len(want))
+
+
+def social_false_accepts(not_social: Iterable[str], found: Iterable[str]) -> int:
+    """Accepted profiles a person rejected in Review (D73)."""
+    wrong = {k for k in map(profile_key, not_social) if k is not None}
+    return len(wrong & {k for k in map(profile_key, found) if k is not None})
 
 
 # --- Facts ------------------------------------------------------------------------------------

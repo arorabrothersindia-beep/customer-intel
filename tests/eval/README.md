@@ -38,7 +38,31 @@ Fake websites, search and model score the three made-up companies in `golden/tem
 The fake model is imperfect on purpose (one invented quote per company, one cut-off answer),
 so every metric has something to count. The normal test suite runs this too.
 
-## Fill in the golden set (~40 companies)
+## The golden set from your own Review decisions (D73)
+
+```powershell
+uv run python -m tests.eval.from_reviews
+```
+
+Builds `golden/golden.json` from every customer whose website a person decided in Review: the
+site they confirmed or entered is the right answer, a site they rejected is ruled out
+(`expected.not_website`), an Instagram or Facebook page given as the "website" means the company
+has no site of its own, and profiles rejected in Review are ruled out (`expected.not_social`).
+Re-run it whenever more customers have been reviewed; the file is ignored by git. Two extra
+metrics read the ruled-out answers: `website_rejected_hit` (a site a person rejected was
+confirmed again) and `social_false_accepts`.
+
+## Free checks on stored research (D73)
+
+```powershell
+uv run python -m tests.eval.replay --json tests/eval/results/replay.json
+```
+
+Runs today's quote check, sensitive filter, jewellery flags and pitch citation check over the
+pages, claims and pitches already in the database. No network, no model, nothing written: run it
+before and after a change to see exactly what the change does to real data.
+
+## Fill in the golden set by hand (~40 companies)
 
 1. Copy `golden/template.json` to `golden/golden.json`.
 2. Replace the three fake companies with about 40 real ones from your customer lists. A good
@@ -90,6 +114,12 @@ claim's text into the results file when you need to see why a fact was missed (w
 can name people, so it is off by default), `--out FOLDER`.
 
 ## Baseline and comparing runs
+
+Search engines return slightly different results hour to hour, so compare two runs on the same
+results: `--search-cache tests/eval/results/search-cache.json` keeps every search in that file and
+reuses it (a new query is searched live and added). `--max-inr 200` stops before the run spends
+more; `--no-llm` scores websites and profiles only.
+
 
 `tests/eval/results/` is ignored by git. Keep the baseline by copying its file to
 `tests/eval/baselines/` and committing it. Compare any later run with it:

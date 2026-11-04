@@ -170,13 +170,15 @@ def _capture(ctx: StepContext, page: FetchResult, facts: PageFacts) -> Source:
 def _stored(ctx: StepContext, url: str) -> Source | None:
     """The newest stored copy of exactly this page (any run), if there is one."""
     key = normalize(url)
-    for source in ctx.db.scalars(
-        select(Source)
+    # Addresses only, then the one matching row (D73): loading every stored page's raw body
+    # for each crawled page made the crawl step's database work grow with the square of pages.
+    for source_id, page_url, final_url in ctx.db.execute(
+        select(Source.id, Source.url, Source.final_url)
         .where(Source.customer_id == ctx.customer.id, Source.adapter == WEBSITE_ADAPTER)
         .order_by(Source.fetched_at.desc())
-    ):
-        if normalize(source.final_url) == key or normalize(source.url) == key:
-            return source
+    ).all():
+        if normalize(final_url) == key or normalize(page_url) == key:
+            return ctx.db.get(Source, source_id)
     return None
 
 

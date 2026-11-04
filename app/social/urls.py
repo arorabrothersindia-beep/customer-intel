@@ -131,6 +131,7 @@ _FB_SLUG = re.compile(r"^[a-z0-9.\-]{3,80}$")
 _X_HANDLE = re.compile(r"^[a-z0-9_]{1,15}$")
 _YT_HANDLE = re.compile(r"^@[a-z0-9._\-]{3,30}$")
 _YT_CHANNEL = re.compile(r"^UC[0-9A-Za-z_\-]{22}$")
+_YT_LEGACY = re.compile(r"^[a-z0-9][a-z0-9._\-]{2,50}$")
 _LI_SLUG = re.compile(r"^[a-z0-9\-_%.]{2,100}$")
 _TT_HANDLE = re.compile(r"^@[a-z0-9._]{2,24}$")
 
@@ -167,6 +168,8 @@ def parse_profile(url: str) -> ProfileRef | None:
 
 
 def _instagram(segments: list[str]) -> ProfileRef | None:
+    if segments and segments[0] == "_u":  # app deep link: instagram.com/_u/handle (D73)
+        segments = segments[1:]
     if not segments:
         return None
     handle = segments[0].lower()
@@ -188,6 +191,13 @@ def _facebook(segments: list[str], query: str) -> ProfileRef | None:
         return ProfileRef(
             "facebook", f"id:{page_id}", f"https://www.facebook.com/profile.php?id={page_id}"
         )
+    if first == "pg" and len(segments) >= 2:  # old page tabs: facebook.com/pg/<page>/about (D73)
+        return _facebook(segments[1:], "")
+    if first == "p" and len(segments) >= 2:  # newer pages: facebook.com/p/Name-61550276044764
+        tail = segments[1].rsplit("-", 1)[-1]
+        if tail.isdigit():
+            return ProfileRef("facebook", f"id:{tail}", f"https://www.facebook.com/{tail}")
+        return None
     if first in ("pages", "people") and len(segments) >= 3 and segments[-1].isdigit():
         page_id = segments[-1]
         return ProfileRef("facebook", f"id:{page_id}", f"https://www.facebook.com/{page_id}")
@@ -213,6 +223,10 @@ def _youtube(segments: list[str]) -> ProfileRef | None:
     if first in ("c", "user") and len(segments) >= 2 and segments[1].lower() not in _YT_RESERVED:
         name = segments[1].lower()
         return ProfileRef("youtube", f"{first}/{name}", f"https://www.youtube.com/{first}/{name}")
+    # A legacy custom address, youtube.com/<name>, is the same channel as youtube.com/c/<name>.
+    name = first.lower()
+    if len(segments) <= 2 and name not in _YT_RESERVED and _YT_LEGACY.match(name):
+        return ProfileRef("youtube", f"c/{name}", f"https://www.youtube.com/c/{name}")
     return None
 
 

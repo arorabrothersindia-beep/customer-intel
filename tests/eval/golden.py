@@ -19,7 +19,7 @@ GOLDEN_VERSION = 1
 _TOP_KEYS = {"version", "companies", "about"}
 _COMPANY_KEYS = {"id", "input", "expected", "notes"}
 _INPUT_KEYS = {"company_name", "city", "region", "country", "email_domain", "website"}
-_EXPECTED_KEYS = {"website", "social", "facts"}
+_EXPECTED_KEYS = {"website", "social", "facts", "not_website", "not_social"}
 
 
 class GoldenError(ValueError):
@@ -38,6 +38,9 @@ class GoldenCompany:
     expected_website: str | None  # None: the company has no website of its own
     expected_social: tuple[str, ...]
     expected_facts: tuple[str, ...]
+    # Answers a person ruled out (D73): sites and profiles that are not this company's.
+    not_website: tuple[str, ...] = ()
+    not_social: tuple[str, ...] = ()
 
     def research_input(self) -> ResearchInput:
         """What the worker would know about this row (intake rules: free mail is no domain)."""
@@ -132,6 +135,14 @@ def _company(row: object, number: int, problems: list[str]) -> GoldenCompany | N
         elif ref.personal:
             problems.append(f"{where}: {url!r} is a personal profile; list company pages only")
     facts = _texts(expected, "facts", where, problems)
+    not_website = _texts(expected, "not_website", where, problems)
+    for url in not_website:
+        if urlsplit(url).scheme not in ("http", "https"):
+            problems.append(f"{where}: not_website {url!r} must start with https:// or http://")
+    not_social = _texts(expected, "not_social", where, problems)
+    for url in not_social:
+        if parse_profile(url) is None:
+            problems.append(f"{where}: {url!r} is not a social profile URL the app recognizes")
     for fact in facts:
         if problem := fact_problem(fact):
             problems.append(f"{where}: fact {fact!r}: {problem}")
@@ -152,6 +163,8 @@ def _company(row: object, number: int, problems: list[str]) -> GoldenCompany | N
         expected_website=expected_website,
         expected_social=tuple(social),
         expected_facts=tuple(facts),
+        not_website=tuple(not_website),
+        not_social=tuple(not_social),
     )
 
 

@@ -13,6 +13,8 @@ from tests.eval.scoring import (
     WebsiteVerdict,
     match_fact,
     ratio,
+    rejected_hit,
+    social_false_accepts,
     social_score,
     website_verdict,
 )
@@ -20,6 +22,8 @@ from tests.eval.scoring import (
 # Summary metrics where a lower number is better (for the comparison arrows).
 LOWER_IS_BETTER = {
     "website_wrong_confirmed",
+    "website_rejected_hit",
+    "social_false_accepts",
     "cost_inr_per_company",
     "cost_usd_per_company",
     "seconds_per_company",
@@ -46,6 +50,8 @@ class CompanyScore:
     social: SetScore
     facts: list[FactMatch]
     calls: CallStats
+    rejected_hit: bool = False
+    social_false: int = 0
 
     @property
     def facts_verified(self) -> int:
@@ -71,6 +77,8 @@ def score(run: CompanyRun) -> CompanyScore:
         social=social_score(company.expected_social, run.social),
         facts=[match_fact(fact, run.claims) for fact in company.expected_facts],
         calls=calls,
+        rejected_hit=rejected_hit(company.not_website, run.outcome, run.website),
+        social_false=social_false_accepts(company.not_social, run.social),
     )
 
 
@@ -93,8 +101,12 @@ def summary(scores: list[CompanyScore], inr_per_usd: Decimal) -> dict[str, Any]:
         "website_wrong_confirmed": sum(
             1 for s in scores if s.website == "wrong" and s.run.outcome == "confirmed"
         ),
+        "website_rejected_hit": sum(1 for s in scores if s.rejected_hit),
+        "website_review_rate": ratio(sum(1 for s in scores if s.run.outcome == "review"), n),
         "social_precision": social.precision,
         "social_recall": social.recall,
+        "social_false_accepts": sum(s.social_false for s in scores),
+        "social_review_left": sum(len(s.run.social_review) for s in scores),
         "facts_expected": facts,
         "fact_recall": ratio(sum(s.facts_verified for s in scores), facts),
         "fact_recall_with_inferred": ratio(sum(s.facts_any for s in scores), facts),

@@ -32,7 +32,7 @@ from app.research.reuse import claim_key, pitch_fingerprint, reuse_pitch
 
 log = logging.getLogger(__name__)
 
-PITCH_VERSION = "pitch-2026-11-03.1"
+PITCH_VERSION = "pitch-2026-11-04.1"
 MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
@@ -87,6 +87,8 @@ Rules:
 - The account guidance names the company the caller is from; use exactly that name, never
   another company or brand name. "[contact]" is the customer's contact person: greet them
   as "[contact]" and never use it as the caller's name; never invent a name.
+- A fact marked "older than 6 months" may no longer be true: never present it as recent or
+  current ("you have just launched..."); prefer newer facts when there is a choice.
 - Plain, specific, respectful language. No hype, no flattery, no claims about results the
   seller cannot prove from the proof points.
 - Never mention health, religion, caste, ethnicity, politics, sexual orientation or union
@@ -137,6 +139,59 @@ class PitchOut(BaseModel):
     objections: list[ObjectionOut]
 
 
+# Words that carry no fact of their own in a sales line, so they never count as support.
+_FILLER = frozenset(
+    re.findall(
+        r"\w+",
+        """about also always another anything back based because been before being both business
+    call calling can come could does doing each even ever every from good great have hello here
+    help into just know like look looking make many more most much need next only other over
+    really right same seen should since some something still such sure take than thank thanks
+    that their them then there these they thing think this those through time today very want
+    wanted we well were what when where which while with work working would year years you your
+    yours lgd usa our ours offer supply supplier quote price pricing products product line lines
+    range happy glad love noticed saw see says said mention mentioned""",
+    )
+)
+
+
+_ABOUT_THEM = re.compile(r"\b(you|your|yours|you're)\b", re.I)
+SUPPORTED_PARTS = ("summary", "opener", "talking_points", "personal_points")
+
+
+def _roots(text: str, skip: set[str]) -> set[str]:
+    """Content words by their first four letters: "shipping" and "ships", "based" and "base"."""
+    return {
+        word[:4]
+        for word in re.findall(r"[a-z0-9]+", text.casefold())
+        if len(word) >= 4 and word not in _FILLER and word not in skip
+    }
+
+
+def citation_supported(text: str, web_facts: list[str], company_name: str | None) -> bool:
+    """Does a cited website or social fact back this line (D73)?
+
+    A citation is only an id, so a line about loose stones citing a fact about watch repairs
+    passed on the id alone. Each statement about the customer ("you sell...", "your store...",
+    not a question) must share a content word with the web facts it cites; our own name, the
+    customer's name and filler words do not count. Lines that cite only the customer record are
+    about the relationship and are left to the other checks. On stored pitches this drops about
+    2% of lines that cite web facts, each one a mis-citation.
+    """
+    if not web_facts:
+        return True
+    statements = [
+        s for s in re.split(r"(?<=[.!?])\s+", text)
+        if _ABOUT_THEM.search(s) and not s.rstrip().endswith("?")
+    ]  # fmt: skip
+    if not statements:
+        return True
+    skip = set(re.findall(r"[a-z0-9]+", (company_name or "").casefold()))
+    own = set[str]().union(*(_roots(s, skip) for s in statements))
+    backing = set[str]().union(*(_roots(f, skip) for f in web_facts))
+    return not own or bool(own & backing)
+
+
 class _Validator:
     def __init__(self, claims: dict[str, Claim], company: str | None) -> None:
         self.claims = claims
@@ -164,11 +219,21 @@ class _Validator:
         if (item.factual or part in AUDITED_PARTS) and not self.has_verified(ids):
             self.drop(part, f"no verified fact cited: {text[:120]}")
             return None
+        web = [self.claims[i].text for i in ids if self.claims[i].field != ERP_FIELD]
+        if part in SUPPORTED_PARTS and not citation_supported(text, web, self.company):
+            self.drop(part, f"cited facts do not say this: {text[:120]}")
+            return None
         return {"text": text, "claims": ids}
 
 
 def build_prompt(claims: dict[str, Claim], profile: ProductProfile, guidance: str = "") -> str:
-    facts = "\n".join(f"{cid} [{c.status}] ({c.field}) {c.text}" for cid, c in claims.items())
+    """The product profile first and the facts last (D73): a model with a small window that
+    has to cut the prompt (the local fallback) loses the least useful facts, never the product
+    list every opportunity must name."""
+    facts = "\n".join(
+        f"{cid} [{c.status}] ({c.field}){' (older than 6 months)' if c.stale else ''} {c.text}"
+        for cid, c in claims.items()
+    )
     products = "\n".join(
         f"{p['ref']}: {p['name']} - {p['description']}"
         + (f" (price tier: {p['tier']})" if p.get("tier") else "")
@@ -176,10 +241,10 @@ def build_prompt(claims: dict[str, Claim], profile: ProductProfile, guidance: st
     )
     account = f"<account_guidance>\n{guidance}\n</account_guidance>\n\n" if guidance else ""
     return (
-        f"<customer_facts>\n{facts}\n</customer_facts>\n\n{account}"
         f"<product_profile>\nWhat we sell: {profile.offering}\n"
         f"Who we sell to: {profile.segments}\nProof points: {profile.proof_points}\n"
-        f"Products:\n{products}\n</product_profile>"
+        f"Products:\n{products}\n</product_profile>\n\n{account}"
+        f"<customer_facts>\n{facts}\n</customer_facts>"
     )
 
 

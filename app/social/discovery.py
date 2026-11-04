@@ -26,10 +26,16 @@ from urllib.parse import urlsplit
 from rapidfuzz import fuzz
 
 from app.crawl.extract import PageFacts
+from app.research.website import GENERIC_TOKENS
 from app.social.urls import ProfileRef, parse_profile
 
 ACCEPT_AT = 0.85
 REVIEW_AT = 0.5
+# A named handle this unlike the company's names is someone else's account (D73: every one of
+# the trade-show, event and partner accounts rejected in Review scored 0.32-0.43).
+UNLIKE_NAME = 0.5
+_TRADE_WORDS = re.compile("|".join(sorted((t for t in GENERIC_TOKENS if len(t) >= 3), key=len,
+                                          reverse=True)))  # fmt: skip
 
 PageKind = Literal["home", "contact"]
 Via = Literal["same_as", "placement", "contact_page", "embed", "body"]
@@ -161,9 +167,21 @@ def score_candidates(
         if ref.personal:
             signals["personal_account"] = True
             score = 0.0
-        if len(handles_per_platform[platform]) > 1 and score > 0:
+        competing = len(handles_per_platform[platform]) > 1
+        if competing and score > 0:
             signals["multiple_candidates"] = sorted(handles_per_platform[platform])
             score = min(score, ACCEPT_AT - 0.01)
+        named = not handle.startswith(("id:", "channel:"))
+        if named and similarity < UNLIKE_NAME and score > 0:
+            if competing:
+                # Beside the company's own profile, an unrelated handle is a partner, a trade
+                # show or a supplier the site links to: not theirs.
+                signals["unrelated_handle"] = True
+                score = min(score, REVIEW_AT - 0.01)
+            else:
+                # The only profile, but its name says nothing: a person confirms it.
+                signals["handle_unlike_name"] = True
+                score = min(score, ACCEPT_AT - 0.01)
 
         score = round(min(score, 1.0), 3)
         status: Status = (
@@ -205,4 +223,7 @@ def _similarity(
 ) -> float:
     if handle.startswith(("id:", "channel:")):
         return 0.0  # numeric ids say nothing about the name
+    compact = re.sub(r"[^a-z0-9]", "", handle.split("/")[-1].lower())
+    if len(_TRADE_WORDS.sub("", compact)) < 3:
+        return 0.0  # "diamonds", "finejewelry": trade words name nobody in particular
     return name_similarity(handle, names, domains)
