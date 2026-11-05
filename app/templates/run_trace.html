@@ -2,14 +2,10 @@
 {% import "_ui.html" as ui with context %}
 {% block title %}Run trace · Customer Intelligence{% endblock %}
 {% block crumbs %}{{ ui.crumbs([("/admin/costs", "Costs and failures"), (none, "Run trace", "pulse")]) }}{% endblock %}
-{% block localnav %}
-<nav class="localnav" aria-label="Run">
-  <div class="bar"><span class="crumb"><a href="/admin/health">System health</a> ›</span><h1>{{ customer.company_name if customer else "Deleted customer" }}</h1></div>
-</nav>
-{% endblock %}
 {% block content %}
 <header class="page-head intro">
-  <h2 class="headline">Research run</h2>
+  <p class="eyebrow">Research run</p>
+  <h1 class="display">{{ customer.company_name if customer else "Deleted customer" }}</h1>
   <div class="row u-mt-4">{{ ui.run_badge(run.status) }}<span class="muted">Attempt {{ run.attempts }}<span class="sep">, </span>{{ (run.cost_inr)|inr(2) }}</span></div>
   {% if run.error %}<div class="u-mt-4">{{ ui.notice(run.error, "error") }}</div>{% endif %}
 </header>

@@ -1525,6 +1525,11 @@ table.customers.compact .sub { display: none; }
   .trade-filter > * { flex: none; }
 }
 
+/* D85: list status cards two to a row on phones, so progress shows on the first screen. */
+@media (max-width: 640px) {
+  .steps-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: var(--s2); }
+  .steps-strip li { padding: var(--s3); gap: var(--s2); align-items: flex-start; }
+}
 /* ---------- Utilities (D84): what templates used to say in style="" attributes. Spacing
    follows the 4px scale (u-mt-3 = 12px, u-mx-0 = no side margins); !important keeps the
    precedence the inline style had over component rules. */

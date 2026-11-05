@@ -2,19 +2,12 @@
 {% import "_ui.html" as ui with context %}
 {% block title %}Check columns · {{ batch.file_name }}{% endblock %}
 {% block crumbs %}{{ ui.crumbs([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name), (none, "Check columns", "check-circle")]) }}{% endblock %}
-{% block localnav %}
-<nav class="localnav" aria-label="List">
-  <div class="bar">
-    <span class="crumb"><a href="/batches">Lists</a> ›</span>
-    <h1>{{ batch.file_name }}</h1>
-    <div class="actions"><button class="btn accent small" form="mapping-form">Import {{ batch.row_count }} rows</button></div>
-  </div>
-</nav>
-{% endblock %}
 {% block content %}
 <header class="page-head intro">
-  <h2 class="headline">Check the columns</h2>
+  <p class="eyebrow">{{ batch.file_name }}</p>
+  <h1 class="display">Check the columns</h1>
   <p class="lede">We guessed what each column holds. Fix any that are wrong; columns set to "Ignore" are skipped. Each customer needs a company name, a website or a business email. Several columns can go into Address (they are joined in order) or Phone (the first one filled is used).</p>
+  <div class="actions"><button class="btn accent" form="mapping-form">Import {{ batch.row_count }} rows</button></div>
 </header>
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 
