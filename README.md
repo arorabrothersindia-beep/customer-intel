@@ -8,6 +8,24 @@ Turns an existing customer list (XLSX/CSV) into evidence-backed intelligence rep
 - Production install, deploys, backups, incidents: [docs/RUNBOOK.md](docs/RUNBOOK.md)
 - Load test results: [docs/LOADTEST.md](docs/LOADTEST.md)
 
+## Start it (Windows)
+
+Double-click **`start.bat`**. It starts everything Culet needs, then opens the sign-in page:
+
+1. **First run on a computer only:** runs `setup.ps1` (installs Git, uv and Docker Desktop if
+   missing, creates `.env` with new keys, installs the Python packages, creates the database)
+   and asks for the first admin's email and password (that is the account you sign in with).
+2. Docker Desktop, if it is not running (the first start can take a minute or two).
+3. Postgres in Docker, then the database migrations.
+4. Ollama, the local AI model, when the settings use it (the default), installing it and
+   downloading the model (about 2 GB, once) if needed.
+5. SearXNG, when `.env` chooses it for website search.
+6. The web app and the research worker, each in its own minimised window.
+
+Running it again is safe: anything already running is left alone. **`stop.bat`** closes the
+web app and worker and stops the database; your data is kept, and research that was under way
+resumes on the next start. Docker Desktop and Ollama keep running.
+
 ## Local development (Windows, PowerShell)
 
 On a clean machine, one script installs the tools (Git, uv, Docker Desktop via winget),
