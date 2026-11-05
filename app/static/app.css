@@ -1416,3 +1416,35 @@ dialog.keys-sheet kbd, .palette kbd { display: inline-block; min-width: 22px; pa
 .insight .btn { flex: none; }
 .insight .iconbtn { flex: none; width: 30px; height: 30px; color: var(--ink-3); }
 @media (max-width: 520px) { .insight { flex-wrap: wrap; } .insight .btn { order: 3; } }
+
+/* Notification centre (D79): tabs, new markers, Keep or Not theirs right in the panel. */
+.notify-panel { width: min(400px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 80px)); overflow-y: auto; padding: 0; }
+.nc-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; background: var(--surface);
+  border-bottom: 1px solid var(--border-subtle); }
+.nc-head strong { flex: 1; }
+.nc-read { padding: 0; border: 0; background: none; color: var(--link); font: inherit; font-size: 13px; cursor: pointer; }
+.nc-read:hover { text-decoration: underline; }
+.nc-tabs { display: flex; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); }
+.nc-tabs button { padding: 4px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+.nc-tabs button[aria-selected="true"] { background: var(--selected); color: var(--ink); font-weight: 500; }
+.nc-tabs .count { color: var(--ink-3); margin-left: 2px; font-variant-numeric: tabular-nums; }
+.nc-list { list-style: none; margin: 0; padding: 4px 0; }
+.nc-item { position: relative; display: flex; gap: 10px; padding: 10px 14px 10px 18px; }
+.nc-item + .nc-item { border-top: 1px solid var(--border-subtle); }
+.nc-item.unread::before { content: ""; position: absolute; left: 7px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.nc-icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--hover); color: var(--ink-2); }
+.nc-icon .icon { font-size: 15px; }
+.nc-item.warning .nc-icon { background: var(--orange-tint); color: var(--orange); }
+.nc-item.error .nc-icon { background: var(--red-tint); color: var(--red); }
+.nc-item.positive .nc-icon { background: var(--green-tint); color: var(--green); }
+.nc-item .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.notify-panel .nc-title { display: block; padding: 0; color: var(--ink); font-size: 13.5px; font-weight: 500; line-height: 1.35; }
+.notify-panel .nc-title:hover { background: none; text-decoration: underline; }
+.nc-detail { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.nc-when { font-size: 12px; color: var(--ink-3); }
+.nc-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.nc-actions form { margin: 0; }
+.notify-panel .nc-actions a.btn { display: inline-flex; padding: 4px 10px; }
+.nc-empty { margin: 0; padding: 18px 14px; font-size: 13px; color: var(--ink-3); }
+.notify-panel .nc-tabs button { display: inline-flex; align-items: center; width: auto; flex: none; min-height: 28px; justify-content: center; }
+.notify-panel .nc-read { width: auto; min-height: 0; }

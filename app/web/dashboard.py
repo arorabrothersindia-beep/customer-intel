@@ -243,14 +243,14 @@ def _tasks(db: Session, websites: int, profiles: int) -> list[Task]:
         _task(
             "Failed research",
             _customers(db, failed) if failed is not None else 0,
-            "/customers?status=failed",
+            "/customers?show=failed",
             "Try these customers again",
             "No failures",
         ),
         _task(
             "Rows that need fixing",
             _customers(db, Customer.status == "needs_fix"),
-            "/customers?status=needs_fix",
+            "/customers?show=needs_fix",
             "Fix the file's data to research them",
             "Nothing to fix",
         ),

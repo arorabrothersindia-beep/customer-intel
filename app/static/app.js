@@ -954,4 +954,42 @@
     });
   });
   document.querySelectorAll(".insights").forEach((box) => { if (!box.children.length) box.remove(); });
+  // Notification centre (D79): the bell's panel loads tasks and alerts when it opens (the
+  // short list rendered with the page stays if loading fails). Tabs filter in place; "Mark
+  // all read" remembers now in this browser.
+  document.querySelectorAll("[data-notify-url]").forEach((panel) => {
+    const menu = panel.closest("details");
+    if (!menu) return;
+    const wire = () => {
+      const nc = panel.querySelector("[data-nc]");
+      if (!nc) return;
+      const tabs = nc.querySelectorAll("[data-nc-tab]");
+      const empty = nc.querySelector("[data-nc-empty]");
+      tabs.forEach((tab) => tab.addEventListener("click", () => {
+        tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+        let shown = 0;
+        nc.querySelectorAll(".nc-item").forEach((item) => {
+          item.hidden = tab.dataset.ncTab !== "all" && item.dataset.kind !== tab.dataset.ncTab;
+          if (!item.hidden) shown += 1;
+        });
+        if (empty) empty.hidden = shown > 0;
+      }));
+      nc.querySelector("[data-nc-read]")?.addEventListener("click", (event) => {
+        event.preventDefault();
+        document.cookie = "ui_seen=" + new Date().toISOString() + "; path=/; max-age=31536000; samesite=lax";
+        nc.querySelectorAll(".nc-item.unread").forEach((item) => item.classList.remove("unread"));
+        nc.querySelector("[data-nc-new]")?.remove();
+        event.currentTarget.remove();
+      });
+    };
+    menu.addEventListener("toggle", async () => {
+      if (!menu.open) return;
+      try {
+        const response = await fetch(panel.dataset.notifyUrl, { headers: { Accept: "text/html" } });
+        if (!response.ok) return;
+        panel.innerHTML = await response.text();  // rendered and escaped by the server
+        wire();
+      } catch (_) { /* keep the short list */ }
+    });
+  });
 })();

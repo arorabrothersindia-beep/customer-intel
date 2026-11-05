@@ -1,0 +1,40 @@
+{# Notification centre (D79): the bell panel's contents, loaded when it opens. Expects centre
+   (notifications.Centre). A website decision made here lands on Review with its toast. #}
+{% import "_ui.html" as ui with context %}
+{% set c = centre %}
+<div class="nc" data-nc>
+  <div class="nc-head">
+    <strong>Notifications</strong>
+    {% if c.new %}<span class="badge blue" data-nc-new>{{ c.new }} new</span>{% endif %}
+    {% if c.new %}<button type="button" class="nc-read" data-nc-read>Mark all read</button>{% endif %}
+  </div>
+  {% if c.notes %}
+  <div class="nc-tabs" role="tablist" aria-label="Show">
+    <button type="button" role="tab" aria-selected="true" data-nc-tab="all">All <span class="count">{{ c.notes|length }}</span></button>
+    <button type="button" role="tab" aria-selected="false" data-nc-tab="task">Tasks <span class="count">{{ c.count("task") }}</span></button>
+    <button type="button" role="tab" aria-selected="false" data-nc-tab="alert">Alerts <span class="count">{{ c.count("alert") }}</span></button>
+  </div>
+  <ul class="nc-list">
+    {% for n in c.notes %}
+    <li class="nc-item{% if n.tone %} {{ n.tone }}{% endif %}{% if c.is_new(n) %} unread{% endif %}" data-kind="{{ n.kind }}">
+      <span class="nc-icon" aria-hidden="true">{{ ui.icon(n.icon) }}</span>
+      <div class="grow">
+        <a class="nc-title" href="{{ n.href }}">{{ n.title }}{% if c.is_new(n) %}<span class="visually-hidden"> (new)</span>{% endif %}</a>
+        <span class="nc-detail">{{ n.detail }}</span>
+        <span class="nc-when">{{ n.at|ago }}</span>
+        {% if n.decide %}
+        <div class="nc-actions">
+          <form method="post" action="/review/websites/{{ n.decide.customer_id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="confirm"><button class="btn small">Keep</button></form>
+          <form method="post" action="/review/websites/{{ n.decide.customer_id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><button class="btn small secondary">Not theirs</button></form>
+          {% if n.decide.url %}<a class="btn small quiet" href="{{ n.decide.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("external") }}Look</a>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="nc-empty" data-nc-empty hidden>Nothing here right now.</p>
+  {% else %}
+  <p class="nc-empty">You're all caught up. Decisions, follow-ups and research news show up here.</p>
+  {% endif %}
+</div>

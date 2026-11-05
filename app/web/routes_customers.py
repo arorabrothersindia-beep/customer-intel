@@ -14,7 +14,15 @@ from app.models import Customer, DataQualityIssue, ImportBatch, Report
 from app.reports.exports import BATCH_COLUMNS, batch_rows, to_xlsx
 from app.research.budget import month_spent
 from app.research.queue import queue_customers, regenerate_report
-from app.web import call_queue, customer_table, dashboard, features, insights, onboarding
+from app.web import (
+    call_queue,
+    customer_table,
+    dashboard,
+    features,
+    insights,
+    notifications,
+    onboarding,
+)
 from app.web.deps import (
     Auth,
     Cipher,
@@ -44,6 +52,14 @@ def dashboard_page(request: Request, db: Db, ctx: Lead, days: int = 7) -> Respon
         gs=onboarding.for_user(db, ctx, request.cookies), periods=dashboard.PERIODS,
         insights=insights.load_insights(db, ctx.tenant_id, ctx.role),
     )  # fmt: skip
+
+
+@router.get("/notifications")
+def notifications_panel(request: Request, db: Db, ctx: Auth) -> Response:
+    """The bell's panel (D79), loaded when it opens: tasks and alerts, with Keep or Not theirs
+    for websites right there. A fragment."""
+    centre = notifications.load(db, ctx, request.cookies)
+    return render(request, "_notifications.html", ctx, centre=centre)
 
 
 @router.get("/features")

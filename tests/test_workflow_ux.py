@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.calls import follow_up_presets
 from app.db.session import system_session
-from app.models import Claim, ResearchRun, Tenant
+from app.models import Claim, Customer, ResearchRun, Tenant
 from tests.factories import add_user, seed_tenant
 from tests.test_calls import _csrf, briefed, signed_in  # pyright: ignore[reportPrivateUsage]
 
@@ -132,3 +132,50 @@ def test_dashboard_insights_and_period() -> None:
     assert 'href="/dashboard?days=30" aria-current="page"' in page
     assert "Last 30 days" in page
     assert '<span class="kpi-label">Calls this week</span>' in client.get("/dashboard?days=12").text
+
+
+def test_notification_centre_tasks_alerts_and_inline_decision() -> None:
+    """D79: websites to decide appear with Keep and Not theirs (deciding lands on Review, as
+    the review guard requires); reps see only their own follow-ups; read items stop being new."""
+    from app.models import CallLog
+
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    first, second = briefed(seed, 2)
+    with system_session() as db:
+        customer = db.get(Customer, first)
+        assert customer is not None
+        customer.website_status = "review"
+        customer.resolved_website = "https://cobalt-finch.test/"
+        customer.website_confidence = 0.72
+        due = dt.date.today() - dt.timedelta(days=1)
+        db.add(CallLog(tenant_id=seed.tenant_id, customer_id=second, user_id=seed.admin_id,
+                       outcome="call_back", follow_up_on=due))  # fmt: skip
+        db.commit()
+
+    admin = signed_in(seed.admin_email)
+    panel = admin.get("/notifications").text
+    assert "<html" not in panel
+    assert "cobalt-finch.test, 72% match" in panel
+    assert f'action="/review/websites/{first}"' in panel
+    assert "1 follow-up due" in panel
+    assert 'data-nc-tab="task">Tasks <span class="count">2</span>' in panel
+
+    token = _csrf(admin, "/customers")
+    kept = admin.post(f"/review/websites/{first}", data={"csrf_token": token, "action": "confirm"})
+    assert kept.headers["location"] == "/review/websites?done=website_confirm"
+    assert "cobalt-finch.test" not in admin.get("/notifications").text  # decided
+
+    rep_panel = signed_in("rep@a.test").get("/notifications").text
+    assert "follow-up due" not in rep_panel  # the admin's follow-up is not the rep's
+    assert "Is this" not in rep_panel  # websites are for leads and admins
+
+    admin.cookies.set("ui_seen", "2999-01-01T00:00:00+00:00")
+    assert "unread" not in admin.get("/notifications").text
+
+
+def test_dashboard_task_links_filter_the_customer_list() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    briefed(seed, 1)
+    page = signed_in(seed.admin_email).get("/dashboard").text
+    assert "/customers?status=" not in page  # the Customers page reads ?show=
