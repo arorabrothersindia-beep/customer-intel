@@ -10,7 +10,6 @@
       {% set words = (c.company_name or "?").replace("&", " ").replace(".", " ").split() %}
       <span class="initials" aria-hidden="true">{{ (words[0][:1] ~ (words[1][:1] if words|length > 1 else ""))|upper }}</span>
       <span class="grow"{{ help_tip("report.profile_card") }}><span class="subtitle" id="glance-card-title">Company profile</span><span class="tiny muted">{{ trade.labels|length }} trade fact{{ "s" if trade.labels|length != 1 }}{% if v.accounts %}<span class="sep">, </span>{{ v.accounts|length }} profile{{ "s" if v.accounts|length != 1 }}{% endif %}</span></span>
-      {% if c.priority_score is not none %}<span class="badge blue">Fit {{ c.priority_score }}</span>{% endif %}
       <span class="chev">{{ ui.icon("chevron-down") }}</span>
     </summary>
     <dl class="profile-rows">
@@ -66,7 +65,6 @@
           <p class="meta">
             {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a><span class="sep">, </span>{% endif %}
             {{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}
-           <span class="sep">, </span>Version {{ v.report.version }}, written {{ v.report.created_at|ago }}<span class="sep">, </span>facts researched {{ v.run.created_at|ago }}
           </p>
         </div>
         <div class="actions">
@@ -85,14 +83,24 @@
       </div>
       {% if v.summary %}<p class="summary"{{ help_tip("report.summary") }}>{{ v.summary.text }}{{ refs(v.summary.refs) }}</p>
       {% else %}<p class="summary muted">Not enough verified facts for a summary yet.</p>{% endif %}
-      {% if versions|length > 1 %}
-      <details class="menu version-menu"{{ help_tip("report.versions") }}>
-        <summary class="textlink small">{{ versions|length }} versions{{ ui.icon("chevron-down") }}</summary>
-        <div class="menu-panel">
-          {% for r in versions %}
-          <a href="/customers/{{ c.id }}/report{% if r.version != latest_version %}?version={{ r.version }}{% endif %}" {% if r.version == v.report.version %}aria-current="page"{% endif %}>Version {{ r.version }}<span class="sep">, </span>{{ ui.when(r.created_at, time=false) }}{% if r.version == latest_version %} (latest){% endif %}</a>
-          {% endfor %}
-        </div>
+      {# Everything about versions, in one quiet line at the foot of the header. #}
+      <div class="version-line">
+        <span>Version {{ v.report.version }}, written {{ v.report.created_at|ago }}<span class="sep">, </span>facts researched {{ v.run.created_at|ago }}</span>
+        {% if versions|length > 1 %}
+        <details class="menu version-menu"{{ help_tip("report.versions") }}>
+          <summary class="textlink small">{{ versions|length }} versions{{ ui.icon("chevron-down") }}</summary>
+          <div class="menu-panel">
+            {% for r in versions %}
+            <a href="/customers/{{ c.id }}/report{% if r.version != latest_version %}?version={{ r.version }}{% endif %}" {% if r.version == v.report.version %}aria-current="page"{% endif %}>Version {{ r.version }}<span class="sep">, </span>{{ ui.when(r.created_at, time=false) }}{% if r.version == latest_version %} (latest){% endif %}</a>
+            {% endfor %}
+          </div>
+        </details>
+        {% endif %}
+      </div>
+      {% if changes %}
+      <details class="disclosure changes">
+        <summary class="small"{{ help_tip("report.changes") }}>{{ ui.icon("chevron-right") }}What changed since version {{ earlier_version }}</summary>
+        <ul class="checks disclosure-body">{% for ch in changes %}<li>{{ ui.icon("info") }}<span>{{ ch }}</span></li>{% endfor %}</ul>
       </details>
       {% endif %}
     </header>
@@ -111,32 +119,57 @@
 
 
     {% set lt = local_time(c) %}
-    <section class="glance{% if not (v.opener or v.personal_points) %} one{% endif %}" aria-label="At a glance">
-      {% if v.opener or v.personal_points %}
-      <div class="glance-pitch">
+    {# Two columns (D88): what to say on the left, who they are on the right. On a phone the
+       opening lines come first, then the facts about the customer, then the tabs. #}
+    <div class="brief-grid">
+      {% if v.opener or v.personal_points or v.erp_only %}
+      <section class="card opening" aria-label="Opening lines">
         {% if v.opener %}<p class="eyebrow"{{ help_tip("report.open_with") }}>Open with</p>
         <p class="pitch-opener" data-copy-line="{{ v.opener.text }}">“{{ v.opener.text }}”{{ refs(v.opener.refs) }}</p>{% endif %}
-        {% if v.personal_points %}<p class="eyebrow u-mt-5"{{ help_tip("report.only_for_them") }}>Only for them</p>
+        {% if v.personal_points %}<p class="eyebrow{% if v.opener %} u-mt-5{% endif %}"{{ help_tip("report.only_for_them") }}>Only for them</p>
         <ul class="glance-points">{% for p in v.personal_points %}<li data-copy-line="{{ p.text }}">{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>{% endif %}
-      </div>
+        {% if v.erp_only %}<p class="glance-note small muted"{{ help_tip("report.erp_only") }}>{{ ui.badge("ERP-only brief", "orange") }} No website or social facts could be confirmed, so this pitch rests on your customer record alone. Ask the questions; do not assume.</p>{% endif %}
+      </section>
       {% endif %}
-      <dl class="glance-facts">
-        {% if lt %}<div{{ help_tip("report.their_time") }}><dt>Their time</dt><dd><b class="num">{{ lt.clock }}</b> in {{ lt.place }}
-          <span class="hours"><i class="open-dot{% if lt.open_now %} on{% endif %}" aria-hidden="true"></i>{% if lt.open_now %}Business hours{% elif lt.day_note %}{{ lt.day_note }} there{% else %}Outside business hours{% endif %}</span></dd></div>{% endif %}
-        {% if c.priority_score is not none %}<div{{ help_tip("report.glance_fit") }}><dt>Fit {{ c.priority_score }}</dt><dd>{% if parts %}{% for p in parts[:3] %}<span class="line">{{ p.reason|readable|capitalize }}</span>{% endfor %}{% else %}No scoring details{% endif %}</dd></div>{% endif %}
-        {% if v.opportunities %}{% set o = v.opportunities[0] %}<div{{ help_tip("report.offer_first") }}><dt>Offer first</dt><dd><a href="#opportunities">{{ o.title }}</a><span class="tiny muted u-block">{{ o.product_ref }}{% if o.product_name != o.title %}<span class="sep">, </span>{{ o.product_name }}{% endif %}</span></dd></div>{% endif %}
-        <div{{ help_tip("report.last_call") }}><dt>Last call</dt><dd>{% if calls %}<a href="#calls">{{ outcomes[calls[0].outcome].label }}</a><span class="sep">, </span>{{ ui.when(calls[0].created_at, time=false) }}{% if calls[0].follow_up_on %}<span class="tiny muted u-block">Follow up {{ calls[0].follow_up_on|day }}</span>{% endif %}{% else %}Not called yet{% endif %}</dd></div>
-      </dl>
-      {% if v.erp_only %}<p class="glance-note small muted"{{ help_tip("report.erp_only") }}>{{ ui.badge("ERP-only brief", "orange") }} No website or social facts could be confirmed, so this pitch rests on your customer record alone. Ask the questions; do not assume.</p>{% endif %}
-    </section>
 
-    {% if changes %}
-    <details class="disclosure card compact u-mt-4">
-      <summary class="small"{{ help_tip("report.changes") }}>{{ ui.icon("chevron-right") }}What changed since version {{ earlier_version }}</summary>
-      <ul class="checks disclosure-body">{% for ch in changes %}<li>{{ ui.icon("info") }}<span>{{ ch }}</span></li>{% endfor %}</ul>
-    </details>
-    {% endif %}
+      <aside class="brief-side" aria-label="About this customer">
+        <section class="card glance" aria-label="At a glance">
+          <dl class="glance-facts">
+            {% if lt %}<div{{ help_tip("report.their_time") }}><dt>Their time</dt><dd><b class="num">{{ lt.clock }}</b> in {{ lt.place }}
+              <span class="hours"><i class="open-dot{% if lt.open_now %} on{% endif %}" aria-hidden="true"></i>{% if lt.open_now %}Business hours{% elif lt.day_note %}{{ lt.day_note }} there{% else %}Outside business hours{% endif %}</span></dd></div>{% endif %}
+            <div{{ help_tip("report.last_call") }}><dt>Last call</dt><dd>{% if calls %}<a href="#calls">{{ outcomes[calls[0].outcome].label }}</a><span class="sep">, </span>{{ ui.when(calls[0].created_at, time=false) }}{% if calls[0].follow_up_on %}<span class="tiny muted u-block">Follow up {{ calls[0].follow_up_on|day }}</span>{% endif %}{% else %}Not called yet{% endif %}</dd></div>
+            {% if v.opportunities %}{% set o = v.opportunities[0] %}<div{{ help_tip("report.offer_first") }}><dt>Offer first</dt><dd><a href="#opportunities">{{ o.title }}</a><span class="tiny muted u-block">{{ o.product_ref }}{% if o.product_name != o.title %}<span class="sep">, </span>{{ o.product_name }}{% endif %}</span></dd></div>{% endif %}
+          </dl>
+        </section>
 
+        <section class="card contact-card" aria-labelledby="contact-title">
+          <h3 id="contact-title" class="subtitle u-mb-2">Contact</h3>
+          {% if contact %}
+          <dl>
+            <dt>Name</dt><dd>{{ contact.contact_name or "Not given" }}</dd>
+            <dt>Phone</dt><dd>{% if contact.phone %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% else %}Not given{% endif %}</dd>
+            <dt>Email</dt><dd>{% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% else %}Not given{% endif %}</dd>
+            <dt>Address</dt><dd>{{ contact.address or "Not given" }}</dd>
+          </dl>
+          <p class="tiny muted u-mt-4 u-mb-0 u-mx-0">This view was logged.</p>
+          {% else %}
+          <p class="small muted">Kept encrypted. Showing it is logged.</p>
+          <form method="post" action="/customers/{{ c.id }}/contact">{{ ui.csrf() }}<button class="btn secondary block"{{ help_tip("report.show_contact") }}>{{ ui.icon("eye") }}Show name, phone and email</button></form>
+          {% endif %}
+        </section>
+
+        {% if c.priority_score is not none %}
+        <section class="card fit-card" aria-labelledby="fit-title">
+          <div class="fit-head"><h3 id="fit-title" class="subtitle"{{ help_tip("report.why_fit") }}>Why fit {{ c.priority_score }}</h3><span class="fit-of num"><b>{{ c.priority_score }}</b> of 100</span></div>
+          {% if parts %}<ul class="fit-parts">{% for p in parts %}<li><span>{{ p.reason|readable|capitalize }}</span><b>+{{ p.points }}</b></li>{% endfor %}</ul>
+          {% else %}<p class="small muted u-m-0">No scoring details</p>{% endif %}
+        </section>
+        {% endif %}
+
+        {{ glance_card() }}
+      </aside>
+
+      <div class="brief-body">
     {% set n_facts = v.claims_by_field.values()|map("length")|sum %}
     <nav class="briefing-tabs" aria-label="Briefing sections" data-tabs>
       <a id="tab-pitch" href="#pitch">Pitch</a>
@@ -163,59 +196,32 @@ Call script:
 If they say:
 {% for o in v.objections %}- "{{ o.objection }}": {{ o.response }}
 {% endfor %}{% endif %}</pre>
-      <div class="with-side">
-        <div class="main stack">
-          {% if v.talking_points %}
-          <div class="card">
-            <h3 class="subtitle u-mb-2">Talking points</h3>
-            <ol class="points">{% for p in v.talking_points %}<li data-copy-line="{{ p.text }}"><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
-          </div>
-          {% endif %}
-          {% if v.call_script %}
-          <div class="card">
-            <h3 class="subtitle u-mb-4"{{ help_tip("report.call_script") }}>Call script</h3>
-            <ol class="timeline">
-              {% for p in v.call_script %}
-              <li data-copy-line="{{ p.text }}"><span class="label">{% if loop.first %}Greeting{% elif loop.last %}Close{% elif p.text.rstrip().endswith("?") %}Question{% else %}Say{% endif %}</span>{{ p.text }}{{ refs(p.refs) }}</li>
-              {% endfor %}
-            </ol>
-          </div>
-          {% endif %}
+      <div class="stack">
+        {% if v.talking_points %}
+        <div class="card">
+          <h3 class="subtitle u-mb-2">Talking points</h3>
+          <ol class="points">{% for p in v.talking_points %}<li data-copy-line="{{ p.text }}"><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
         </div>
-        <aside class="side">
-          {{ glance_card() }}
-          <section class="card contact-card" aria-labelledby="contact-title">
-            <h3 id="contact-title" class="subtitle u-mb-2">Contact</h3>
-            {% if contact %}
-            <dl>
-              <dt>Name</dt><dd>{{ contact.contact_name or "Not given" }}</dd>
-              <dt>Phone</dt><dd>{% if contact.phone %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% else %}Not given{% endif %}</dd>
-              <dt>Email</dt><dd>{% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% else %}Not given{% endif %}</dd>
-              <dt>Address</dt><dd>{{ contact.address or "Not given" }}</dd>
-            </dl>
-            <p class="tiny muted u-mt-4 u-mb-0 u-mx-0">This view was logged.</p>
-            {% else %}
-            <p class="small muted">Kept encrypted. Showing it is logged.</p>
-            <form method="post" action="/customers/{{ c.id }}/contact">{{ ui.csrf() }}<button class="btn secondary block"{{ help_tip("report.show_contact") }}>{{ ui.icon("eye") }}Show name, phone and email</button></form>
-            {% endif %}
-          </section>
-          {% if v.objections %}
-          <section class="card">
-            <h3 class="subtitle u-mb-1"{{ help_tip("report.objections") }}>If they say</h3>
-            <dl class="u-m-0">{% for o in v.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd data-copy-line="{{ o.response }}">{{ o.response }}{{ refs(o.refs) }}</dd></div>{% endfor %}</dl>
-          </section>
-          {% endif %}
-          {% if parts %}
-          <section class="card">
-            <h3 class="subtitle u-mb-2"{{ help_tip("report.why_fit") }}>Why fit {{ c.priority_score }}</h3>
-            <ul class="fit-parts">{% for p in parts %}<li><span>{{ p.reason|readable|capitalize }}</span><b>+{{ p.points }}</b></li>{% endfor %}</ul>
-          </section>
-          {% endif %}
-        </aside>
+        {% endif %}
+        {% if v.call_script %}
+        <div class="card">
+          <h3 class="subtitle u-mb-4"{{ help_tip("report.call_script") }}>Call script</h3>
+          <ol class="timeline">
+            {% for p in v.call_script %}
+            <li data-copy-line="{{ p.text }}"><span class="label">{% if loop.first %}Greeting{% elif loop.last %}Close{% elif p.text.rstrip().endswith("?") %}Question{% else %}Say{% endif %}</span>{{ p.text }}{{ refs(p.refs) }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+        {% endif %}
+        {% if v.objections %}
+        <section class="card">
+          <h3 class="subtitle u-mb-1"{{ help_tip("report.objections") }}>If they say</h3>
+          <dl class="u-m-0">{% for o in v.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd data-copy-line="{{ o.response }}">{{ o.response }}{{ refs(o.refs) }}</dd></div>{% endfor %}</dl>
+        </section>
+        {% endif %}
       </div>
       {% else %}
-      <div class="with-side"><div class="main">{{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. Research notes say what is missing.") }}</div>
-      <aside class="side">{{ glance_card() }}</aside></div>
+      {{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. Research notes say what is missing.") }}
       {% endif %}
     </section>
 
@@ -439,6 +445,8 @@ If they say:
       </div>
     </details>
     {% endif %}
+      </div>
+    </div>
   </div>
 </div>
 {% endblock %}

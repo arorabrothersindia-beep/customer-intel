@@ -1343,11 +1343,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Problems spotted in your uploaded data for this customer, such as a missing or badly "
         "formatted field. Correct them in your own system so the next upload is clean.",
     ),
-    "report.glance_fit": (
-        "Fit reasons",
-        "The three biggest reasons behind the fit score. Why fit on the Pitch tab shows every "
-        "point.",
-    ),
     "report.last_call": (
         "Last call",
         "The most recent call anyone on the team logged, with the follow-up date if one was set.",

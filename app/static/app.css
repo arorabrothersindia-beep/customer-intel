@@ -816,7 +816,7 @@ table.data .cname { display: block; font-weight: 600; }
 
 /* ---------- Briefing (report) ---------- */
 .briefing { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-.briefing-rail { flex: 1 1 250px; max-width: 300px; position: sticky; top: calc(var(--nav-h) + 16px);
+.briefing-rail { flex: 1 1 232px; max-width: 256px; position: sticky; top: calc(var(--nav-h) + 16px);
                  max-height: calc(100vh - var(--nav-h) - 32px); overflow: auto; }
 .briefing-main { flex: 999 1 640px; min-width: 0; }
 .briefing-head .title-row, .call-head .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -825,32 +825,55 @@ table.data .cname { display: block; font-weight: 600; }
 .briefing-title .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .briefing-head .meta { margin: 8px 0 0; font-size: 14px; color: var(--ink-3); }
 .briefing-head .summary { margin: 20px 0 0; max-width: 780px; font-size: 16px; line-height: 1.55; color: var(--ink); }
-.briefing-head .version-menu { margin-top: 8px; display: inline-block; }
-/* At a glance (D71): what a rep needs before dialling, above the fold. */
-.glance { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(250px, 1fr); margin-top: 16px;
-          background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-.glance.one { grid-template-columns: minmax(0, 1fr); }
-.glance-pitch { padding: 24px 24px; border-right: 1px solid var(--border-subtle); min-width: 0; }
-.glance .pitch-opener { margin: 0; font-size: clamp(18px, 1.9vw, 21px); line-height: 1.45; font-weight: 500; letter-spacing: -0.01em; }
+/* Version details (D88): one quiet line at the foot of the header. */
+.version-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 16px; padding-top: 14px;
+                border-top: 1px solid var(--border-subtle); font-size: 13px; color: var(--ink-3); }
+.version-line .version-menu { display: inline-block; }
+.briefing-head .changes { margin-top: 8px; }
+.briefing-head .changes > summary { color: var(--ink-2); }
+
+/* Briefing body (D88): what to say on the left, who they are on the right. One column until
+   the main area is wide enough, then the customer facts move into a 300px side column. */
+.briefing-main { container-type: inline-size; }
+.brief-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px;
+              grid-template-areas: "opening" "side" "body"; }
+.brief-grid > .opening { grid-area: opening; min-width: 0; }
+.brief-grid > .brief-side { grid-area: side; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.brief-grid > .brief-body { grid-area: body; min-width: 0; }
+.brief-body > .briefing-tabs { margin-top: 8px; }
+@container (min-width: 780px) {
+  .brief-grid { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 24px; align-items: start;
+                grid-template-areas: "opening side" "body side"; }
+  .brief-grid > .brief-side { grid-row: 1 / span 2; }
+  .brief-grid:not(:has(> .opening)) { grid-template-areas: "body side"; }
+  .brief-grid:not(:has(> .opening)) > .brief-side { grid-row: 1; }
+}
+
+/* Opening lines: the first thing to say, large, with the personal points under it. */
+.opening .pitch-opener { margin: 0; font-size: clamp(18px, 1.9vw, 21px); line-height: 1.45; font-weight: 500; letter-spacing: -0.01em; }
 .glance-points { list-style: none; margin: 0; padding: 0; }
 .glance-points li { position: relative; padding: 4px 0 4px 16px; font-size: 14.5px; line-height: 1.5; }
 .glance-points li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); }
-.glance-facts { margin: 0; padding: 8px 20px; min-width: 0; }
-.glance.one .glance-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); column-gap: 24px; }
+.glance-note { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.opening > .glance-note:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* At a glance: their time, last call, what to offer first. */
+.glance { padding: 0; }
+.glance-facts { margin: 0; padding: 4px 20px; min-width: 0; }
 .glance-facts > div { padding: 12px 0; border-top: 1px solid var(--border-subtle); }
-.glance-facts > div:first-child, .glance.one .glance-facts > div { border-top: 0; }
+.glance-facts > div:first-child { border-top: 0; }
 .glance-facts dt { margin-bottom: 4px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
 .glance-facts dd { margin: 0; font-size: 14px; line-height: 1.45; }
 .glance-facts .hours { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-2); }
 .open-dot { display: inline-block; width: 7px; height: 7px; margin: 0 8px 1px 0; border-radius: 50%; background: var(--ink-4); }
 .open-dot.on { background: var(--success); }
-.glance-note { grid-column: 1 / -1; margin: 0; padding: 12px 24px; border-top: 1px solid var(--border-subtle); }
-@media (max-width: 760px) {
-  .glance { grid-template-columns: minmax(0, 1fr); }
-  .glance-pitch { padding: 20px; border-right: 0; border-bottom: 1px solid var(--border-subtle); }
-  .glance-facts { padding: 4px 20px; }
-  .glance-note { padding: 12px 20px; }
-}
+
+/* Fit: the score and every reason behind it, in one card. */
+.fit-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.fit-head .subtitle { margin: 0; }
+.fit-of { font-size: 12.5px; color: var(--ink-3); }
+.fit-of b { font-size: 15px; color: var(--ink); }
+.brief-side .card:not(.glance):not(.profile-card) { padding: var(--s4) var(--s5); }
 
 /* Section tabs: plain anchors without JS; app.js turns them into tabs that stay in view. */
 .briefing-tabs { display: flex; gap: 24px; margin-top: 24px; padding: 0 2px; overflow-x: auto; scrollbar-width: none;
@@ -1320,6 +1343,8 @@ a.ft-foot:hover { background: var(--selected); color: var(--ink); text-decoratio
 .copy-line.done { color: var(--accent-ink); border-color: var(--accent); }
 @media (hover: none) { .copy-line { opacity: 0.7; } }
 .say-text .copy-line { vertical-align: 4px; }
+.points li > .copy-line { grid-column: 3; margin: 0; align-self: start; }  /* beside the line, not on a row of its own */
+.points li:has(> .copy-line) { grid-template-columns: 32px minmax(0, 1fr) auto; }
 
 /* Getting started (D77): a segmented bar and steps that tick themselves off. */
 .getting-started { margin: 0 0 var(--s6); padding: var(--s5); }
