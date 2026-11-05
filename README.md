@@ -15,6 +15,8 @@ Double-click **`start.bat`**. It starts everything Culet needs, then opens the s
 1. **First run on a computer only:** runs `setup.ps1` (installs Git, uv and Docker Desktop if
    missing, creates `.env` with new keys, installs the Python packages, creates the database)
    and asks for the first admin's email and password (that is the account you sign in with).
+   It also puts **Culet** and **Stop Culet** shortcuts on the desktop (`shortcuts.ps1` puts
+   them back if they are deleted).
 2. Docker Desktop, if it is not running (the first start can take a minute or two).
 3. Postgres in Docker, then the database migrations.
 4. Ollama, the local AI model, when the settings use it (the default), installing it and

@@ -64,6 +64,7 @@ if (-not (Test-Path .env) -or -not (Test-Path $Python)) {
     else { & (Join-Path $PSScriptRoot 'setup.ps1') }
     if ($LASTEXITCODE -ne 0) { Fail 'Setup did not finish. Fix the message above, then run start.bat again.' }
     Update-Path
+    & (Join-Path $PSScriptRoot 'shortcuts.ps1')  # "Culet" and "Stop Culet" on the desktop
 }
 
 # 2. Docker Desktop.
