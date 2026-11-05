@@ -179,3 +179,77 @@ def test_dashboard_task_links_filter_the_customer_list() -> None:
     briefed(seed, 1)
     page = signed_in(seed.admin_email).get("/dashboard").text
     assert "/customers?status=" not in page  # the Customers page reads ?show=
+
+
+def test_saved_views_are_private_cleaned_and_pinnable() -> None:
+    """D80: a view keeps only the table's own filters, belongs to one person, and a pinned
+    view shows in that person's sidebar."""
+    from app.models import SavedView
+    from app.web.saved_views import MAX_VIEWS, clean_query
+
+    assert clean_query("?trade=lab_grown&next=https://evil.test&q=ring&page=3") == (
+        "trade=lab_grown&q=ring"
+    )
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    briefed(seed, 1)
+    admin = signed_in(seed.admin_email)
+    token = _csrf(admin, "/customers")
+
+    form = {"csrf_token": token, "name": "Lab-grown", "path": "/customers",
+            "query": "trade=lab_grown&evil=1"}  # fmt: skip
+    saved = admin.post("/views", data=form)
+    assert saved.headers["location"] == "/customers?trade=lab_grown&done=view_saved"
+    page = admin.get("/customers?trade=lab_grown").text
+    assert 'aria-current="true">Lab-grown</a>' in page
+    assert "Save view" not in page  # these filters are saved already
+    with system_session() as db:
+        view = db.scalars(select(SavedView)).one()
+        assert view.query == "trade=lab_grown"
+        view_id = view.id
+
+    rep = signed_in("rep@a.test")
+    rep_token = _csrf(rep, "/customers")
+    assert rep.post(f"/views/{view_id}/pin", data={"csrf_token": rep_token}).status_code == 404
+    assert "Lab-grown</a>" not in rep.get("/customers").text  # not the rep's view
+
+    admin.post(f"/views/{view_id}/pin", data={"csrf_token": token})
+    assert 'class="sb-list sb-views"' in admin.get("/dashboard").text
+
+    bad = admin.post("/views", data={"csrf_token": token, "name": "x", "path": "/admin/users"})
+    assert bad.status_code == 400
+    with system_session() as db:
+        for i in range(MAX_VIEWS - 1):
+            db.add(SavedView(tenant_id=seed.tenant_id, user_id=seed.admin_id, name=f"v{i}",
+                             path="/customers", query=f"q={i}", pinned=False))  # fmt: skip
+        db.commit()
+    more = {"csrf_token": token, "name": "one more", "path": "/customers"}
+    full = admin.post("/views", data=more)
+    assert "done=views_full" in full.headers["location"]
+
+    gone = admin.post(f"/views/{view_id}/delete", data={"csrf_token": token})
+    assert gone.headers["location"] == "/customers?done=view_deleted"
+
+
+def test_export_downloads_every_filtered_customer() -> None:
+    """D80: Export takes the table's filters, not the selection or the page on screen."""
+    from app.web.customer_table import matching_ids
+
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    first, second, _third = briefed(seed, 3)
+    with system_session() as db:
+        for cid in (first, second):
+            customer = db.get(Customer, cid)
+            assert customer is not None
+            customer.priority_parts = {"parts": [], "trade": ["bridal"]}
+        db.commit()
+        ids = matching_ids(db, scope=[Customer.status != "merged"], trade=["bridal"])
+    assert ids == [first, second]  # best fit first
+
+    admin = signed_in(seed.admin_email)
+    sheet = admin.get("/customers/export.xlsx?trade=bridal")
+    assert sheet.status_code == 200
+    assert sheet.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert 'href="/customers/export.xlsx?trade=bridal"' in admin.get("/customers?trade=bridal").text
+    assert signed_in("rep@a.test").get("/customers/export.xlsx").status_code == 403

@@ -123,6 +123,7 @@ class CustomerPage:
     link: Callable[..., str]
     trade: tuple[str, ...] = ()
     trade_counts: dict[str, int] = field(default_factory=dict[str, int])
+    state: str = ""  # the filters as a query string, without page or view: what a saved view keeps
     trade_topics: dict[str, str] = field(default_factory=lambda: TRADE_TOPICS)
     latest_runs: dict[uuid.UUID, ResearchRun] = field(default_factory=dict[uuid.UUID, ResearchRun])
     profiles: dict[uuid.UUID, list[SocialAccount]] = field(
@@ -233,10 +234,13 @@ def load_page(
         query = urlencode({k: v for k, v in params.items() if v != _DEFAULTS[k]}, doseq=True)
         return base_url + (f"?{query}" if query else "") + (f"#{anchor}" if anchor else "")
 
+    filters = {"q": q, "show": show, "sort": sort, "issue": issue, "trade": trade}
+    state = urlencode({k: v for k, v in filters.items() if v != _DEFAULTS[k]}, doseq=True)
+
     result = CustomerPage(
         customers=customers, total=total, page=page, pages=pages, q=q, show=show, sort=sort,
         issue=issue, filter_counts=filter_counts, link=link, view=view,
-        trade=trade, trade_counts=trade_counts,
+        trade=trade, trade_counts=trade_counts, state=state,
     )  # fmt: skip
     if not ids:
         return result
@@ -264,6 +268,37 @@ def load_page(
         ).all()
     )
     return result
+
+
+def matching_ids(
+    db: Session,
+    *,
+    scope: Sequence[ColumnElement[bool]],
+    q: str = "",
+    show: str = "all",
+    issue: str = "",
+    trade: Sequence[str] = (),
+    limit: int = 5000,
+) -> list[uuid.UUID]:
+    """Every customer the table's filters match, best fit first: what "Export" downloads
+    (D80), not just the page on screen."""
+    where = [*scope, *([search_filter(q)] if q.strip() else [])]
+    if issue:
+        where.append(issue_filter(issue))
+    keys = tuple(key for key in TRADE_TOPICS if key in trade)
+    if keys:
+        where.append(trade_filter(keys))
+    chosen = status_filter(show if show in FILTERS else "all")
+    if chosen is not None:
+        where.append(chosen)
+    return list(
+        db.scalars(
+            select(Customer.id)
+            .where(*where)
+            .order_by(Customer.priority_score.desc().nulls_last(), Customer.source_row)
+            .limit(limit)
+        )
+    )
 
 
 @dataclass

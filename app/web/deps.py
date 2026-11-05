@@ -77,6 +77,11 @@ DONE_MESSAGES: dict[str, str] = {
     "customer_saved": "Customer details saved. Data quality and issues were rechecked.",
     "no_changes": "Nothing changed.",
     "feedback_added": "Thanks, your feedback was saved.",
+    "view_saved": "View saved. It's at the top of this table.",
+    "view_pinned": "Pinned to the sidebar.",
+    "view_unpinned": "Removed from the sidebar.",
+    "view_deleted": "View removed.",
+    "views_full": "You have 20 saved views. Remove one to save another.",
 }
 
 # Undo targets a toast may offer (D77): only these POST routes, so a crafted link cannot point
@@ -344,10 +349,20 @@ def budget_warning(tenant_id: uuid.UUID) -> dict[str, Any] | None:
     }
 
 
+def pinned_views(ctx: AuthContext) -> list[tuple[str, str]]:
+    """(name, link) of this person's pinned saved views, for the sidebar (D80)."""
+    from app.web.saved_views import href, mine
+
+    with tenant_session(ctx.tenant_id) as db:
+        return [(v.name, href(v)) for v in mine(db, ctx.user_id) if v.pinned]
+
+
 def render(request: Request, name: str, ctx: AuthContext | None, **context: Any) -> Any:
     staff = ctx is not None and not ctx.mfa_pending and ctx.role in ("admin", "lead")
+    signed_in = ctx is not None and not ctx.mfa_pending
     extras: dict[str, Any] = {
         "review_waiting": review_waiting(ctx.tenant_id) if ctx and staff else 0,
         "budget_alert": budget_warning(ctx.tenant_id) if ctx and staff else None,
+        "pinned_views": pinned_views(ctx) if ctx and signed_in and not name.startswith("_") else [],
     }
     return templates.TemplateResponse(request, name, {"auth": ctx, **extras, **context})

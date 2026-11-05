@@ -103,6 +103,21 @@ class Feedback(UUIDPk, Timestamped, TenantScoped, Base):
     note: Mapped[str | None] = mapped_column(String(500))
 
 
+class SavedView(UUIDPk, Timestamped, TenantScoped, Base):
+    """A person's saved filters on a customer table (D80): the page it belongs to and its
+    query string (search, status, sort, issue, trade). Pinned views also show in the sidebar.
+    Private to its owner; removed with them."""
+
+    __tablename__ = "saved_views"
+    __table_args__ = (Index("ix_saved_views_tenant_user", "tenant_id", "user_id"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(60))
+    path: Mapped[str] = mapped_column(String(200))  # "/customers" or "/batches/<id>"
+    query: Mapped[str] = mapped_column(String(1000))
+    pinned: Mapped[bool] = mapped_column(default=False)
+
+
 class CallLog(UUIDPk, Timestamped, TenantScoped, Base):
     """A call to a customer and how it went (D70): the outcome decides when the customer is
     next due in the call queue. Erased with the customer (CASCADE)."""

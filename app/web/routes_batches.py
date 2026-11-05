@@ -35,7 +35,7 @@ from app.models import (
 from app.reports.profile import latest_profile
 from app.research.budget import estimate
 from app.research.queue import TERMINAL, failed_customers
-from app.web import customer_table
+from app.web import customer_table, saved_views
 from app.web.deps import (
     AppSettings,
     Auth,
@@ -409,6 +409,7 @@ def batch_page(
         "batch.html",
         ctx,
         batch=batch,
+        views=saved_views.mine(db, ctx.user_id, f"/batches/{batch.id}"),
         uploader=user_labels(db).get(batch.uploaded_by),
         cp=cp,
         board=board,

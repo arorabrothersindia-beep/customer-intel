@@ -10,7 +10,7 @@ from app import calls
 from app.admin import deletion
 from app.auth.service import AuthContext
 from app.intake.repair import repair_customer
-from app.models import Customer, DataQualityIssue, ImportBatch, Report
+from app.models import Customer, DataQualityIssue, ImportBatch, Report, SavedView
 from app.reports.exports import BATCH_COLUMNS, batch_rows, to_xlsx
 from app.research.budget import month_spent
 from app.research.queue import queue_customers, regenerate_report
@@ -22,6 +22,7 @@ from app.web import (
     insights,
     notifications,
     onboarding,
+    saved_views,
 )
 from app.web.deps import (
     Auth,
@@ -156,7 +157,85 @@ def customers_page(
         db, scope=[Customer.status != "merged"], base_url="/customers", anchor="",
         q=q, show=show, sort=sort, page=page, issue=issue, trade=trade,
     )  # fmt: skip
-    return render(request, "customers.html", ctx, cp=cp, can_edit=ctx.role in ("admin", "lead"))
+    return render(
+        request, "customers.html", ctx, cp=cp, can_edit=ctx.role in ("admin", "lead"),
+        views=saved_views.mine(db, ctx.user_id, "/customers"),
+    )  # fmt: skip
+
+
+@router.get("/customers/export.xlsx")
+def export_filtered(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    q: Annotated[str, Query(max_length=200)] = "",
+    show: str = "all",
+    issue: Annotated[str, Query(max_length=40)] = "",
+    trade: Annotated[list[str] | None, Query(max_length=40)] = None,
+    list_id: Annotated[uuid.UUID | None, Query(alias="list")] = None,
+) -> Response:
+    """Every customer the table's filters match, not only the page on screen (D80)."""
+    scope = [Customer.batch_id == list_id] if list_id else [Customer.status != "merged"]
+    ids = customer_table.matching_ids(
+        db, scope=scope, q=q, show=show, issue=issue, trade=trade or []
+    )
+    rows = batch_rows(db, None, str(request.base_url).rstrip("/"), ids)
+    db.commit()
+    content = to_xlsx(BATCH_COLUMNS, rows, "Customers")
+    name = download_name("filtered-customers", "results", "xlsx")
+    return Response(
+        content, media_type=XLSX,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )  # fmt: skip
+
+
+@router.post("/views", dependencies=[Csrf])
+def save_view(
+    request: Request,
+    db: Db,
+    ctx: Auth,
+    name: Annotated[str, Form(max_length=60)],
+    path: Annotated[str, Form(max_length=200)],
+    query: Annotated[str, Form(max_length=2000)] = "",
+) -> Response:
+    """Save the table's current filters under a name (D80). Private to this person."""
+    if not saved_views.valid_path(path) or not name.strip():
+        raise HTTPException(status_code=400, detail="That view can't be saved")
+    cleaned = saved_views.clean_query(query)
+    anchor = "" if path == "/customers" else "#customers"
+    back = path + (f"?{cleaned}" if cleaned else "") + anchor
+    if saved_views.count(db, ctx.user_id) >= saved_views.MAX_VIEWS:
+        return RedirectResponse(with_done(back, "views_full"), status_code=303)
+    db.add(SavedView(tenant_id=ctx.tenant_id, user_id=ctx.user_id, name=name.strip()[:60],
+                     path=path, query=cleaned, pinned=False))  # fmt: skip
+    db.commit()
+    return RedirectResponse(with_done(back, "view_saved"), status_code=303)
+
+
+def _my_view(db: Db, ctx: AuthContext, view_id: uuid.UUID) -> SavedView:
+    view = db.get(SavedView, view_id)
+    if view is None or view.user_id != ctx.user_id:
+        raise HTTPException(status_code=404)
+    return view
+
+
+@router.post("/views/{view_id}/pin", dependencies=[Csrf])
+def pin_view(request: Request, db: Db, ctx: Auth, view_id: uuid.UUID) -> Response:
+    view = _my_view(db, ctx, view_id)
+    view.pinned = not view.pinned
+    done = "view_pinned" if view.pinned else "view_unpinned"
+    back = saved_views.href(view)
+    db.commit()
+    return RedirectResponse(with_done(back, done), status_code=303)
+
+
+@router.post("/views/{view_id}/delete", dependencies=[Csrf])
+def delete_view(request: Request, db: Db, ctx: Auth, view_id: uuid.UUID) -> Response:
+    view = _my_view(db, ctx, view_id)
+    back = view.path + ("" if view.path == "/customers" else "#customers")
+    db.delete(view)
+    db.commit()
+    return RedirectResponse(with_done(back, "view_deleted"), status_code=303)
 
 
 @router.post("/customers/bulk", dependencies=[Csrf])

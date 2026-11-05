@@ -21,6 +21,14 @@
     <li>{{ item("/admin/product-profile", "box", "Products", path.startswith("/admin/product-profile")) }}</li>
     {% endif %}
   </ul>
+  {% if pinned_views %}
+  <p class="sb-heading"><span class="sb-label">Pinned views</span></p>
+  <ul class="sb-list sb-views">
+    {% for name, link in pinned_views %}
+    <li>{{ item(link, "pin", name, (request.url.path ~ ("?" ~ request.url.query if request.url.query else "")) == link.split("#")[0]) }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   {% if auth.role == "admin" %}
   {% set in_admin = path.startswith("/admin") and not path.startswith("/admin/product-profile") %}
   <details class="sb-group" {% if in_admin or sidebar_collapsed %}open{% endif %}>

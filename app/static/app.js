@@ -992,4 +992,35 @@
       } catch (_) { /* keep the short list */ }
     });
   });
+  // Display menu (D80): hide columns and pick compact rows for the customer tables; kept in
+  // this browser.
+  document.querySelectorAll(".display-menu").forEach((menu) => {
+    const table = document.getElementById("customer-table");
+    if (!table) return;
+    const read = () => { try { return JSON.parse(localStorage.getItem("ci-table") || "{}"); } catch (_) { return {}; } };
+    const write = (state) => { try { localStorage.setItem("ci-table", JSON.stringify(state)); } catch (_) { /* private mode */ } };
+    const apply = () => {
+      const state = read();
+      const hidden = state.hidden || [];
+      table.dataset.hide = hidden.join(" ");
+      table.classList.toggle("compact", !!state.compact);
+      menu.querySelectorAll("[data-col]").forEach((box) => { box.checked = !hidden.includes(box.dataset.col); });
+      const dense = menu.querySelector("[data-density]");
+      if (dense) dense.checked = !!state.compact;
+    };
+    menu.addEventListener("change", (event) => {
+      const state = read();
+      const box = event.target;
+      if (box.dataset.col) {
+        const hidden = new Set(state.hidden || []);
+        if (box.checked) hidden.delete(box.dataset.col); else hidden.add(box.dataset.col);
+        state.hidden = [...hidden];
+      } else if (box.hasAttribute("data-density")) {
+        state.compact = box.checked;
+      }
+      write(state);
+      apply();
+    });
+    apply();
+  });
 })();

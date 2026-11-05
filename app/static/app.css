@@ -1448,3 +1448,31 @@ dialog.keys-sheet kbd, .palette kbd { display: inline-block; min-width: 22px; pa
 .nc-empty { margin: 0; padding: 18px 14px; font-size: 13px; color: var(--ink-3); }
 .notify-panel .nc-tabs button { display: inline-flex; align-items: center; width: auto; flex: none; min-height: 28px; justify-content: center; }
 .notify-panel .nc-read { width: auto; min-height: 0; }
+
+/* Saved views and table display (D80). */
+.views-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+.views-label { margin-right: 2px; }
+.view-chip-wrap { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.view-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 12px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.view-chip-wrap .view-chip { border: 0; padding-right: 4px; }
+.view-chip:hover { color: var(--ink); text-decoration: none; background: var(--hover); }
+.view-chip[aria-current] { color: var(--accent-ink); background: var(--blue-tint); border-color: var(--accent); }
+.view-chip-wrap:has(.view-chip[aria-current]) { border-color: var(--accent); background: var(--blue-tint); }
+.view-chip .icon { font-size: 13px; }
+.view-menu > summary.view-more { display: grid; place-items: center; width: 26px; height: 26px; margin-right: 2px; border-radius: 50%;
+  color: var(--ink-3); cursor: pointer; list-style: none; }
+.view-menu > summary::-webkit-details-marker { display: none; }
+.view-menu > summary:hover { background: var(--hover); color: var(--ink); }
+.view-menu > summary .icon { font-size: 15px; }
+.save-view .menu-panel { width: 260px; padding: 12px; }
+.save-view-form { display: flex; flex-direction: column; gap: 10px; }
+.table-actions { display: flex; align-items: center; gap: 6px; }
+.display-menu .menu-panel { width: 220px; padding-bottom: 8px; }
+.display-menu .check { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 13.5px; }
+table.customers[data-hide~="list"] .col-list, table.customers[data-hide~="website"] .col-website,
+table.customers[data-hide~="brief"] .col-brief { display: none; }
+table.customers.compact td { padding-top: 6px; padding-bottom: 6px; }
+table.customers.compact .sub { display: none; }
+.sb-heading { margin: 16px 12px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+.is-collapsed .sb-heading { display: none; }
