@@ -4,7 +4,7 @@
 {% block page_class %}narrow{% endblock %}
 {% block content %}
 <header class="page-head intro">
-  <h1 class="headline">Two-step sign-in</h1>
+  <h1 class="display">Two-step sign-in</h1>
   <p class="lede">A code from your phone, on top of your password, keeps customer data safe even if a password leaks.</p>
 </header>
 
@@ -23,14 +23,14 @@
 {% elif user.totp_enabled_at %}
 <section class="tile">
   <div class="row">{{ ui.badge("On", "green") }}<span class="muted">Since {{ ui.when(user.totp_enabled_at, time=false) }}</span></div>
-  <p style="margin-top:16px">Recovery codes left: <b>{{ user.recovery_hashes | length }}</b>.</p>
+  <p class="u-mt-4">Recovery codes left: <b>{{ user.recovery_hashes | length }}</b>.</p>
   <p class="muted small">New phone, or out of recovery codes? Ask another admin to reset your two-step sign-in from Users, then set it up again here.</p>
 </section>
 {% else %}
 {% if required %}{{ ui.notice("Admins turn on two-step sign-in before using the tool. It takes a minute.", "info") }}{% endif %}
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 <section class="tile">
-  <div class="grid-2" style="align-items:start">
+  <div class="grid-2 u-items-start">
     <div>
       <h2 class="subtitle">1. Scan the code</h2>
       <p class="muted small">Use Google Authenticator, Microsoft Authenticator or 1Password.</p>
@@ -43,7 +43,7 @@
       <p class="muted small">The app shows a new code every 30 seconds.</p>
       <label class="field"><span class="visually-hidden">Code</span>
         <input id="code" name="code" class="code-input" autocomplete="one-time-code" inputmode="numeric" placeholder="000000" required></label>
-      <button class="btn large" style="width:100%">Turn on two-step sign-in</button>
+      <button class="btn large u-w-full">Turn on two-step sign-in</button>
     </form>
   </div>
 </section>

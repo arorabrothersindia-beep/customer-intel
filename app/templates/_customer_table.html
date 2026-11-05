@@ -25,7 +25,7 @@
     <div class="menu-panel">
       <form method="post" action="/views" class="save-view-form">
         {{ ui.csrf() }}<input type="hidden" name="path" value="{{ table_path }}"><input type="hidden" name="query" value="{{ cp.state }}">
-        <label class="field" style="margin:0"><span>Name this view</span>
+        <label class="field u-m-0"><span>Name this view</span>
           <input id="view-name" name="name" maxlength="60" required placeholder="{% if cp.trade %}{% for key in cp.trade %}{{ cp.trade_topics[key] }}{{ ' and ' if not loop.last }}{% endfor %}{% elif cp.q %}{{ cp.q }}{% else %}{{ cp.filters[cp.show] }}{% endif %}"></label>
         <button class="btn small block">Save view</button>
       </form>
@@ -46,6 +46,13 @@
     <label class="visually-hidden" for="customer-search">Search customers</label>
     <input id="customer-search" type="search" name="q" value="{{ cp.q }}" class="small-input" placeholder="Search name, city, website">
     <label class="visually-hidden" for="customer-sort">Sort</label>
+    <label class="visually-hidden" for="customer-owner">Owner</label>
+    <select id="customer-owner" name="owner" class="small-input" data-autosubmit>
+      <option value="">Anyone's</option>
+      <option value="me" {% if cp.owner == "me" %}selected{% endif %}>Mine</option>
+      <option value="none" {% if cp.owner == "none" %}selected{% endif %}>Unassigned</option>
+      {% for pid, pname in cp.people %}<option value="{{ pid }}" {% if cp.owner == pid|string %}selected{% endif %}>{{ pname }}</option>{% endfor %}
+    </select>
     <select id="customer-sort" name="sort" class="small-input" data-autosubmit>
       {% for key, label in cp.sorts.items() %}<option value="{{ key }}" {% if key == cp.sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
@@ -76,7 +83,7 @@
   {% if cp.trade %}<a class="chip-link trade-clear" href="{{ cp.link(trade=[], page=1) }}">{{ cp.trade|length }} selected<span class="sep">, </span>Clear</a>{% endif %}
 </div>
 {% endif %}
-{% if cp.q or cp.issue or cp.trade %}<p class="small muted" style="margin:0 0 12px">
+{% if cp.q or cp.issue or cp.trade %}<p class="small muted u-mt-0 u-mb-3 u-mx-0">
   {{ "{:,}".format(cp.total) }} customer{{ "s" if cp.total != 1 }}
   {% if cp.q %} matching “{{ cp.q }}”{% endif %}{% if cp.issue %} with “{{ ui.humanize(cp.issue)|lower }}”{% endif %}
   {% if cp.trade %} with {% for key in cp.trade %}{{ cp.trade_topics[key]|lower }}{{ " and " if not loop.last }}{% endfor %}{% endif %}
@@ -101,12 +108,13 @@
       <td class="c-name">
         <span class="cname">{{ c.company_name or "(no company name)" }}<button type="button" class="preview-btn js-only" data-preview-open aria-label="Preview {{ c.company_name or 'customer' }}" title="Preview">{{ ui.icon("eye") }}</button></span>
         <span class="sub">{{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}{% if c.kind == "individual" %}<span class="sep">, </span>individual{% endif %}{% if show_row %}<span class="sep">, </span>row {{ c.source_row }}{% endif %}</span>
-        {% if c.status != "ready" %}<span style="display:block;margin-top:6px">{{ ui.customer_badge(c.status) }}</span>{% endif %}
+        {% set owner_name = cp.owner_names.get(c.owner_id) %}<span class="owner-tag{% if not owner_name %} free{% endif %}">{{ ui.icon("users") }}{{ owner_name or "Unassigned" }}</span>
+        {% if c.status != "ready" %}<span class="u-block u-mt-2">{{ ui.customer_badge(c.status) }}</span>{% endif %}
       </td>
       {% if show_list %}<td class="hide-md small col-list"><a href="/batches/{{ c.batch_id }}">{{ cp.list_names.get(c.batch_id, "List") }}</a></td>{% endif %}
       <td class="hide-md col-website">
         {% set site = c.resolved_website or c.website_url or c.business_domain %}
-        {% if site %}<span class="truncate" style="display:block;max-width:240px">{{ site.replace("https://", "").replace("http://", "").rstrip("/") }}</span>{% else %}<span class="faint">No website found</span>{% endif %}
+        {% if site %}<span class="truncate u-block" style="max-width:240px">{{ site.replace("https://", "").replace("http://", "").rstrip("/") }}</span>{% else %}<span class="faint">No website found</span>{% endif %}
         {% if c.website_status != "unresolved" %}<span class="sub">{{ ui.humanize("website_" ~ c.website_status) }}{% if c.website_confidence is not none and c.website_source != "manual" %}<span class="sep">, </span>{{ (100 * c.website_confidence)|round|int }}% match{% endif %}</span>{% endif %}
         {% set accounts = cp.profiles.get(c.id, []) %}
         {% if accounts %}<span class="sub">{% for a in accounts %}{% if a.status == "accepted" %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% else %}{{ platform_name(a.platform) }} (in review){% endif %}{% if not loop.last %}<span class="sep">, </span>{% endif %}{% endfor %}</span>{% endif %}
@@ -118,12 +126,12 @@
         {% if gaps %}
         <details class="disclosure small brief-notes">
           <summary class="muted">{{ ui.icon("chevron-right") }}{{ gaps|length }} note{{ "s" if gaps|length != 1 }}</summary>
-          <ul class="disclosure-body small muted" style="margin:6px 0 0;padding-left:18px">{% for gap in gaps %}<li>{{ gap|readable }}</li>{% endfor %}</ul>
+          <ul class="disclosure-body small muted u-mt-2 u-mb-0 u-mx-0 u-pl-5">{% for gap in gaps %}<li>{{ gap|readable }}</li>{% endfor %}</ul>
         </details>
         {% endif %}
         {% else %}<span class="faint small">Not started</span>{% endif %}
       </td>
-      <td class="right c-actions" style="white-space:nowrap">
+      <td class="right c-actions u-nobreak">
         {% if c.id in cp.reports %}<a class="btn small secondary" href="/customers/{{ c.id }}/report">View report</a>
         {% if not can_edit %}<a class="btn small quiet" href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Call</a>{% endif %}
         {% elif run and run.status == "review" and can_edit %}<a class="btn small quiet" href="/review/websites">Decide</a>{% endif %}
@@ -142,10 +150,18 @@
 {% if can_edit %}
 <div class="bulk-bar" data-bulk-bar>
   <span class="small" data-bulk-count>Select customers to act on several at once.</span>
-  <div class="row" style="gap:6px">
+  <div class="row u-gap-2">
     <button class="btn small" form="bulk-form" name="action" value="research">{{ ui.icon("play") }}Research</button>
     <button class="btn small quiet" form="bulk-form" name="action" value="rewrite">{{ ui.icon("refresh") }}Rewrite reports</button>
     <button class="btn small quiet" form="bulk-form" name="action" value="export">{{ ui.icon("download") }}Export</button>
+    <span class="assign-group">
+      <label class="visually-hidden" for="bulk-owner">Assign to</label>
+      <select id="bulk-owner" name="owner" form="bulk-form" class="small-input">
+        <option value="none">Unassigned</option>
+        {% for pid, pname in cp.people %}<option value="{{ pid }}">{{ pname }}</option>{% endfor %}
+      </select>
+      <button class="btn small quiet" form="bulk-form" name="action" value="assign">{{ ui.icon("users") }}Assign</button>
+    </span>
     {% if auth.role == "admin" %}<button class="btn small danger-text" form="bulk-form" name="action" value="erase" data-confirm-form="Request erasure for the selected customers? An admin completes it from Privacy within 30 days.">Request erasure</button>{% endif %}
   </div>
 </div>
@@ -153,7 +169,7 @@
 <div class="pager">
   <span class="small muted num">{{ "{:,}".format(cp.first) }} to {{ "{:,}".format(cp.last) }} of {{ "{:,}".format(cp.total) }}</span>
   {% if cp.pages > 1 %}
-  <nav class="row" aria-label="Pages" style="gap:6px">
+  <nav class="row u-gap-2" aria-label="Pages">
     {% if cp.page > 1 %}<a class="btn small quiet" href="{{ cp.link(page=cp.page - 1) }}" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% endif %}
     <span class="small muted num">Page {{ cp.page }} of {{ cp.pages }}</span>
     {% if cp.page < cp.pages %}<a class="btn small quiet" href="{{ cp.link(page=cp.page + 1) }}" rel="next">Next{{ ui.icon("chevron-right") }}</a>{% endif %}

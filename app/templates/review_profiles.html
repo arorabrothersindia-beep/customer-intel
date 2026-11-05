@@ -6,7 +6,7 @@
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 {% set base = "/review/profiles" %}{% if total or batch %}{% include "_review_paging.html" %}{% endif %}
 {% if rows %}
-<p class="small muted" style="margin-bottom:16px">Accept only if the profile clearly belongs to the customer's business. Personal accounts are never analysed.
+<p class="small muted u-mb-4">Accept only if the profile clearly belongs to the customer's business. Personal accounts are never analysed.
   <span class="kbd-hint">Keys: <kbd>J</kbd>/<kbd>K</kbd> move, <kbd>A</kbd> accept, <kbd>R</kbd> reject.</span></p>
 {% set here = base ~ "?" ~ (("page=" ~ page ~ "&") if page > 1 else "") ~ (("batch=" ~ batch) if batch else "") %}
 <div class="review-layout">
@@ -37,8 +37,8 @@
           </dl>
         </div>
         <div class="panel found">
-          <div class="row" style="justify-content:space-between">
-            <h3 class="eyebrow" style="margin:0">What we found</h3>
+          <div class="row u-justify-between">
+            <h3 class="eyebrow u-m-0">What we found</h3>
             {{ ui.badge((100 * account.match_score)|round|int ~ "% match", "orange" if account.match_score < 0.8 else "green") }}
           </div>
           <a class="candidate" href="{{ account.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(account.platform) }}<span class="sep">, </span>{{ account.handle }} {{ ui.icon("external") }}</a>

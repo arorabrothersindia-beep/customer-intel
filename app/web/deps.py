@@ -82,6 +82,8 @@ DONE_MESSAGES: dict[str, str] = {
     "view_unpinned": "Removed from the sidebar.",
     "view_deleted": "View removed.",
     "views_full": "You have 20 saved views. Remove one to save another.",
+    "assigned": "{n} customer(s) assigned.",
+    "unassigned": "{n} customer(s) now unassigned, so anyone can call them.",
 }
 
 # Undo targets a toast may offer (D77): only these POST routes, so a crafted link cannot point

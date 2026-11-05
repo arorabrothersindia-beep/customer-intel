@@ -21,7 +21,7 @@
 <header class="page-head intro">
   <h1 class="display">Costs and failures</h1>
   <p class="lede">What research spent and what failed, from the record of every model and source call. Days are UTC.</p>
-  <nav class="segmented" aria-label="Period" style="margin-top:28px">
+  <nav class="segmented u-mt-7" aria-label="Period">
     {% for d in periods %}<a href="/admin/costs?days={{ d }}" {% if c.days == d %}aria-current="page"{% endif %}>{{ "Today" if d == 1 else "Last " ~ d ~ " days" }}</a>{% endfor %}
   </nav>
 </header>
@@ -34,7 +34,7 @@
   <div class="stat {{ 'attention' if age is not none and age >= settings.alert_queue_age_minutes }}"><b>{{ age if age is not none else "None" }}{% if age is not none %} min{% endif %}</b><span>Oldest waiting ({{ c.queue.ready }} ready, {{ c.queue.queued }} queued)</span></div>
   <div class="stat {{ 'attention' if c.failed_runs }}"><b>{{ c.failed_runs | length }}{% if c.failed_runs | length == 20 %}+{% endif %}</b><span>Customers failed</span></div>
 </div>
-<p class="small muted" style="margin-top:12px">Alerts fire when the oldest customer ready to research has waited {{ settings.alert_queue_age_minutes }} minutes, when {{ "%.0f" | format(settings.alert_fetch_error_ratio * 100) }}% of a platform's source calls fail within {{ settings.alert_fetch_window_minutes }} minutes, and when a workspace reaches {{ "%.0f" | format(settings.monthly_budget_warn_ratio * 100) }}% of its monthly budget.</p>
+<p class="small muted u-mt-3">Alerts fire when the oldest customer ready to research has waited {{ settings.alert_queue_age_minutes }} minutes, when {{ "%.0f" | format(settings.alert_fetch_error_ratio * 100) }}% of a platform's source calls fail within {{ settings.alert_fetch_window_minutes }} minutes, and when a workspace reaches {{ "%.0f" | format(settings.monthly_budget_warn_ratio * 100) }}% of its monthly budget.</p>
 
 <section class="section" aria-labelledby="day-title">
   <div class="section-head"><h2 id="day-title" class="title">By day</h2></div>
@@ -47,7 +47,7 @@
   {% if c.by_model %}{{ usage_table(c.by_model, "Model") }}
   {% else %}{{ ui.empty("sheet", "No model calls", "Calls to the language models appear here.") }}{% endif %}
   {% if c.by_task %}
-  <h3 class="subtitle" style="margin-top:20px">By task</h3>
+  <h3 class="subtitle u-mt-5">By task</h3>
   {% call(u) usage_table(c.by_task, "Task") %}{{ ui.humanize(u.name) }}{% endcall %}
   {% endif %}
 </section>
@@ -70,7 +70,7 @@
   <ul class="list">
     {% for f in c.failed_runs %}
     <li><a class="rowlink" href="/admin/runs/{{ f.run_id }}">
-      <span class="grow"><span class="primary">{{ f.customer }}</span><span class="small muted" style="display:block">{{ f.error or "error" }}<span class="sep">, </span>{{ f.attempts }} attempt{{ "s" if f.attempts != 1 }}<span class="sep">, </span>{{ ui.when(f.at) }} UTC</span></span>
+      <span class="grow"><span class="primary">{{ f.customer }}</span><span class="small muted u-block">{{ f.error or "error" }}<span class="sep">, </span>{{ f.attempts }} attempt{{ "s" if f.attempts != 1 }}<span class="sep">, </span>{{ ui.when(f.at) }} UTC</span></span>
       <span class="small">Trace</span><span class="chev">{{ ui.icon("chevron-right") }}</span></a></li>
     {% endfor %}
   </ul>

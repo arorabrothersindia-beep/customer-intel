@@ -15,14 +15,14 @@
   <div class="stat"><b>{{ s.running }}</b><span>Being researched</span></div>
   <div class="stat {{ 'attention' if s.stale_leases }}"><b>{{ s.stale_leases }}</b><span>Stalled</span></div>
 </div>
-<p class="small muted" style="margin-top:12px">Alerts fire after {{ settings.alert_min_failures }} failures within {{ settings.alert_window_minutes }} minutes{% if not settings.alert_webhook_url %}. No alert webhook is set, so alerts show here and in the worker log only{% endif %}.</p>
+<p class="small muted u-mt-3">Alerts fire after {{ settings.alert_min_failures }} failures within {{ settings.alert_window_minutes }} minutes{% if not settings.alert_webhook_url %}. No alert webhook is set, so alerts show here and in the worker log only{% endif %}.</p>
 
 <section class="section" aria-labelledby="steps-title">
   <div class="section-head"><h2 id="steps-title" class="title">Research steps</h2></div>
   {% if s.steps %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th data-sort="text">Step</th><th class="right" data-sort="num">Runs</th><th class="right" data-sort="num">Failed</th><th class="right" data-sort="num">Average time</th></tr></thead>
-    <tbody>{% for st in s.steps %}<tr><td>{{ st.step|capitalize }}</td><td class="right num">{{ st.runs }}</td><td class="right num">{% if st.failed %}<span style="color:var(--red)">{{ st.failed }}</span>{% else %}0{% endif %}</td><td class="right num">{{ "%.1f" | format(st.avg_ms / 1000) }} s</td></tr>{% endfor %}</tbody>
+    <tbody>{% for st in s.steps %}<tr><td>{{ st.step|capitalize }}</td><td class="right num">{{ st.runs }}</td><td class="right num">{% if st.failed %}<span class="u-text-red">{{ st.failed }}</span>{% else %}0{% endif %}</td><td class="right num">{{ "%.1f" | format(st.avg_ms / 1000) }} s</td></tr>{% endfor %}</tbody>
   </table></div>
   {% else %}{{ ui.empty("pulse", "Nothing ran today", "Step timings appear here while research runs.") }}{% endif %}
 </section>
@@ -45,9 +45,9 @@
     {% for kind, label, text in [("second_source", "Second-source audit", "About " ~ share ~ "% of accounts are fetched again through another source and compared."), ("permalink", "Post link check", "A sample of posts is opened again to confirm they still exist.")] %}
     {% set c = s.integrity.get(kind, {}) %}
     <div class="tile">
-      <div class="row"><h3 class="subtitle" style="margin-right:auto">{{ label }}</h3>{% if c.get("mismatch") %}{{ ui.badge(c.mismatch ~ (" mismatches" if c.mismatch != 1 else " mismatch"), "red") }}{% endif %}</div>
-      <p class="small muted" style="margin-top:6px">{{ text }}</p>
-      <div class="row small" style="gap:18px;margin-top:12px">
+      <div class="row"><h3 class="subtitle u-mr-auto">{{ label }}</h3>{% if c.get("mismatch") %}{{ ui.badge(c.mismatch ~ (" mismatches" if c.mismatch != 1 else " mismatch"), "red") }}{% endif %}</div>
+      <p class="small muted u-mt-2">{{ text }}</p>
+      <div class="row small u-gap-5 u-mt-3">
         <span><b class="num">{{ c.get("match", 0) }}</b> matched</span>
         {% if kind == "permalink" %}<span><b class="num">{{ c.get("gone", 0) }}</b> gone</span>{% endif %}
         <span><b class="num">{{ c.get("inconclusive", 0) }}</b> unclear</span>
@@ -56,7 +56,7 @@
     </div>
     {% endfor %}
   </div>
-  {% if s.integrity.get("second_source", {}).get("skipped") %}<p class="small muted" style="margin-top:12px">Skipped audits mean the platform has only one source turned on. Add a second source to audit it.</p>{% endif %}
+  {% if s.integrity.get("second_source", {}).get("skipped") %}<p class="small muted u-mt-3">Skipped audits mean the platform has only one source turned on. Add a second source to audit it.</p>{% endif %}
 </section>
 
 <section class="section" aria-labelledby="fail-title">
@@ -65,7 +65,7 @@
   <ul class="list">
     {% for f in s.failed_steps %}
     <li><a class="rowlink" href="/admin/runs/{{ f.run_id }}">
-      <span class="grow"><span class="primary">{{ f.customer }}</span><span class="small muted" style="display:block">{{ f.step|capitalize }} step<span class="sep">, </span>{{ f.error_kind or "error" }}<span class="sep">, </span>{{ ui.when(f.at) }} UTC</span></span>
+      <span class="grow"><span class="primary">{{ f.customer }}</span><span class="small muted u-block">{{ f.step|capitalize }} step<span class="sep">, </span>{{ f.error_kind or "error" }}<span class="sep">, </span>{{ ui.when(f.at) }} UTC</span></span>
       <span class="small">Trace</span><span class="chev">{{ ui.icon("chevron-right") }}</span></a></li>
     {% endfor %}
   </ul>

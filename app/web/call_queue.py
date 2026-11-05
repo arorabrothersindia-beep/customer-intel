@@ -20,6 +20,7 @@ from app.models import CallLog, Claim, Customer, ImportBatch, Report, ResearchRu
 from app.reports.erp_facts import ERP_FIELD
 from app.research.queue import TERMINAL
 from app.web.customer_table import review_filter
+from app.web.owners import mine_or_free
 
 PAGE_SIZE = 50
 
@@ -74,6 +75,7 @@ class CallQueue:
     waiting_total: int = 0
     latest: ListProgress | None = None
     follow_ups: list[QueueRow] = field(default_factory=list[QueueRow])  # due today or earlier
+    whose: str = ""  # "mine" (own and unassigned) or "all" (D82)
     resting: int = 0  # called recently and not due yet (hidden unless show_all)
     show_all: bool = False
     filters: QueueFilters = field(default_factory=QueueFilters)
@@ -127,6 +129,7 @@ def load_queue(
     for_staff: bool,
     show_all: bool = False,
     filters: QueueFilters | None = None,
+    owner: uuid.UUID | None = None,
 ) -> CallQueue:
     f = filters or QueueFilters()
     has_report = exists().where(Report.customer_id == Customer.id)
@@ -138,6 +141,8 @@ def load_queue(
     today = calls.today()
     called = calls.latest_calls(db)
     narrowing = _matches(db, f, scope, set(called))
+    if owner is not None:  # D82: this person's customers and the unassigned ones
+        narrowing.append(mine_or_free(owner))
     scope += narrowing
     due = {
         cid for cid, c in called.items() if c.follow_up_on is not None and c.follow_up_on <= today
@@ -175,7 +180,7 @@ def load_queue(
         params: dict[str, object] = {
             "list": list_id or "", "page": page, "all": 1 if show_all else "",
             "segment": f.segment, "fit": f.min_fit or "", "state": f.state,
-            "fresh": 1 if f.fresh else "", "now": 1 if f.now else "",
+            "fresh": 1 if f.fresh else "", "now": 1 if f.now else "", "whose": result.whose,
         } | changes  # fmt: skip
         defaults = {"page": 1}
         query = urlencode(

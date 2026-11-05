@@ -19,9 +19,9 @@
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 
 {% if templates %}
-<form method="get" class="row" style="margin-bottom:20px">
+<form method="get" class="row u-mb-5">
   <label class="small" for="template">Use a saved mapping</label>
-  <select id="template" name="template" class="small-input" style="width:auto" data-autosubmit>
+  <select id="template" name="template" class="small-input u-w-auto" data-autosubmit>
     <option value="">Suggested mapping</option>
     {% for t in templates %}<option value="{{ t.id }}" {% if t.id == template_id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}
   </select>
@@ -36,7 +36,7 @@
       <thead><tr>
         {% for h in headers %}
         <th style="min-width:170px">
-          <div class="small" style="color:var(--ink);font-weight:600;margin-bottom:8px">{{ h }}</div>
+          <div class="small u-text-ink u-fw-600 u-mb-2">{{ h }}</div>
           <select name="col_{{ loop.index0 }}" class="small-input" aria-label="Field for column {{ h }}">
             <option value="">Ignore</option>
             {% for f in fields %}<option value="{{ f }}" {% if mapping.get(h) == f %}selected{% endif %}>{{ labels[f] }}</option>{% endfor %}
@@ -51,10 +51,10 @@
       </tbody>
     </table>
   </div>
-  <p class="small muted" style="margin-top:10px">First {{ preview|length }} of {{ batch.row_count }} rows.</p>
+  <p class="small muted u-mt-3">First {{ preview|length }} of {{ batch.row_count }} rows.</p>
 
-  <div class="tile compact" style="margin-top:32px;max-width:560px">
-    <label class="field" style="margin:0"><span>Save this mapping for next time</span>
+  <div class="tile compact u-mt-8" style="max-width:560px">
+    <label class="field u-m-0"><span>Save this mapping for next time</span>
       <input id="template_name" name="template_name" maxlength="100" placeholder="Name it, for example CRM export">
       <span class="hint">Optional. Next upload from the same system, pick it from "Use a saved mapping".</span></label>
   </div>

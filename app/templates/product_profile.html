@@ -6,7 +6,7 @@
 <header class="page-head intro">
   <h1 class="display">Products</h1>
   <p class="lede">Briefings match customers only to what you list here, so the pitch never suggests something you don't sell.</p>
-  <p class="small muted" style="margin-top:12px">{% if profile %}Current version: {{ profile.version }}, saved {{ ui.when(profile.created_at) }} UTC.{% else %}No products yet. Reports skip opportunities and the pitch until you save them.{% endif %}</p>
+  <p class="small muted u-mt-3">{% if profile %}Current version: {{ profile.version }}, saved {{ ui.when(profile.created_at) }} UTC.{% else %}No products yet. Reports skip opportunities and the pitch until you save them.{% endif %}</p>
 </header>
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 <form method="post" action="/admin/product-profile" data-busy="Saving…">
@@ -16,13 +16,13 @@
       <textarea id="offering" name="offering" rows="4" required placeholder="Certified lab-grown diamonds, loose and in finished jewellery, for retailers and designers.">{{ form.offering }}</textarea></label>
     <label class="field"><span>Who you sell to</span>
       <textarea id="segments" name="segments" rows="3" required placeholder="Independent jewellers and bridal designers in the US, UK and India.">{{ form.segments }}</textarea></label>
-    <label class="field" style="margin-bottom:0"><span>Why customers buy from you</span>
+    <label class="field u-mb-0"><span>Why customers buy from you</span>
       <textarea id="proof_points" name="proof_points" rows="3" placeholder="IGI certificate on every stone over 0.3 ct. Two-day shipping.">{{ form.proof_points }}</textarea>
       <span class="hint">Optional. Proof points the pitch can lean on.</span></label>
   </div>
-  <div class="tile" style="margin-top:20px" data-products-editor>
-    <label class="field" style="margin-bottom:0"><span>Products</span>
-      <span class="hint" style="margin:0 0 10px" data-products-hint>One per line: code | name | description | price tier</span>
+  <div class="tile u-mt-5" data-products-editor>
+    <label class="field u-mb-0"><span>Products</span>
+      <span class="hint u-mt-0 u-mb-3 u-mx-0" data-products-hint>One per line: code | name | description | price tier</span>
       <textarea id="products" name="products" rows="8" required style="font-family:var(--mono);font-size:15px;letter-spacing:0"
         placeholder="LGD-SOL | Lab-grown solitaires | IGI-certified 0.5-3 ct round and oval stones | mid">{{ form.products }}</textarea></label>
   </div>

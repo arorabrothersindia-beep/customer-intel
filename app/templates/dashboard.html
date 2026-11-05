@@ -10,7 +10,7 @@
     <h1 class="display">Dashboard</h1>
     <p class="lede">{% if d.latest %}{{ d.latest.batch.file_name }}<span class="sep">, </span>{% if d.latest.running %}{{ d.latest.running }} customer{{ "s" if d.latest.running != 1 }} still researching{% else %}research {{ "complete" if d.latest.total else "not started" }}{% endif %}{% else %}Upload a customer list to start.{% endif %}</p>
   </div>
-  <div class="row" style="gap:8px;flex-wrap:wrap">
+  <div class="row u-gap-2 u-wrap">
     <nav class="segmented" aria-label="Period for briefings, calls and spend">
       {% for p in periods %}<a href="/dashboard?days={{ p }}" {% if d.days == p %}aria-current="page"{% endif %}>{{ p }} days</a>{% endfor %}
     </nav>
@@ -79,20 +79,20 @@
       <div class="stack-bar" data-progress-bar role="progressbar" aria-label="Briefings ready" aria-valuemin="0" aria-valuemax="{{ l.total }}" aria-valuenow="{{ l.ready }}">
         <span class="ready" data-seg="ready" style="width: {{ (100 * l.ready / (l.total or 1))|round(1) }}%"></span><span class="review" data-seg="review" style="width: {{ (100 * l.review / (l.total or 1))|round(1) }}%"></span>
       </div>
-      <p class="legend"><span><i style="background: var(--success)"></i>Ready</span>{% if l.review %}<span><i style="background: var(--warning)"></i><span data-count="review">{{ l.review }}</span> to review</span>{% endif %}{% if l.running %}<span>{{ l.running }} still running</span>{% endif %}</p>
+      <p class="legend"><span><i class="u-bg-success"></i>Ready</span>{% if l.review %}<span><i class="u-bg-warning"></i><span data-count="review">{{ l.review }}</span> to review</span>{% endif %}{% if l.running %}<span>{{ l.running }} still running</span>{% endif %}</p>
     </div>
     <div>
       <span class="kpi-label">Websites</span>
       <p class="dash-figure">{{ w.get("confirmed", 0) }} <small>confirmed</small></p>
       <div class="stack-bar" aria-hidden="true">
-        <span style="width: {{ (100 * w.get('confirmed', 0) / wt)|round(1) }}%; background: var(--accent)"></span><span style="width: {{ (100 * w.get('missing', 0) / wt)|round(1) }}%; background: var(--border)"></span><span style="width: {{ (100 * w.get('rejected', 0) / wt)|round(1) }}%; background: var(--ink-4)"></span>
+        <span class="u-bg-accent" style="width: {{ (100 * w.get('confirmed', 0) / wt)|round(1) }}%"></span><span class="u-bg-border" style="width: {{ (100 * w.get('missing', 0) / wt)|round(1) }}%"></span><span class="u-bg-ink-4" style="width: {{ (100 * w.get('rejected', 0) / wt)|round(1) }}%"></span>
       </div>
-      <p class="legend"><span><i style="background: var(--accent)"></i>{{ w.get("confirmed", 0) }} confirmed</span><span><i style="background: var(--border)"></i>{{ w.get("missing", 0) }} not found</span>{% if w.get("rejected") %}<span><i style="background: var(--ink-4)"></i>{{ w.get("rejected") }} rejected</span>{% endif %}{% if w.get("review") %}<span>{{ w.get("review") }} to check</span>{% endif %}</p>
+      <p class="legend"><span><i class="u-bg-accent"></i>{{ w.get("confirmed", 0) }} confirmed</span><span><i class="u-bg-border"></i>{{ w.get("missing", 0) }} not found</span>{% if w.get("rejected") %}<span><i class="u-bg-ink-4"></i>{{ w.get("rejected") }} rejected</span>{% endif %}{% if w.get("review") %}<span>{{ w.get("review") }} to check</span>{% endif %}</p>
     </div>
     <div>
       <span class="kpi-label">Social profiles read</span>
       <p class="dash-figure">{{ d.profiles }} <small>profiles<span class="sep">, </span>{{ "{:,}".format(d.posts) }} posts</small></p>
-      <p class="small muted" style="margin:0">Accepted business profiles on Instagram, YouTube and the other platforms feed each briefing.</p>
+      <p class="small muted u-m-0">Accepted business profiles on Instagram, YouTube and the other platforms feed each briefing.</p>
     </div>
   </div>
 </section>
@@ -102,12 +102,12 @@
   <figure class="card dash-chart" aria-labelledby="fit-title">
     <div class="dash-card-head"><h2 class="subtitle" id="fit-title">Fit scores</h2><span class="small muted">{{ d.strong }} strong prospect{{ "s" if d.strong != 1 }} (60+)</span></div>
     {{ charts.bars(d.fit, "Customers by fit score") }}
-    <p class="legend"><span><i style="background: var(--accent)"></i>Customers</span><span><i style="background: var(--success)"></i>Strong fit (60+)</span></p>
+    <p class="legend"><span><i class="u-bg-accent"></i>Customers</span><span><i class="u-bg-success"></i>Strong fit (60+)</span></p>
   </figure>
   <figure class="card dash-chart" aria-labelledby="spend-title">
     <div class="dash-card-head"><h2 class="subtitle" id="spend-title">Research spend per day</h2><span class="small muted">Last {{ d.spend.rows|length }} days<span class="sep">, </span>{{ (d.spend_total)|inr(2) }}</span></div>
     {{ charts.bars(d.spend, "Research spend per day") }}
-    <p class="legend"><span><i style="background: var(--accent)"></i>AI and searches, ₹</span>{% if auth.role == "admin" %}<a href="/admin/costs">Costs and failures</a>{% endif %}</p>
+    <p class="legend"><span><i class="u-bg-accent"></i>AI and searches, ₹</span>{% if auth.role == "admin" %}<a href="/admin/costs">Costs and failures</a>{% endif %}</p>
   </figure>
 </div>
 

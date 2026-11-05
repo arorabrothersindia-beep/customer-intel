@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.models import SavedView
 
 MAX_VIEWS = 20
-KEYS = ("q", "show", "sort", "issue", "trade")
+KEYS = ("q", "show", "sort", "issue", "trade", "owner")
 _PATH = re.compile(r"^/(customers|batches/[0-9a-f-]{36})$")
 
 

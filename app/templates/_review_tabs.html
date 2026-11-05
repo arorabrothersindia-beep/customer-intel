@@ -2,7 +2,7 @@
   <h1 class="display">Review</h1>
   <p class="lede">The tool decides on its own when it is sure. These are the cases it wants a person to check. Each customer's research carries on as soon as you decide.</p>
   {% if counts %}
-  <nav class="segmented" aria-label="Review queues" style="margin-top:28px">
+  <nav class="segmented u-mt-7" aria-label="Review queues">
     <a href="/review/websites" {% if active == 'websites' %}aria-current="page"{% endif %}>Websites<span class="count">{{ counts.websites }}</span></a>
     <a href="/review/profiles" {% if active == 'profiles' %}aria-current="page"{% endif %}>Social profiles<span class="count">{{ counts.profiles }}</span></a>
   </nav>

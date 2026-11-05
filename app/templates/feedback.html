@@ -10,12 +10,12 @@
 {% if total > rows|length %}<p class="small muted">Newest {{ rows|length }} of {{ "{:,}".format(total) }} entries.</p>{% endif %}
 <ul class="list">
   {% for f, company in rows %}
-  <li style="align-items:flex-start;flex-wrap:wrap">
+  <li class="u-items-start u-wrap">
     {% set tone = {"useful": "green", "wrong": "red", "outdated": "orange", "wrong_profile": "red"}.get(f.verdict, "") %}
     <span style="min-width:120px">{{ ui.badge(ui.humanize(f.verdict), tone) }}</span>
     <span class="grow" style="min-width:240px">
-      <span class="primary" style="display:block">{{ f.subject_text }}</span>
-      {% if f.note %}<span class="small" style="display:block">{{ f.note }}</span>{% endif %}
+      <span class="primary u-block">{{ f.subject_text }}</span>
+      {% if f.note %}<span class="small u-block">{{ f.note }}</span>{% endif %}
       <span class="small muted"><a href="/customers/{{ f.customer_id }}/report">{{ company or "(no name)" }}</a><span class="sep">, </span>{{ ui.when(f.created_at, time=false) }}</span>
     </span>
     <form class="inline" method="post" action="/feedback/{{ f.id }}/undo" data-confirm="Remove this flag? Use it when it was left by mistake.">{{ ui.csrf() }}<input type="hidden" name="next" value="/admin/feedback"><button class="btn small secondary">Remove</button></form>

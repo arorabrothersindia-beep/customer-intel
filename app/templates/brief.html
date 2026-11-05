@@ -15,13 +15,13 @@
 {% set here = "/customers/" ~ c.id ~ "/brief" %}
 
 <header class="call-head intro">
-  <p class="crumbs" style="margin:0 0 8px"><a href="/customers/{{ c.id }}/report">{{ ui.icon("chevron-left") }}Full briefing</a>{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }} with reports{% endif %}</p>
+  <p class="crumbs u-mt-0 u-mb-2 u-mx-0"><a href="/customers/{{ c.id }}/report">{{ ui.icon("chevron-left") }}Full briefing</a>{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }} with reports{% endif %}</p>
   <div class="title-row">
-    <h1 class="headline">{{ c.company_name or "Customer" }}</h1>
+    <h1 class="display">{{ c.company_name or "Customer" }}</h1>
     {% if c.priority_score is not none %}{{ ui.badge("Fit " ~ c.priority_score, "blue") }}{% endif %}
     {% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false)) }}{% elif c.segment %}{{ ui.badge("No order with us yet") }}{% endif %}
   </div>
-  <p class="small muted" style="margin:6px 0 0">
+  <p class="small muted u-mt-2 u-mb-0 u-mx-0">
     {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a><span class="sep">, </span>{% endif %}
     {{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}<span class="sep">, </span>researched {{ v.run.created_at|ago }}
   </p>
@@ -45,19 +45,19 @@
         {% if v.opener %}<p class="say-text" data-copy-line="{{ v.opener.text }}">“{{ v.opener.text }}”</p>
         {% elif script %}<p class="say-text" data-copy-line="{{ script[0].text }}">“{{ script[0].text }}”</p>
         {% else %}<p class="muted">No opener could be backed by checked facts. Introduce yourself and ask how they buy today.</p>{% endif %}
-        {% if v.opener %}<p class="small muted" style="margin:18px 0 0">Based on {{ v.opener.refs|length }} checked fact{{ "s" if v.opener.refs|length != 1 }}. Every line links to its source in the full briefing.</p>{% endif %}
+        {% if v.opener %}<p class="small muted u-mt-5 u-mb-0 u-mx-0">Based on {{ v.opener.refs|length }} checked fact{{ "s" if v.opener.refs|length != 1 }}. Every line links to its source in the full briefing.</p>{% endif %}
       {% elif step == 2 %}
         {% set all_points = v.talking_points + v.personal_points %}
         {% if all_points %}
         <div class="ticks">{% for p in all_points %}<label class="check" data-copy-line="{{ p.text }}"><input type="checkbox"><span>{{ p.text }}</span></label>{% endfor %}</div>
-        <p class="tiny muted" style="margin:12px 0 0">Ticks help you keep track during the call; they are not saved.</p>
+        <p class="tiny muted u-mt-3 u-mb-0 u-mx-0">Ticks help you keep track during the call; they are not saved.</p>
         {% else %}<p class="muted">No talking points could be backed by checked facts.</p>{% endif %}
       {% elif step == 3 %}
         {% if questions %}<ul class="say-list">{% for q in questions %}<li data-copy-line="{{ q.text }}">{{ q.text }}</li>{% endfor %}</ul>
         {% else %}<p class="muted">This script has no questions. Ask how they source lab-grown diamonds today.</p>{% endif %}
       {% else %}
         {% if close %}<p class="say-text" data-copy-line="{{ close.text }}">“{{ close.text }}”</p>{% else %}<p class="muted">Agree a next step: send the stone list, or book a follow-up call.</p>{% endif %}
-        {% if v.opener or points %}<button type="button" class="btn quiet js-only" data-copy="email-text" style="margin-top:18px">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy a follow-up email</span></button>{% endif %}
+        {% if v.opener or points %}<button type="button" class="btn quiet js-only u-mt-5" data-copy="email-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy a follow-up email</span></button>{% endif %}
       {% endif %}
     </div>
 
@@ -66,25 +66,25 @@
   <aside class="side">
     <section class="card compact brief-contact" aria-label="Contact">
       {% if contact %}
-      <p class="primary" style="margin:0 0 10px;font-weight:600">{{ contact.contact_name or "No contact name" }}</p>
-      <div class="row" style="gap:8px">
+      <p class="primary u-mt-0 u-mb-3 u-mx-0 u-fw-600">{{ contact.contact_name or "No contact name" }}</p>
+      <div class="row u-gap-2">
         {% if contact.phone %}<a class="btn secondary" href="tel:{{ contact.phone }}">{{ ui.icon("phone") }}Call {{ contact.phone }}</a>{% endif %}
         {% if contact.email %}<a class="btn secondary" href="mailto:{{ contact.email }}">Email {{ contact.email }}</a>{% endif %}
         {% if not contact.phone and not contact.email %}<span class="small muted">No phone or email on file.</span>{% endif %}
       </div>
-      <p class="tiny muted" style="margin:10px 0 0">This view was logged.</p>
+      <p class="tiny muted u-mt-3 u-mb-0 u-mx-0">This view was logged.</p>
       {% else %}
       <form method="post" action="{{ here }}">
         {{ ui.csrf() }}<input type="hidden" name="step" value="{{ step }}">
-        <p class="small muted" style="margin:0 0 10px">Contact details are encrypted. Showing them is logged.</p>
+        <p class="small muted u-mt-0 u-mb-3 u-mx-0">Contact details are encrypted. Showing them is logged.</p>
         <button class="btn secondary block">{{ ui.icon("eye") }}Show contact</button>
       </form>
       {% endif %}
     </section>
 
     <section class="card compact call-outcome" id="outcome" aria-labelledby="outcome-title">
-      <h2 id="outcome-title" class="subtitle" style="margin-bottom:4px">How did the call go?</h2>
-      {% if calls %}{% set last = calls[0] %}<p class="tiny muted" style="margin:0 0 10px">Last call {{ ui.when(last.created_at) }}: {{ outcomes[last.outcome].label|lower }}{% if last.follow_up_on %}<span class="sep">, </span>follow up {{ last.follow_up_on|day }}{% endif %}</p>{% endif %}
+      <h2 id="outcome-title" class="subtitle u-mb-1">How did the call go?</h2>
+      {% if calls %}{% set last = calls[0] %}<p class="tiny muted u-mt-0 u-mb-3 u-mx-0">Last call {{ ui.when(last.created_at) }}: {{ outcomes[last.outcome].label|lower }}{% if last.follow_up_on %}<span class="sep">, </span>follow up {{ last.follow_up_on|day }}{% endif %}</p>{% endif %}
       {% if call_error %}{{ ui.notice(call_error, "error") }}{% endif %}
       <form method="post" action="/customers/{{ c.id }}/calls" data-call-form>
         {{ ui.csrf() }}<input type="hidden" name="step" value="{{ step }}">
@@ -95,15 +95,15 @@
           {% endfor %}
         </fieldset>
         <div class="after-pick">
-        <div class="field follow-up" style="margin:12px 0 8px">
-          <label for="follow_up_on">Follow up on <span class="muted" style="font-weight:400">(needed for "Call back later")</span></label>
+        <div class="field follow-up u-mt-3 u-mb-2 u-mx-0">
+          <label for="follow_up_on">Follow up on <span class="muted u-fw-400">(needed for "Call back later")</span></label>
           <div class="date-presets js-only" role="group" aria-label="Quick follow-up dates">
             {% for label, d in presets %}<button type="button" class="chip" data-date="{{ d.isoformat() }}" aria-pressed="{{ 'true' if call_form.get('follow_up_on') == d.isoformat() else 'false' }}">{{ label }}</button>{% endfor %}
           </div>
           <input id="follow_up_on" type="date" name="follow_up_on" min="{{ today.isoformat() }}" value="{{ call_form.get('follow_up_on', '') }}" aria-describedby="follow-up-said">
-          <p class="tiny muted" id="follow-up-said" data-follow-up-said aria-live="polite" style="margin:6px 0 0"></p>
+          <p class="tiny muted u-mt-2 u-mb-0 u-mx-0" id="follow-up-said" data-follow-up-said aria-live="polite"></p>
         </div>
-        <label class="field" style="margin-bottom:12px"><span>Note <span class="muted" style="font-weight:400">(optional)</span></span>
+        <label class="field u-mb-3"><span>Note <span class="muted u-fw-400">(optional)</span></span>
           <textarea id="call_note" name="note" maxlength="1000" rows="3" placeholder="What did they say? What should the next call cover?">{{ call_form.get("note", "") }}</textarea></label>
         </div>
         <button class="btn accent block">Save call</button>
@@ -113,14 +113,14 @@
 
     {% if v.personal_points %}
     <section class="card compact" aria-labelledby="mine-title">
-      <h2 id="mine-title" class="subtitle" style="margin-bottom:6px">Only for them</h2>
+      <h2 id="mine-title" class="subtitle u-mb-2">Only for them</h2>
       <ol class="points">{% for p in v.personal_points[:3] %}<li data-copy-line="{{ p.text }}"><span>{{ p.text }}</span></li>{% endfor %}</ol>
     </section>
     {% endif %}
 
     {% if v.objections %}
     <section class="card compact" aria-labelledby="obj-title">
-      <h2 id="obj-title" class="subtitle" style="margin-bottom:2px">If they say</h2>
+      <h2 id="obj-title" class="subtitle u-mb-1">If they say</h2>
       {% for o in v.objections %}
       <details class="answer">
         <summary>“{{ o.objection }}”</summary>
@@ -132,19 +132,19 @@
 
     {% if opp %}
     <section class="card compact" aria-labelledby="opp-title">
-      <h2 id="opp-title" class="subtitle" style="margin-bottom:4px">Best product to offer</h2>
-      <p class="small muted" style="margin:0 0 6px">{{ opp.product_ref }}<span class="sep">, </span>{{ opp.product_name }}{% if opp.inferred %}<span class="sep">, </span>{{ ui.badge("Inferred", "orange") }}{% endif %}</p>
-      <p style="margin:0 0 4px;font-weight:600">{{ opp.title }}</p>
-      <p class="small" style="margin:0">{{ opp.rationale }}</p>
+      <h2 id="opp-title" class="subtitle u-mb-1">Best product to offer</h2>
+      <p class="small muted u-mt-0 u-mb-2 u-mx-0">{{ opp.product_ref }}<span class="sep">, </span>{{ opp.product_name }}{% if opp.inferred %}<span class="sep">, </span>{{ ui.badge("Inferred", "orange") }}{% endif %}</p>
+      <p class="u-mt-0 u-mb-1 u-mx-0 u-fw-600">{{ opp.title }}</p>
+      <p class="small u-m-0">{{ opp.rationale }}</p>
     </section>
     {% endif %}
 
     {% if post %}
     {% set lp, platform = post %}
     <section class="card compact" aria-labelledby="post-title">
-      <h2 id="post-title" class="subtitle" style="margin-bottom:4px">Latest post</h2>
-      <p class="small muted" style="margin:0 0 6px">{{ platform_name(platform) }}<span class="sep">, </span>{{ ui.when(lp.posted_at, time=false) }}</p>
-      <p class="small" style="margin:0 0 6px">{{ lp.caption_excerpt|truncate(240) }}</p>
+      <h2 id="post-title" class="subtitle u-mb-1">Latest post</h2>
+      <p class="small muted u-mt-0 u-mb-2 u-mx-0">{{ platform_name(platform) }}<span class="sep">, </span>{{ ui.when(lp.posted_at, time=false) }}</p>
+      <p class="small u-mt-0 u-mb-2 u-mx-0">{{ lp.caption_excerpt|truncate(240) }}</p>
       <a class="textlink small" href="{{ lp.permalink }}" target="_blank" rel="noopener noreferrer nofollow">Open the post{{ ui.icon("external") }}</a>
     </section>
     {% endif %}

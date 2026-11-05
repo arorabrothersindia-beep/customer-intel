@@ -13,10 +13,10 @@
 {% if auth.role == "admin" %}
 <form method="post" action="/customers/bulk" data-confirm="Request erasure for {{ c.company_name or 'this customer' }}? You complete it from the Privacy page within 30 days.">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ bulk_next }}"><input type="hidden" name="customer_ids" value="{{ c.id }}"><button name="action" value="erase" class="danger-text">{{ ui.icon("shield") }}Request erasure</button></form>
 {% endif %}
-<form method="post" action="/customers/{{ c.id }}/profiles" style="padding:8px 12px">
+<form class="u-py-2 u-px-3" method="post" action="/customers/{{ c.id }}/profiles">
   {{ ui.csrf() }}
   <label class="tiny muted" for="p-{{ c.id }}">Add a social profile by URL</label>
-  <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+  <div class="row u-mt-2 u-nowrap">
     <input id="p-{{ c.id }}" name="url" class="small-input" placeholder="instagram.com/…" required>
     <button class="btn small secondary">Add</button>
   </div>

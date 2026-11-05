@@ -12,8 +12,8 @@
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 
 {% if can_edit and not (has_profile and batches and researched) %}
-<section class="section" style="margin-top:0;margin-bottom:56px" aria-labelledby="start-title">
-  <h2 id="start-title" class="title" style="margin-bottom:18px">Get started</h2>
+<section class="section u-mt-0 u-mb-14" aria-labelledby="start-title">
+  <h2 id="start-title" class="title u-mb-5">Get started</h2>
   <ol class="steps">
     {% set step1 = has_profile %}{% set step2 = batches|length > 0 %}
     <li class="{{ 'done' if step1 else 'current' }}">
@@ -39,7 +39,7 @@
 {% endif %}
 
 {% if can_edit %}
-<form id="upload" method="post" action="/batches" enctype="multipart/form-data" style="margin-bottom:56px">
+<form class="u-mb-14" id="upload" method="post" action="/batches" enctype="multipart/form-data">
   {{ ui.csrf() }}
   <label class="dropzone" data-dropzone>
     {{ ui.icon("upload") }}
@@ -63,7 +63,7 @@
       <a class="rowlink" href="/batches/{{ b.id }}{% if setting_up %}/mapping{% endif %}">{% endif %}
         <span class="muted" style="font-size:26px">{{ ui.icon("sheet") }}</span>
         <span class="grow">
-          <span class="primary truncate" style="display:block">{{ b.file_name }}</span>
+          <span class="primary truncate u-block">{{ b.file_name }}</span>
           <span class="small muted">{{ b.row_count }} row{{ "s" if b.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(b.created_at, time=false) }}{% if people.get(b.uploaded_by) %} by {{ people[b.uploaded_by] }}{% endif %}{% if reports.get(b.id) %}<span class="sep">, </span>{{ reports[b.id] }} report{{ "s" if reports[b.id] != 1 }}{% endif %}</span>
         </span>
         {% if total %}

@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Customer, DataQualityIssue, ImportBatch, Report, ResearchRun, SocialAccount
 from app.research.jewelry import TRADE_TOPICS
+from app.web.owners import names as owner_names
+from app.web.owners import owner_filter, people
 
 PAGE_SIZE = 100
 BOARD_CARDS = 50  # per column; the table shows everything
@@ -36,7 +38,7 @@ SORTS: dict[str, str] = {
 }
 _DEFAULTS: dict[str, object] = {
     "q": "", "show": "all", "sort": "priority", "page": 1, "issue": "", "view": "table",
-    "trade": (),
+    "trade": (), "owner": "",
 }  # fmt: skip
 
 
@@ -124,6 +126,9 @@ class CustomerPage:
     trade: tuple[str, ...] = ()
     trade_counts: dict[str, int] = field(default_factory=dict[str, int])
     state: str = ""  # the filters as a query string, without page or view: what a saved view keeps
+    owner: str = ""  # "", "me", "none" or a person's id (D82)
+    owner_names: dict[uuid.UUID, str] = field(default_factory=dict[uuid.UUID, str])
+    people: list[tuple[uuid.UUID, str]] = field(default_factory=list[tuple[uuid.UUID, str]])
     trade_topics: dict[str, str] = field(default_factory=lambda: TRADE_TOPICS)
     latest_runs: dict[uuid.UUID, ResearchRun] = field(default_factory=dict[uuid.UUID, ResearchRun])
     profiles: dict[uuid.UUID, list[SocialAccount]] = field(
@@ -158,6 +163,8 @@ def load_page(
     issue: str = "",
     view: str = "table",
     trade: Sequence[str] = (),
+    owner: str = "",
+    me: uuid.UUID | None = None,
 ) -> CustomerPage:
     show = show if show in FILTERS else "all"
     sort = sort if sort in SORTS else "priority"
@@ -165,6 +172,11 @@ def load_page(
     searched = [*scope, *([search_filter(q)] if q.strip() else [])]
     if issue:
         searched.append(issue_filter(issue))
+    owned = owner_filter(owner, me)
+    if owned is None:
+        owner = ""
+    else:
+        searched.append(owned)
     # Each chip's count: customers left if that chip were on, beside the others chosen.
     unchosen = [*searched, *([s] if (s := status_filter(show)) is not None else [])]
     trade_counts = {
@@ -228,20 +240,22 @@ def load_page(
             "issue": issue,
             "view": view,
             "trade": trade,
+            "owner": owner,
         }
         params |= changes
         params["trade"] = tuple(params["trade"])  # pyright: ignore[reportArgumentType]
         query = urlencode({k: v for k, v in params.items() if v != _DEFAULTS[k]}, doseq=True)
         return base_url + (f"?{query}" if query else "") + (f"#{anchor}" if anchor else "")
 
-    filters = {"q": q, "show": show, "sort": sort, "issue": issue, "trade": trade}
+    filters = {"q": q, "show": show, "sort": sort, "issue": issue, "trade": trade, "owner": owner}
     state = urlencode({k: v for k, v in filters.items() if v != _DEFAULTS[k]}, doseq=True)
 
     result = CustomerPage(
         customers=customers, total=total, page=page, pages=pages, q=q, show=show, sort=sort,
         issue=issue, filter_counts=filter_counts, link=link, view=view,
-        trade=trade, trade_counts=trade_counts, state=state,
+        trade=trade, trade_counts=trade_counts, state=state, owner=owner, people=people(db),
     )  # fmt: skip
+    result.owner_names = owner_names(db, [c.owner_id for c in customers])
     if not ids:
         return result
     for run in db.scalars(
@@ -278,6 +292,8 @@ def matching_ids(
     show: str = "all",
     issue: str = "",
     trade: Sequence[str] = (),
+    owner: str = "",
+    me: uuid.UUID | None = None,
     limit: int = 5000,
 ) -> list[uuid.UUID]:
     """Every customer the table's filters match, best fit first: what "Export" downloads
@@ -288,6 +304,9 @@ def matching_ids(
     keys = tuple(key for key in TRADE_TOPICS if key in trade)
     if keys:
         where.append(trade_filter(keys))
+    owned = owner_filter(owner, me)
+    if owned is not None:
+        where.append(owned)
     chosen = status_filter(show if show in FILTERS else "all")
     if chosen is not None:
         where.append(chosen)

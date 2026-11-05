@@ -237,6 +237,7 @@ class Customer(UUIDPk, Timestamped, TenantScoped, Base):
     __tablename__ = "customers"
     __table_args__ = (
         Index("ix_customers_tenant_batch_status", "tenant_id", "batch_id", "status"),
+        Index("ix_customers_tenant_owner", "tenant_id", "owner_id"),
         Index("ix_customers_tenant_domain", "tenant_id", "business_domain"),
     )
 
@@ -270,6 +271,9 @@ class Customer(UUIDPk, Timestamped, TenantScoped, Base):
     last_sale_on: Mapped[dt.date | None]  # ERP "Last Sales"
     priority_score: Mapped[int | None]
     priority_parts: Mapped[dict[str, Any] | None]
+    # The rep who calls this customer (D82). Unassigned customers are anyone's to call, and
+    # the first rep to log a call on one becomes its owner.
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[dt.datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
     # Website resolution (FR-6). website_url above is what the file supplied.

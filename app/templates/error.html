@@ -3,16 +3,16 @@
 {% block title %}{{ title }} · Customer Intelligence{% endblock %}
 {% block page_class %}narrow{% endblock %}
 {% block content %}
-<section class="empty intro" style="padding:64px 28px" role="alert">
+<section class="empty intro u-py-16 u-px-7" role="alert">
   {{ ui.icon("alert" if status >= 500 or status == 429 else "info") }}
-  <h1 class="title" style="margin-bottom:8px">{{ title }}</h1>
+  <h1 class="title u-mb-2">{{ title }}</h1>
   {% if message %}<p>{{ message }}</p>{% endif %}
-  <p class="muted small" style="margin-top:8px">{{ hint }}</p>
-  <div class="form-actions" style="justify-content:center">
+  <p class="muted small u-mt-2">{{ hint }}</p>
+  <div class="form-actions u-justify-center">
     {% if auth %}<a class="btn" href="/batches">Back to your lists</a>{% else %}<a class="btn" href="/login">Sign in</a>{% endif %}
     {% if status in (400, 403, 409) and request.headers.get("referer", "").startswith(request.base_url|string) %}
     <a class="btn quiet" href="{{ request.headers.get('referer') }}">Go back</a>{% endif %}
   </div>
-  <p class="tiny faint" style="margin-top:24px">Error {{ status }}</p>
+  <p class="tiny faint u-mt-6">Error {{ status }}</p>
 </section>
 {% endblock %}

@@ -323,12 +323,14 @@ def batch_page(
     issue: Annotated[str, Query(max_length=40)] = "",
     view: Literal["table", "board"] = "table",
     trade: Annotated[list[str] | None, Query(max_length=40)] = None,
+    owner: Annotated[str, Query(max_length=40)] = "",
 ) -> Response:
     trade = trade or []
     batch = _batch_or_404(db, batch_id)
     cp = customer_table.load_page(
         db, scope=[Customer.batch_id == batch.id], base_url=f"/batches/{batch.id}",
         q=q, show=show, sort=sort, page=page, issue=issue, trade=trade, view=view,
+        owner=owner, me=ctx.user_id,
     )  # fmt: skip
     board = customer_table.load_board(db, batch_id=batch.id) if view == "board" else None
     status_counts = Counter(

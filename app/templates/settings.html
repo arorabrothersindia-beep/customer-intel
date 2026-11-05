@@ -46,7 +46,7 @@
 
     <div class="usage-history">
       <div class="usage-head">
-        <div class="row" style="gap:10px"><h3 class="subtitle" id="usage-title">Usage history</h3><a class="chip-link" href="/admin/costs?days={{ days }}">View all</a></div>
+        <div class="row u-gap-3"><h3 class="subtitle" id="usage-title">Usage history</h3><a class="chip-link" href="/admin/costs?days={{ days }}">View all</a></div>
         <nav class="segmented" aria-label="History period">
           {% for d in periods %}<a href="/admin/settings?days={{ d }}#usage-title" {% if days == d %}aria-current="page"{% endif %}>{{ d }} days</a>{% endfor %}
         </nav>
@@ -89,7 +89,7 @@
       <label class="field"><span>Monthly budget (₹)</span>
         <input id="budget" name="monthly_budget_inr" value="{{ tenant.monthly_budget_inr }}" inputmode="decimal">
         <span class="hint">0 means no limit. You're warned at 80%; research pauses at 100%.</span></label>
-      <label class="field" style="margin-bottom:0"><span>Most to spend on one customer (₹)</span>
+      <label class="field u-mb-0"><span>Most to spend on one customer (₹)</span>
         <input id="cap" name="per_customer_cap_inr" value="{{ s.per_customer_cap_inr or '' }}" inputmode="decimal" placeholder="{{ default_cap if default_cap else '15' }}">
         <span class="hint">Leave empty for the default of {{ (default_cap if default_cap else 15)|inr(0) }}.</span></label>
     </div>
@@ -100,8 +100,8 @@
     <p class="small muted">Turn a source off to stop using it. Sources are tried in the order shown, and a source without credentials stays off.</p>
     <ul class="list">
       {% for p, adapters in platform_adapters.items() %}
-      <li style="align-items:flex-start;flex-wrap:wrap">
-        <span class="primary" style="min-width:110px;padding-top:2px">{{ p|capitalize }}</span>
+      <li class="u-items-start u-wrap">
+        <span class="primary u-pt-1" style="min-width:110px">{{ p|capitalize }}</span>
         <span class="grow stack" style="min-width:220px">
           {% for a in adapters %}
           <label class="check"><input type="checkbox" class="switch" name="src_{{ p }}_{{ a }}" {% if a not in s.disabled_sources.get(p, []) %}checked{% endif %}> {{ a.replace("_", " ")|capitalize }}</label>
@@ -120,9 +120,9 @@
     <div class="section-head"><h2 id="ret-title" class="title">Keep data for</h2></div>
     <div class="tile">
       <div class="grid-3">
-        <label class="field" style="margin:0"><span>Reports and facts</span><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric"><span class="hint">days</span></label>
-        <label class="field" style="margin:0"><span>Social posts</span><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric"><span class="hint">days</span></label>
-        <label class="field" style="margin:0"><span>Website text</span><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field u-m-0"><span>Reports and facts</span><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field u-m-0"><span>Social posts</span><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field u-m-0"><span>Website text</span><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric"><span class="hint">days</span></label>
       </div>
     </div>
   </section>

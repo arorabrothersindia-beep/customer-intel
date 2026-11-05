@@ -12,9 +12,9 @@
 {% block content %}
 <p class="crumbs"><a href="/batches">Lists</a> / {{ batch.file_name }}</p>
 <header class="list-head intro">
-  <div style="min-width:0">
+  <div class="u-minw-0">
     <div class="title-row"><h1>{{ batch.file_name }}</h1>{{ ui.research_badge(batch.research_status) }}</div>
-    <p class="small muted" style="margin:6px 0 0">{{ "{:,}".format(batch.row_count) }} customer{{ "s" if batch.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(batch.created_at, time=false) }}{% if uploader %} by {{ uploader }}{% endif %}{% if finished.total %}<span class="sep">, </span>{{ (spent)|inr(2) }} spent{% if ready_n %}, {{ (spent / finished.total)|inr(2) }} per customer{% endif %}{% endif %}</p>
+    <p class="small muted u-mt-2 u-mb-0 u-mx-0">{{ "{:,}".format(batch.row_count) }} customer{{ "s" if batch.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(batch.created_at, time=false) }}{% if uploader %} by {{ uploader }}{% endif %}{% if finished.total %}<span class="sep">, </span>{{ (spent)|inr(2) }} spent{% if ready_n %}, {{ (spent / finished.total)|inr(2) }} per customer{% endif %}{% endif %}</p>
   </div>
   {% if can_edit %}
   <div class="actions">
@@ -45,17 +45,17 @@
 
 <section id="research" class="card run-panel" aria-labelledby="research-title"{% if batch.research_status == "running" %} data-progress-url="/batches/{{ batch.id }}/progress" data-finished="{{ finished.n }}"{% endif %}>
   <h2 id="research-title" class="visually-hidden">Research</h2>
-  <div class="with-side" style="gap:28px">
+  <div class="with-side u-gap-7">
     <div class="main" style="flex-basis:420px">
       {% if finished.total %}
       {% if batch.research_status == "running" %}
       {% set first = working[0] if working else none %}
       <p class="run-now" data-progress-now><span class="run-now-line">{% if first %}<b>{{ ui.stage(first[0]) }}</b><span class="run-now-name">{{ first[1].company_name or "a customer" }}</span>{% else %}<b>Starting the next customer</b>{% endif %}</span></p>
-      <p class="tiny muted" style="margin:2px 0 0">Usually 1 to 2 minutes a customer</p>
+      <p class="tiny muted u-mt-1 u-mb-0 u-mx-0">Usually 1 to 2 minutes a customer</p>
       {% else %}
-      <p class="small" style="margin:0;font-weight:600;color:var(--ink-2)">{% if batch.research_status == "paused" %}Paused{% elif batch.research_status == "cancelled" %}Cancelled{% else %}Research finished{% endif %}</p>
+      <p class="small u-m-0 u-fw-600 u-text-ink-2">{% if batch.research_status == "paused" %}Paused{% elif batch.research_status == "cancelled" %}Cancelled{% else %}Research finished{% endif %}</p>
       {% endif %}
-      <div class="row" style="justify-content:space-between;align-items:flex-end;gap:20px">
+      <div class="row u-justify-between u-items-end u-gap-5">
         <p class="headline-num"><span data-progress-count>{{ finished.n }}</span> <small>of {{ finished.total }} done</small></p>
         <div class="figures">
           {% if minutes_left %}<p class="small muted">Time left<b class="ink">about {{ minutes_left }} min</b></p>{% endif %}
@@ -66,19 +66,19 @@
         <i class="ready" data-seg="ready" style="width: {{ (100 * ready_n / finished.total)|round(1) }}%"></i><i class="review" data-seg="review" style="width: {{ (100 * needs_review / finished.total)|round(1) }}%"></i>
       </div>
       <div class="legend">
-        <span><i style="background:var(--success)"></i><span data-count="ready">{{ ready_n }}</span>&nbsp;briefings ready</span>
-        <span><i style="background:var(--warning)"></i><span data-count="review">{{ needs_review }}</span>&nbsp;waiting for your decision</span>
-        <span><i style="background:var(--border-strong)"></i><span data-count="todo">{{ finished.total - finished.n }}</span>&nbsp;still to do</span>
+        <span><i class="u-bg-success"></i><span data-count="ready">{{ ready_n }}</span>&nbsp;briefings ready</span>
+        <span><i class="u-bg-warning"></i><span data-count="review">{{ needs_review }}</span>&nbsp;waiting for your decision</span>
+        <span><i class="u-bg-border-strong"></i><span data-count="todo">{{ finished.total - finished.n }}</span>&nbsp;still to do</span>
       </div>
       <p class="visually-hidden" role="status" aria-atomic="true" data-progress-text>{{ finished.n }} of {{ finished.total }} customers researched, {{ (spent)|inr(2) }} spent</p>
-      <div class="notice info" data-progress-new hidden style="margin:16px 0 0"><p><span data-progress-new-text></span> <button type="button" class="textlink" data-progress-reload>Show them</button></p></div>
+      <div class="notice info u-mt-4 u-mb-0 u-mx-0" data-progress-new hidden><p><span data-progress-new-text></span> <button type="button" class="textlink" data-progress-reload>Show them</button></p></div>
       {% elif batch.status == "imported" %}
       <h3 class="title">{{ "{:,}".format(not_yet_researched) }} customer{{ "s are" if not_yet_researched != 1 else " is" }} ready to research</h3>
-      <p class="muted" style="margin:8px 0 0">Research finds each website and social profile, reads recent posts, checks every fact against its source, and writes a briefing ranked by fit.</p>
+      <p class="muted u-mt-2 u-mb-0 u-mx-0">Research finds each website and social profile, reads recent posts, checks every fact against its source, and writes a briefing ranked by fit.</p>
       {% endif %}
-      {% if batch.research_note %}<div style="margin-top:16px">{{ ui.notice(batch.research_note, "warning") }}</div>{% endif %}
+      {% if batch.research_note %}<div class="u-mt-4">{{ ui.notice(batch.research_note, "warning") }}</div>{% endif %}
       {% if failed_count and can_edit and batch.research_status != "running" %}
-      <form method="post" action="/batches/{{ batch.id }}/research" style="margin-top:14px" data-busy="Queuing…">
+      <form class="u-mt-4" method="post" action="/batches/{{ batch.id }}/research" data-busy="Queuing…">
         {{ ui.csrf() }}<input type="hidden" name="action" value="retry">
         <button class="btn small quiet">{{ ui.icon("refresh") }}Try {{ failed_count }} failed customer{{ "s" if failed_count != 1 }} again</button>
       </form>
@@ -106,7 +106,7 @@
         <button class="btn accent large block">{{ ui.icon("play") }}Start research on {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</button>
       </form>
       {% elif batch.research_status in ("running", "paused") %}
-      <div class="row" style="justify-content:flex-end">
+      <div class="row u-justify-end">
         {% if batch.research_status == "running" %}
         <form class="inline" method="post" action="/batches/{{ batch.id }}/research">{{ ui.csrf() }}<input type="hidden" name="action" value="pause"><button class="btn quiet">{{ ui.icon("pause") }}Pause</button></form>
         {% elif not limit_reached %}
@@ -114,9 +114,9 @@
         {% endif %}
         <form class="inline" method="post" action="/batches/{{ batch.id }}/research" data-confirm="Cancel research for the customers not done yet? Finished reports are kept.">{{ ui.csrf() }}<input type="hidden" name="action" value="cancel"><button class="btn danger-text">Cancel</button></form>
       </div>
-      {% if batch.research_status == "running" %}<p class="tiny muted" style="text-align:right;margin-top:10px">Progress updates live.</p>{% endif %}
+      {% if batch.research_status == "running" %}<p class="tiny muted u-text-right u-mt-3">Progress updates live.</p>{% endif %}
       {% if limit_reached %}
-      <form method="post" action="/batches/{{ batch.id }}/research" style="margin-top:16px" data-busy="Resuming…">
+      <form class="u-mt-4" method="post" action="/batches/{{ batch.id }}/research" data-busy="Resuming…">
         {{ ui.csrf() }}<input type="hidden" name="action" value="resume">
         <label class="field"><span>New spending limit (₹)</span>
           <input id="new-cap" name="budget_cap_inr" inputmode="decimal" required placeholder="More than {{ "%.0f"|format(spent) }}"
@@ -128,7 +128,7 @@
       {% endif %}
       {% if needs_review and batch.research_status == "running" %}
       <div class="inline-note">
-        <p class="small" style="margin:0 0 10px"><b>{{ needs_review }} need{{ "s" if needs_review == 1 }} your decision.</b> We found a website for each but are not sure. They wait; the rest carry on.</p>
+        <p class="small u-mt-0 u-mb-3 u-mx-0"><b>{{ needs_review }} need{{ "s" if needs_review == 1 }} your decision.</b> We found a website for each but are not sure. They wait; the rest carry on.</p>
         <a class="btn small secondary block" href="/review/websites">Decide now</a>
       </div>
       {% endif %}
@@ -137,9 +137,9 @@
   </div>
 
   {% if working %}
-  <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--hairline-soft)">
+  <div class="u-mt-6 u-pt-5" style="border-top:1px solid var(--hairline-soft)">
     <h3 class="subtitle">Working on now</h3>
-    <p class="small muted" style="margin:4px 0 6px">Each customer goes through four steps. Finished briefings open straight away.</p>
+    <p class="small muted u-mt-1 u-mb-2 u-mx-0">Each customer goes through four steps. Finished briefings open straight away.</p>
     <ul class="working">
       {% for run, c in working %}
       <li><b>{{ c.company_name or "(no company name)" }}</b>{{ ui.step_chips(run) }}<span class="what">{{ ui.stage(run) }}</span></li>
@@ -160,7 +160,7 @@
   {% if board %}
   <div class="board">
     <section class="col" aria-labelledby="col-research">
-      <h2 id="col-research"><span class="swatch" style="background:var(--accent)"></span>{{ "Researching" if batch.research_status == "running" else "Not researched yet" }}<span class="count">{{ board.to_research.total }}</span></h2>
+      <h2 id="col-research"><span class="swatch u-bg-accent"></span>{{ "Researching" if batch.research_status == "running" else "Not researched yet" }}<span class="count">{{ board.to_research.total }}</span></h2>
       {% for c in board.to_research.customers %}{% set run = board.latest_runs.get(c.id) %}
       <div class="kcard">
         <b>{{ c.company_name or "(no company name)" }}</b>
@@ -168,36 +168,36 @@
         {% set at = ui.step_index(run)|int %}
         <span class="steps-mini" aria-hidden="true">{% for i in range(4) %}<i class="{{ 'on' if run and (i < at or (i == at and run.status == 'running')) }}"></i>{% endfor %}</span>
       </div>
-      {% else %}<p class="small muted" style="margin:4px">Nothing waiting.</p>{% endfor %}
+      {% else %}<p class="small muted u-m-1">Nothing waiting.</p>{% endfor %}
       {% if board.to_research.total > board.to_research.customers|length %}<a class="small" href="{{ cp.link(view='table', show='not_started', page=1) }}">Show all {{ board.to_research.total }}</a>{% endif %}
     </section>
     <section class="col attention" aria-labelledby="col-decide">
-      <h2 id="col-decide"><span class="swatch" style="background:var(--warning)"></span>Needs your decision<span class="count">{{ board.decide.total }}</span></h2>
+      <h2 id="col-decide"><span class="swatch u-bg-warning"></span>Needs your decision<span class="count">{{ board.decide.total }}</span></h2>
       {% for c in board.decide.customers %}
       <a class="kcard" href="/review/websites">
         <b>{{ c.company_name or "(no company name)" }}</b>
         <span class="why">{% if c.resolved_website %}Is <b>{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</b> their website?{% else %}No website found. Do you know it?{% endif %}</span>
-        {% if c.website_confidence is not none %}<span style="display:block;margin-top:10px">{{ ui.badge((100 * c.website_confidence)|round|int ~ "% match", "orange") }}</span>{% endif %}
+        {% if c.website_confidence is not none %}<span class="u-block u-mt-3">{{ ui.badge((100 * c.website_confidence)|round|int ~ "% match", "orange") }}</span>{% endif %}
       </a>
-      {% else %}<p class="small muted" style="margin:4px">Nothing waiting on you.</p>{% endfor %}
+      {% else %}<p class="small muted u-m-1">Nothing waiting on you.</p>{% endfor %}
     </section>
     <section class="col" aria-labelledby="col-ready" style="grid-column: span 2">
-      <h2 id="col-ready"><span class="swatch" style="background:var(--success)"></span>Ready to call, best fit first<span class="count">{{ board.ready.total }}</span></h2>
-      <div class="board" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px">
+      <h2 id="col-ready"><span class="swatch u-bg-success"></span>Ready to call, best fit first<span class="count">{{ board.ready.total }}</span></h2>
+      <div class="board u-gap-3" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr))">
         {% for c in board.ready.customers %}
         <a class="kcard" href="/customers/{{ c.id }}/report">
           <span class="top"><b>{{ c.company_name or "(no company name)" }}</b>{% if c.priority_score is not none %}<span class="score">{{ c.priority_score }}</span>{% endif %}</span>
           <span class="meta">{{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}</span>
           {% set why = ui.fit_reasons(c.priority_parts) %}{% if why|trim %}<span class="why">{{ why }}</span>{% endif %}
-          <span style="display:block;margin-top:10px">{% if c.website_status == "confirmed" %}{{ ui.badge("Website confirmed", "green") }}{% else %}{{ ui.badge("From your record only") }}{% endif %}</span>
+          <span class="u-block u-mt-3">{% if c.website_status == "confirmed" %}{{ ui.badge("Website confirmed", "green") }}{% else %}{{ ui.badge("From your record only") }}{% endif %}</span>
         </a>
-        {% else %}<p class="small muted" style="margin:4px">No briefings yet.</p>{% endfor %}
+        {% else %}<p class="small muted u-m-1">No briefings yet.</p>{% endfor %}
       </div>
       {% if board.ready.total > board.ready.customers|length %}<a class="small" href="{{ cp.link(view='table', show='reports', page=1) }}">Show all {{ board.ready.total }}</a>{% endif %}
     </section>
   </div>
   {% if board.no_briefing or board.needs_fix %}
-  <p class="small muted" style="margin-top:14px">
+  <p class="small muted u-mt-4">
     {% if board.no_briefing %}{{ board.no_briefing }} customer{{ "s have" if board.no_briefing != 1 else " has" }} no briefing (failed, cancelled or website rejected). <a href="{{ cp.link(view='table', show='failed', page=1) }}">See them</a>{% endif %}
     {% if board.needs_fix %} {{ board.needs_fix }} need{{ "s" if board.needs_fix == 1 }} fixing before research. <a href="{{ cp.link(view='table', show='needs_fix', page=1) }}">See them</a>{% endif %}
   </p>
@@ -206,7 +206,7 @@
   {% set search_action = "/batches/" ~ batch.id ~ "#customers" %}{% set show_list = false %}{% set show_row = true %}{% set bulk_next = cp.link() %}
   {% include "_customer_table.html" %}
   {% endif %}
-  <p class="tiny muted" style="margin-top:10px">Contact details stay in the encrypted vault and show only on a report, when asked for.</p>
+  <p class="tiny muted u-mt-3">Contact details stay in the encrypted vault and show only on a report, when asked for.</p>
 </section>
 
 {% if duplicates or issue_counts or rejected %}
@@ -228,19 +228,19 @@
         <ul class="list">
           {% for d in duplicates %}
           {% set a = by_id[d.customer_a_id] %}{% set b = by_id[d.customer_b_id] %}
-          <li style="flex-wrap:wrap">
+          <li class="u-wrap">
             <div class="dup-compare">
               {% for x in (a, b) %}
               <div>
                 <span class="primary">{{ x.company_name or "(no company)" }}</span>
-                <span class="small muted" style="display:block">Row {{ x.source_row }}<span class="sep">, </span>{{ place(x) or "no location" }}</span>
-                <span class="small muted" style="display:block">{{ x.business_domain or x.website_url or "no website" }}<span class="sep">, </span>quality {{ x.quality_score }}</span>
+                <span class="small muted u-block">Row {{ x.source_row }}<span class="sep">, </span>{{ place(x) or "no location" }}</span>
+                <span class="small muted u-block">{{ x.business_domain or x.website_url or "no website" }}<span class="sep">, </span>quality {{ x.quality_score }}</span>
               </div>
               {% endfor %}
-              <p class="tiny muted" style="grid-column:1/-1;margin:0">Same {{ d.reasons.replace(",", ", ") }}</p>
+              <p class="tiny muted u-col-full u-m-0">Same {{ d.reasons.replace(",", ", ") }}</p>
             </div>
             {% if can_edit %}
-            <span class="row" style="gap:6px">
+            <span class="row u-gap-2">
               {% for keep, label in ((a.id, "Keep row " ~ a.source_row), (b.id, "Keep row " ~ b.source_row)) %}
               <form class="inline" method="post" action="/duplicates/{{ d.id }}" data-confirm="Merge these two records? The other one is skipped from research.">{{ ui.csrf() }}<input type="hidden" name="action" value="merge"><input type="hidden" name="keep" value="{{ keep }}"><button class="btn small secondary">{{ label }}</button></form>
               {% endfor %}
@@ -266,7 +266,7 @@
           {% for code, severity, count in issue_counts %}
           <li><a class="grow" href="{{ cp.link(issue=code, show='all', q='', page=1, view='table') }}">{{ ui.humanize(code) }}</a>
             {{ ui.badge({"blocker": "Blocks research", "warning": "Warning", "info": "Note"}.get(severity, severity), {"blocker": "red", "warning": "orange"}.get(severity, "")) }}
-            <span class="num muted" style="min-width:40px;text-align:right">{{ count }}</span></li>
+            <span class="num muted u-text-right" style="min-width:40px">{{ count }}</span></li>
           {% endfor %}
         </ul>
       </div>

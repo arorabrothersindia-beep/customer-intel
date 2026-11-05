@@ -6,7 +6,7 @@
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 {% set base = "/review/websites" %}{% if total or batch %}{% include "_review_paging.html" %}{% endif %}
 {% if customers %}
-<p class="small muted" style="margin-bottom:16px">First the customers with a likely website we are not sure about: research for them waits for your answer. After them come customers we found no website for; they already have a briefing from your record, and pasting their website adds a full one.
+<p class="small muted u-mb-4">First the customers with a likely website we are not sure about: research for them waits for your answer. After them come customers we found no website for; they already have a briefing from your record, and pasting their website adds a full one.
   <span class="kbd-hint">Keys: <kbd>J</kbd>/<kbd>K</kbd> move, <kbd>A</kbd> yes, <kbd>R</kbd> no.</span></p>
 {% set here = base ~ "?" ~ (("page=" ~ page ~ "&") if page > 1 else "") ~ (("batch=" ~ batch) if batch else "") %}
 <div class="review-layout">
@@ -37,14 +37,14 @@
           </dl>
         </div>
         <div class="panel found">
-          <div class="row" style="justify-content:space-between">
-            <h3 class="eyebrow" style="margin:0">What we found</h3>
+          <div class="row u-justify-between">
+            <h3 class="eyebrow u-m-0">What we found</h3>
             {% if c.resolved_website and c.website_confidence is not none %}{{ ui.badge((100 * c.website_confidence)|round|int ~ "% match", "orange" if c.website_confidence < 0.8 else "green") }}{% endif %}
           </div>
           {% if c.resolved_website %}
           <a class="candidate" href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }} {{ ui.icon("external") }}</a>
-          <p class="tiny muted" style="margin:2px 0 10px">{{ {"search": "Found by Google search", "email": "From the customer's business email", "supplied": "From your spreadsheet", "manual": "Entered by your team"}.get(c.website_source, "Found during research") }}<span class="sep">, </span>opens in a new tab</p>
-          {% if s.get("site_name") %}<p class="why" style="margin-bottom:6px">The site calls itself “{{ s.site_name }}”.</p>{% endif %}
+          <p class="tiny muted u-mt-1 u-mb-3 u-mx-0">{{ {"search": "Found by Google search", "email": "From the customer's business email", "supplied": "From your spreadsheet", "manual": "Entered by your team"}.get(c.website_source, "Found during research") }}<span class="sep">, </span>opens in a new tab</p>
+          {% if s.get("site_name") %}<p class="why u-mb-2">The site calls itself “{{ s.site_name }}”.</p>{% endif %}
           {% else %}
           <p class="candidate muted">No website found</p>
           {% endif %}
@@ -80,12 +80,12 @@
         <form method="post" action="/review/websites/{{ c.id }}" class="set-url">
           {{ ui.csrf() }}<input type="hidden" name="action" value="set_url"><input type="hidden" name="next" value="{{ next_url }}">
           <label for="u-{{ c.id }}">{{ "Know the right website? Paste it instead" if c.resolved_website else "Know the website? Paste it here" }}</label>
-          <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+          <div class="row u-mt-2 u-nowrap">
             <input id="u-{{ c.id }}" name="url" type="url" placeholder="https://" required>
             <button class="btn secondary">Use this website</button>
           </div>
         </form>
-        {% if c.resolved_website %}<p class="tiny muted" style="margin:10px 0 0">“No” keeps a briefing built from your record only. You can change the website later with Edit details on the customer’s row.</p>{% endif %}
+        {% if c.resolved_website %}<p class="tiny muted u-mt-3 u-mb-0 u-mx-0">“No” keeps a briefing built from your record only. You can change the website later with Edit details on the customer’s row.</p>{% endif %}
       </div>
     </article>
     {% endfor %}

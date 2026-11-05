@@ -8,7 +8,7 @@
   <p class="lede">How often your team agrees with what the research decided, and where it falls short. Every figure comes from decisions and records already in the app.</p>
 </header>
 
-<nav class="segmented" aria-label="Period" style="margin-bottom:20px">
+<nav class="segmented u-mb-5" aria-label="Period">
   {% for d in periods %}<a href="/admin/quality?days={{ d }}" {% if d == q.days %}aria-current="page"{% endif %}>Last {{ d }} days</a>{% endfor %}
 </nav>
 
@@ -34,7 +34,7 @@
     <span class="kpi-note">{{ q.in_review }} waiting in Review, {{ q.no_site }} with no site found</span>
   </div>
 </section>
-<p class="small muted" style="margin-top:12px">"Kept" is a person confirming the site the research found. When it falls, the website rules are worth a look; a new benchmark from these decisions: <code>python -m tests.eval.from_reviews</code>.</p>
+<p class="small muted u-mt-3">"Kept" is a person confirming the site the research found. When it falls, the website rules are worth a look; a new benchmark from these decisions: <code>python -m tests.eval.from_reviews</code>.</p>
 
 <section class="section" aria-labelledby="model-title">
   <div class="section-head"><h2 id="model-title" class="title">Language model answers</h2></div>

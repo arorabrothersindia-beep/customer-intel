@@ -5,14 +5,14 @@
 {% block page_class %}narrow{% endblock %}
 {% block content %}
 <header class="page-head intro">
-  <p class="small muted" style="margin:0 0 8px"><a href="{{ back }}">{{ batch.file_name if batch else "List" }}</a><span class="sep">, </span>row {{ customer.source_row }}</p>
-  <h1 class="headline">Fix customer details</h1>
+  <p class="small muted u-mt-0 u-mb-2 u-mx-0"><a href="{{ back }}">{{ batch.file_name if batch else "List" }}</a><span class="sep">, </span>row {{ customer.source_row }}</p>
+  <h1 class="display">Fix customer details</h1>
   <p class="lede">Correct what's wrong here instead of re-uploading the spreadsheet. Data quality and issues are rechecked when you save.</p>
 </header>
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 {% if issues %}
-<section class="tile compact" style="margin-bottom:20px" aria-labelledby="issues-title">
-  <h2 id="issues-title" class="subtitle" style="margin-bottom:8px">What needs fixing</h2>
+<section class="tile compact u-mb-5" aria-labelledby="issues-title">
+  <h2 id="issues-title" class="subtitle u-mb-2">What needs fixing</h2>
   <ul class="gaps">{% for i in issues %}<li>{{ ui.icon("alert" if i.severity == "blocker" else "info") }}<span>{{ i.suggestion }}</span></li>{% endfor %}</ul>
 </section>
 {% endif %}

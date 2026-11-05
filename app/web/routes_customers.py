@@ -1,5 +1,6 @@
 import datetime as dt
 import uuid
+from collections.abc import Sequence
 from typing import Annotated, Literal
 from urllib.parse import quote
 
@@ -23,6 +24,7 @@ from app.web import (
     insights,
     notifications,
     onboarding,
+    owners,
     saved_views,
     team_reports,
 )
@@ -97,6 +99,50 @@ def features_page(request: Request, db: Db, ctx: Auth) -> Response:
     )
 
 
+def _owner_id(value: str) -> uuid.UUID | None:
+    if value in ("", "none"):
+        return None
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Choose a person") from None
+
+
+def _assign(
+    db: Db,
+    ctx: AuthContext,
+    customers: Sequence[Customer],
+    owner: str,
+    back: str,
+    ip: str | None,
+) -> Response:
+    owner_id = _owner_id(owner)
+    try:
+        n = owners.assign(db, list(customers), owner_id, by=ctx.user_id, ip=ip)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    db.commit()
+    return RedirectResponse(
+        with_done(back, "assigned" if owner_id else "unassigned", n), status_code=303
+    )  # fmt: skip
+
+
+@router.post("/customers/{customer_id}/owner", dependencies=[Csrf])
+def set_owner(
+    request: Request,
+    db: Db,
+    ctx: Lead,
+    customer_id: uuid.UUID,
+    owner: Annotated[str, Form(max_length=40)] = "",
+    next: Annotated[str, Form(max_length=2000)] = "/customers",
+) -> Response:
+    """Give one customer to a person, or unassign it (D82)."""
+    customer = db.get(Customer, customer_id)
+    if customer is None:
+        raise HTTPException(status_code=404)
+    return _assign(db, ctx, [customer], owner, safe_next(next, "/customers"), client_ip(request))
+
+
 @router.get("/lookup")
 def lookup(
     db: Db, ctx: Auth, q: Annotated[str, Query(min_length=1, max_length=100)]
@@ -148,6 +194,7 @@ def queue_page(
     state: Annotated[str, Query(max_length=8)] = "",
     fresh: bool = False,
     now: bool = False,
+    whose: Annotated[str, Query(max_length=10)] = "",
 ) -> Response:
     """Who to call next: follow-ups due first, then customers with a briefing, best fit first.
     Customers called recently wait until they are due again (D70)."""
@@ -155,9 +202,12 @@ def queue_page(
     filters = call_queue.QueueFilters(
         segment=segment, min_fit=fit, state=state, fresh=fresh, now=now
     )
+    whose = whose if whose in ("mine", "all") else ("all" if staff else "mine")
     queue = call_queue.load_queue(
-        db, list_id=list_id, page=page, for_staff=staff, show_all=show_all, filters=filters
-    )
+        db, list_id=list_id, page=page, for_staff=staff, show_all=show_all, filters=filters,
+        owner=ctx.user_id if whose == "mine" else None,
+    )  # fmt: skip
+    queue.whose = whose
     spent = month_spent(db, ctx.tenant_id) if staff else None
     return render(
         request, "queue.html", ctx, queue=queue, staff=staff, month_spent=spent,
@@ -177,11 +227,13 @@ def customers_page(
     page: Annotated[int, Query(ge=1)] = 1,
     issue: Annotated[str, Query(max_length=40)] = "",
     trade: Annotated[list[str] | None, Query(max_length=40)] = None,
+    owner: Annotated[str, Query(max_length=40)] = "",
 ) -> Response:
     trade = trade or []
     cp = customer_table.load_page(
         db, scope=[Customer.status != "merged"], base_url="/customers", anchor="",
-        q=q, show=show, sort=sort, page=page, issue=issue, trade=trade,
+        q=q, show=show, sort=sort, page=page, issue=issue, trade=trade, owner=owner,
+        me=ctx.user_id,
     )  # fmt: skip
     return render(
         request, "customers.html", ctx, cp=cp, can_edit=ctx.role in ("admin", "lead"),
@@ -199,11 +251,19 @@ def export_filtered(
     issue: Annotated[str, Query(max_length=40)] = "",
     trade: Annotated[list[str] | None, Query(max_length=40)] = None,
     list_id: Annotated[uuid.UUID | None, Query(alias="list")] = None,
+    owner: Annotated[str, Query(max_length=40)] = "",
 ) -> Response:
     """Every customer the table's filters match, not only the page on screen (D80)."""
     scope = [Customer.batch_id == list_id] if list_id else [Customer.status != "merged"]
     ids = customer_table.matching_ids(
-        db, scope=scope, q=q, show=show, issue=issue, trade=trade or []
+        db,
+        scope=scope,
+        q=q,
+        show=show,
+        issue=issue,
+        trade=trade or [],
+        owner=owner,
+        me=ctx.user_id,
     )
     rows = batch_rows(db, None, str(request.base_url).rstrip("/"), ids)
     db.commit()
@@ -269,9 +329,10 @@ def bulk_action(
     request: Request,
     db: Db,
     ctx: Lead,
-    action: Annotated[Literal["research", "rewrite", "export", "erase"], Form()],
+    action: Annotated[Literal["research", "rewrite", "export", "erase", "assign"], Form()],
     customer_ids: Annotated[list[uuid.UUID], Form()] = [],  # noqa: B006  (FastAPI form default)
     next: Annotated[str, Form(max_length=2000)] = "/customers",
+    owner: Annotated[str, Form(max_length=40)] = "",
 ) -> Response:
     back = safe_next(next, "/customers")
     if not customer_ids:
@@ -282,6 +343,8 @@ def bulk_action(
         )
     customers = db.scalars(select(Customer).where(Customer.id.in_(customer_ids))).all()
     ip = client_ip(request)
+    if action == "assign":
+        return _assign(db, ctx, customers, owner, back, ip)
     if action == "export":
         rows = batch_rows(db, None, str(request.base_url).rstrip("/"), [c.id for c in customers])
         db.commit()

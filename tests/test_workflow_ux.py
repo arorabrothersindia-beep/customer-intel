@@ -11,9 +11,14 @@ from sqlalchemy import select
 
 from app.calls import follow_up_presets
 from app.db.session import system_session
-from app.models import Claim, Customer, ResearchRun, Tenant
+from app.models import Claim, Customer, ResearchRun, Tenant, User
 from tests.factories import add_user, seed_tenant
-from tests.test_calls import _csrf, briefed, signed_in  # pyright: ignore[reportPrivateUsage]
+from tests.test_calls import (
+    _csrf,  # pyright: ignore[reportPrivateUsage]
+    briefed,
+    post_call,
+    signed_in,
+)
 
 pytestmark = pytest.mark.usefixtures("db_clean")
 
@@ -296,3 +301,71 @@ def test_reports_count_calls_customers_and_fit_bands() -> None:
     assert "pipeline-by-fit-last-30-days" in sheet.headers["content-disposition"]
     assert admin.get("/reports/nothing.xlsx").status_code == 404
     assert signed_in("rep@a.test").get("/reports").status_code == 403
+
+
+def test_assigning_customers_scopes_the_queue_and_claims_on_first_call() -> None:
+    """D82: leads assign customers; a rep's queue holds their own and unassigned customers;
+    the first rep to call an unassigned customer becomes its owner."""
+    seed = seed_tenant("A", "a@a.test")
+    priya = add_user(seed, "priya@a.test", "rep")
+    ravi_id = add_user(seed, "ravi@a.test", "rep")
+    first, second, third = briefed(seed, 3)
+    admin = signed_in(seed.admin_email)
+    token = _csrf(admin, "/customers")
+
+    moved = admin.post("/customers/bulk", data={
+        "csrf_token": token, "action": "assign", "owner": str(priya),
+        "customer_ids": [str(first), str(second)], "next": "/customers",
+    })  # fmt: skip
+    assert moved.headers["location"] == "/customers?done=assigned&n=2"
+    page = admin.get(f"/customers?owner={priya}").text
+    assert "1 to 2 of 2" in page
+    assert "Unassigned</span>" not in page  # both are Priya's
+    assert "1 to 1 of 1" in admin.get("/customers?owner=none").text
+
+    ravi = signed_in("ravi@a.test")
+    queue = ravi.get("/queue").text
+    assert f"/customers/{third}/" in queue  # unassigned: anyone's to call
+    assert f"/customers/{first}/" not in queue  # Priya's
+    assert f"/customers/{first}/" in ravi.get("/queue?whose=all").text
+    assert '<option value="0">Any fit</option>' in queue  # a blank fit was a 422 on submit
+    assert ravi.get("/queue?segment=&fit=0&state=&whose=mine").status_code == 200
+
+    post_call(ravi, third, outcome="voicemail")  # first call on an unassigned customer
+    with system_session() as db:
+        customer = db.get(Customer, third)
+        assert customer is not None
+        assert customer.owner_id == ravi_id  # now Ravi's
+
+    one = admin.post(f"/customers/{third}/owner", data={"csrf_token": token, "owner": "none"})
+    assert one.headers["location"] == "/customers?done=unassigned&n=1"
+    rep_token = _csrf(ravi, "/queue")
+    rep_try = ravi.post(
+        f"/customers/{third}/owner", data={"csrf_token": rep_token, "owner": "none"}
+    )
+    assert rep_try.status_code == 403
+    with system_session() as db:
+        user = db.get(User, priya)
+        assert user is not None
+        user.active = False
+        db.commit()
+    refused = admin.post(
+        f"/customers/{third}/owner", data={"csrf_token": token, "owner": str(priya)}
+    )
+    assert refused.status_code == 400  # an inactive person can't be given customers
+
+
+def test_only_leads_get_the_owner_menu_and_views_remember_the_owner_filter() -> None:
+    """D82: the preview's owner menu is for admins and leads; a saved view keeps `owner`."""
+    from app.web.saved_views import clean_query
+
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    (customer,) = briefed(seed, 1)
+    assert (
+        'class="pv-owner"' in signed_in(seed.admin_email).get(f"/customers/{customer}/preview").text
+    )
+    rep_view = signed_in("rep@a.test").get(f"/customers/{customer}/preview").text
+    assert 'class="pv-owner"' not in rep_view
+    assert "Unassigned" in rep_view
+    assert clean_query("owner=me&sort=fit&evil=1") == "owner=me&sort=fit"

@@ -35,6 +35,7 @@ from app.reports.view import (
 from app.research.company_profile import build_profile
 from app.research.jewelry import TRADE_TOPICS, trade_topics
 from app.research.queue import regenerate_report
+from app.web import owners
 from app.web.deps import (
     Auth,
     Cipher,
@@ -160,6 +161,10 @@ def customer_preview(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID
         parts=(customer.priority_parts or {}).get("parts", [])[:4],
         trade=_trade(db, customer, report.run_id if report else None),
         accounts=accounts, last_call=last[0] if last else None, outcomes=calls.OUTCOMES,
+        can_assign=(lead := ctx.role in ("admin", "lead")),
+        people=owners.people(db) if lead else [],
+        owner_name=owners.names(db, [customer.owner_id]).get(customer.owner_id)
+        if customer.owner_id else None,
     )  # fmt: skip
 
 
@@ -250,6 +255,8 @@ def log_call(
             db, customer=customer, user_id=ctx.user_id, outcome=outcome, note=note,
             follow_up_on=when, ip=client_ip(request),
         )  # fmt: skip
+        if ctx.role == "rep":
+            owners.claim(db, customer, ctx.user_id, client_ip(request))
     except ValueError as exc:  # CallLogError, or a malformed date
         db.rollback()
         message = str(exc) if isinstance(exc, calls.CallLogError) else "Enter a valid date"

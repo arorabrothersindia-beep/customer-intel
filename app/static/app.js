@@ -924,6 +924,12 @@
         return;
       }
       sheet.classList.remove("loading");
+      // Loaded after the page: wire its menus, and come back to this list with its filters.
+      const here = window.location.pathname + window.location.search;
+      sheet.querySelectorAll('input[name="next"]').forEach((input) => { input.value = here; });
+      sheet.querySelectorAll("select[data-autosubmit]").forEach((select) => {
+        select.addEventListener("change", () => select.form.submit());
+      });
       sheet.querySelector("[data-sheet-close]")?.focus();
     };
     sheet.addEventListener("click", (event) => {

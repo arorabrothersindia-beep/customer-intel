@@ -33,7 +33,7 @@
   {% endif %}
   <label class="visually-hidden" for="queue-fit">Fit</label>
   <select id="queue-fit" name="fit" class="small-input" data-autosubmit>
-    <option value="">Any fit</option>
+    <option value="0">Any fit</option>
     {% for n in fit_steps %}<option value="{{ n }}" {% if n == f.min_fit %}selected{% endif %}>Fit {{ n }} or more</option>{% endfor %}
   </select>
   {% if queue.states %}
@@ -43,6 +43,11 @@
     {% for s in queue.states %}<option {% if s == f.state|upper %}selected{% endif %}>{{ s }}</option>{% endfor %}
   </select>
   {% endif %}
+  <label class="visually-hidden" for="queue-whose">Whose customers</label>
+  <select id="queue-whose" name="whose" class="small-input" data-autosubmit>
+    <option value="mine" {% if queue.whose == "mine" %}selected{% endif %}>Mine and unassigned</option>
+    <option value="all" {% if queue.whose == "all" %}selected{% endif %}>Everyone's</option>
+  </select>
   <noscript><button class="btn small secondary">Show</button></noscript>
   {% if f.active %}<a class="small" href="{{ queue.link(segment='', fit='', state='', fresh='', now='', page=1) }}">Clear filters</a>{% endif %}
 </form>
@@ -104,7 +109,7 @@
     {% if queue.pages > 1 %}
     <div class="pager">
       <span class="small muted num">{{ "{:,}".format(queue.first) }} to {{ "{:,}".format(queue.last) }} of {{ "{:,}".format(queue.total) }}</span>
-      <nav class="row" aria-label="Pages" style="gap:6px">
+      <nav class="row u-gap-2" aria-label="Pages">
         {% if queue.page > 1 %}<a class="btn small quiet" href="{{ queue.link(page=queue.page - 1) }}" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% endif %}
         <span class="small muted num">Page {{ queue.page }} of {{ queue.pages }}</span>
         {% if queue.page < queue.pages %}<a class="btn small quiet" href="{{ queue.link(page=queue.page + 1) }}" rel="next">Next{{ ui.icon("chevron-right") }}</a>{% endif %}
@@ -125,7 +130,7 @@
     {% if queue.waiting %}
     <section class="card attention">
       <h2 class="subtitle">Needs your decision</h2>
-      <p class="small muted" style="margin:6px 0 12px">We found a likely website but are not sure it is theirs. Confirm it and research continues.</p>
+      <p class="small muted u-mt-2 u-mb-3 u-mx-0">We found a likely website but are not sure it is theirs. Confirm it and research continues.</p>
       <ul class="plain-list small">
         {% for c in queue.waiting %}<li><span class="truncate">{{ c.company_name or "(no company name)" }}</span>{% if c.website_confidence is not none %}<span class="muted num">{{ (100 * c.website_confidence)|round|int }}% match</span>{% endif %}</li>{% endfor %}
       </ul>
@@ -134,15 +139,15 @@
     {% endif %}
     {% if queue.latest %}{% set l = queue.latest %}
     <section class="card">
-      <div class="row" style="justify-content:space-between">
+      <div class="row u-justify-between">
         <h2 class="subtitle">Latest list</h2>{{ ui.research_badge(l.batch.research_status) }}
       </div>
-      <a href="/batches/{{ l.batch.id }}" style="display:block;margin-top:8px;font-weight:500">{{ l.batch.file_name }}</a>
-      <p class="small muted" style="margin:2px 0 12px">{{ l.batch.row_count }} customer{{ "s" if l.batch.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(l.batch.created_at, time=false) }}</p>
+      <a class="u-block u-mt-2 u-fw-500" href="/batches/{{ l.batch.id }}">{{ l.batch.file_name }}</a>
+      <p class="small muted u-mt-1 u-mb-3 u-mx-0">{{ l.batch.row_count }} customer{{ "s" if l.batch.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(l.batch.created_at, time=false) }}</p>
       {% if l.total %}
       <div class="stack-bar" aria-hidden="true"><span class="ready" style="width: {{ (100 * l.ready / l.total)|round(1) }}%"></span><span class="review" style="width: {{ (100 * l.review / l.total)|round(1) }}%"></span></div>
-      <p class="small muted" style="margin:10px 0 0"><b class="ink">{{ l.ready }}</b> ready<span class="sep">, </span><b class="ink">{{ l.review }}</b> to review{% if l.running %}<span class="sep">, </span><b class="ink">{{ l.running }}</b> still running{% endif %}{% if l.other %}<span class="sep">, </span><b class="ink">{{ l.other }}</b> without a briefing{% endif %}</p>
-      {% else %}<p class="small muted" style="margin:0">Research has not started.</p>{% endif %}
+      <p class="small muted u-mt-3 u-mb-0 u-mx-0"><b class="ink">{{ l.ready }}</b> ready<span class="sep">, </span><b class="ink">{{ l.review }}</b> to review{% if l.running %}<span class="sep">, </span><b class="ink">{{ l.running }}</b> still running{% endif %}{% if l.other %}<span class="sep">, </span><b class="ink">{{ l.other }}</b> without a briefing{% endif %}</p>
+      {% else %}<p class="small muted u-m-0">Research has not started.</p>{% endif %}
     </section>
     {% endif %}
     {% if month_spent is not none %}
