@@ -51,6 +51,9 @@ curl -fsS --resolve "$domain:443:127.0.0.1" "https://$domain/healthz/worker" \
 echo
 
 ln -sfn "$rel" "$base/current"
-ls -1dt "$base"/releases/*/ | tail -n +6 | xargs -r rm -rf  # keep 5 releases
+# Keep the 5 newest releases; never the one just made current, whatever its folder name.
+find "$base/releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\0' \
+  | sort -z -rn | tail -z -n +6 | cut -z -d' ' -f2- \
+  | while IFS= read -r -d '' old; do [[ "$old" == "$rel" ]] || rm -rf -- "$old"; done
 docker image prune -f >/dev/null
 echo "Deployed $sha to https://$domain"
