@@ -1,4 +1,4 @@
-# Design: Customer Intelligence
+# Design: Culet
 
 The locked system (D68, D72). Every new screen and every Hallmark run reads this first, and
 screens share it. Change it on purpose; this file is the rule.

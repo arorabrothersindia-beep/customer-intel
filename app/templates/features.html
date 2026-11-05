@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}Features · Customer Intelligence{% endblock %}
+{% block title %}Features · Culet{% endblock %}
 {% set lead = auth.role in ("admin", "lead") %}
 {% set admin = auth.role == "admin" %}
 {% macro feature(icon_name, title, href=none, show_link=true, who=none) -%}

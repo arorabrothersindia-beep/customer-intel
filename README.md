@@ -1,4 +1,4 @@
-# Customer Intelligence
+# Culet
 
 Turns an existing customer list (XLSX/CSV) into evidence-backed intelligence reports: verified website and business social profiles, a business profile where every claim cites its source, ranked opportunities and a pitch.
 

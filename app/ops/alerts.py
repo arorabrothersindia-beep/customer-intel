@@ -243,7 +243,7 @@ def _post(settings: Settings, alert: Alert) -> bool:
     try:
         response = httpx.post(
             settings.alert_webhook_url.get_secret_value(),
-            json={"text": f"[Customer Intelligence] {prefix}: {alert.message}"},
+            json={"text": f"[Culet] {prefix}: {alert.message}"},
             timeout=5.0,
         )
         response.raise_for_status()

@@ -1,4 +1,4 @@
-# Customer Intelligence Tool: Product Requirements Document
+# Culet (formerly Customer Intelligence Tool): Product Requirements Document
 
 Oct 23, 2026 · @Finn
 

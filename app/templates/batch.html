@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}{{ batch.file_name }} · Customer Intelligence{% endblock %}
+{% block title %}{{ batch.file_name }} · Culet{% endblock %}
 {% block crumbs %}{{ ui.crumbs([("/batches", "Lists"), (none, batch.file_name, "sheet")]) }}{% endblock %}
 {% block head %}{% if batch.research_status == "running" %}<noscript><meta http-equiv="refresh" content="15"></noscript>{% endif %}{% endblock %}
 {% set finished = namespace(n=0, total=0) %}

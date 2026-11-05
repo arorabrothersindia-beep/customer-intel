@@ -97,7 +97,7 @@ def test_repeated_provider_failures_open_one_alert_then_resolve(
         resolved = alerts.evaluate(db, settings)
         assert [a.resolved_at is not None for a in resolved] == [True]
         assert db.scalars(select(Alert).where(Alert.resolved_at.is_(None))).all() == []
-    assert posted[1]["text"].startswith("[Customer Intelligence] Resolved")
+    assert posted[1]["text"].startswith("[Culet] Resolved")
 
 
 def test_low_error_ratio_does_not_alert() -> None:

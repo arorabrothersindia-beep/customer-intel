@@ -53,7 +53,7 @@ def create_app() -> FastAPI:
     # Schema and docs are for development; production does not advertise its routes.
     public_docs = settings.app_env != "prod"
     app = FastAPI(
-        title="Customer Intelligence",
+        title="Culet",
         version="0.1.0",
         docs_url="/api/v1/docs" if public_docs else None,
         openapi_url="/api/v1/openapi.json" if public_docs else None,

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}Two-step sign-in · Customer Intelligence{% endblock %}
+{% block title %}Two-step sign-in · Culet{% endblock %}
 {% block main %}
 <div class="auth">
   <div class="auth-box">
-    <div class="brand">{{ ui.mark() }}Customer Intelligence</div>
+    <div class="brand">{{ ui.mark() }}Culet</div>
     <h1>Enter your code</h1>
     <p class="lede">Open your authenticator app and enter the 6-digit code. Lost your phone? Use a recovery code instead.</p>
     {% if error %}{{ ui.notice(error, "error") }}{% endif %}

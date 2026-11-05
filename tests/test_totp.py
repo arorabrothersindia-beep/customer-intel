@@ -35,10 +35,10 @@ def test_verify_accepts_drift_and_rejects_replay() -> None:
 
 def test_secret_uri_and_recovery_codes() -> None:
     secret = totp.new_secret()
-    uri = totp.otpauth_uri(secret, "admin@lgd.test", "Customer Intelligence")
+    uri = totp.otpauth_uri(secret, "admin@lgd.test", "Culet")
 
     assert len(secret) == 32
-    assert uri.startswith("otpauth://totp/Customer%20Intelligence%3Aadmin%40lgd.test?")
+    assert uri.startswith("otpauth://totp/Culet%3Aadmin%40lgd.test?")
     assert f"secret={secret}" in uri
     codes = totp.new_recovery_codes()
     assert len(set(codes)) == 10

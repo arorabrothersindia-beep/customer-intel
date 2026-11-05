@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}Review websites · Customer Intelligence{% endblock %}
+{% block title %}Review websites · Culet{% endblock %}
 {% block content %}
 {% set active = "websites" %}{% include "_review_tabs.html" %}
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}

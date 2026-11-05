@@ -18,4 +18,4 @@ def test_openapi_is_versioned() -> None:
     response = client.get("/api/v1/openapi.json")
 
     assert response.status_code == 200
-    assert response.json()["info"]["title"] == "Customer Intelligence"
+    assert response.json()["info"]["title"] == "Culet"

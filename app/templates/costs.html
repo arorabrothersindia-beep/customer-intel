@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}Costs and failures · Customer Intelligence{% endblock %}
+{% block title %}Costs and failures · Culet{% endblock %}
 {% macro rate(u) -%}
 {% set pct = "%.0f" | format(u.ratio * 100) %}{% if u.errors and u.ratio >= settings.alert_error_ratio %}{{ ui.badge(pct ~ "%", "red") }}{% else %}<span class="num">{{ pct }}%</span>{% endif %}
 {%- endmacro %}

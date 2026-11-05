@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% import "_charts.html" as charts %}
-{% block title %}Dashboard · Customer Intelligence{% endblock %}
+{% block title %}Dashboard · Culet{% endblock %}
 {% block content %}
 {% set d = dash %}
 {% set when = "this week" if d.days == 7 else "in " ~ d.days ~ " days" %}

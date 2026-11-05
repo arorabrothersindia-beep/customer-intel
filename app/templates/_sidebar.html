@@ -6,7 +6,7 @@
 <a class="sb-item" href="{{ href }}" {% if current %}aria-current="page"{% endif %}{% if tip %}{{ help_tip(tip, place="right") }}{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
 {%- endmacro %}
 <nav class="sidebar" id="sidebar" aria-label="Main">
-  <a class="brand" href="{{ home_for(auth.role) }}">{{ ui.mark() }}<span class="sb-label">Customer Intelligence</span></a>
+  <a class="brand" href="{{ home_for(auth.role) }}">{{ ui.mark() }}<span class="sb-label">Culet</span></a>
   <ul class="sb-list">
     {% if auth.role in ("admin", "lead") %}
     <li>{{ item("/dashboard", "dashboard", "Dashboard", path.startswith("/dashboard"), "shell.nav_dashboard") }}</li>
