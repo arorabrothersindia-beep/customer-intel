@@ -15,6 +15,7 @@
     <li>{{ item("/batches", "list", "Lists", path.startswith("/batches")) }}</li>
     <li>{{ item("/customers", "building", "Customers", path.startswith("/customers")) }}</li>
     {% if auth.role in ("admin", "lead") %}
+    <li>{{ item("/reports", "doc", "Reports", path.startswith("/reports")) }}</li>
     <li>{% call item("/review/websites", "inbox", "Review", path.startswith("/review")) %}{% if review_waiting %} <span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span><span class="visually-hidden">, {{ review_waiting }} waiting</span>{% endif %}{% endcall %}</li>
     {% endif %}
     {% if auth.role == "admin" %}

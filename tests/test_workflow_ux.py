@@ -253,3 +253,46 @@ def test_export_downloads_every_filtered_customer() -> None:
     assert sheet.headers["content-type"].startswith("application/vnd.openxmlformats")
     assert 'href="/customers/export.xlsx?trade=bridal"' in admin.get("/customers?trade=bridal").text
     assert signed_in("rep@a.test").get("/customers/export.xlsx").status_code == 403
+
+
+def test_reports_count_calls_customers_and_fit_bands() -> None:
+    """D81: calls by rep with outcomes and reach, research counting customers (not runs),
+    the pipeline by fit band, Excel downloads, leads and admins only."""
+    from app.models import CallLog
+    from app.web.team_reports import build
+
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    first, second, _third = briefed(seed, 3)  # fits 90, 89, 88
+    with system_session() as db:
+        batch_id = db.scalar(select(Customer.batch_id).where(Customer.id == first))
+        db.add(
+            ResearchRun(
+                tenant_id=seed.tenant_id,
+                customer_id=first,
+                batch_id=batch_id,
+                status="done",
+                step="priority",
+            )
+        )  # a second run for the same customer
+        logged = ((first, "meeting"), (second, "voicemail"), (second, "reached"))
+        for customer_id, outcome in logged:
+            db.add(CallLog(tenant_id=seed.tenant_id, customer_id=customer_id,
+                           user_id=seed.admin_id, outcome=outcome))  # fmt: skip
+        db.commit()
+        calls_report, research, pipeline = build(db, 30)
+
+    assert calls_report.rows[0][1] == 3  # three calls by the admin
+    assert calls_report.rows[0][-1] == "67%"  # reached: the meeting and the "spoke with them"
+    assert research.rows[0][2:5] == [3, 3, 3]  # customers, researched (not 4 runs), ready
+    assert pipeline.rows[0][:5] == ["80 to 100", 3, 2, 2, 1]
+
+    admin = signed_in(seed.admin_email)
+    page = admin.get("/reports?days=7").text
+    assert 'href="/reports?days=7" aria-current="page"' in page
+    assert 'href="/reports/calls.xlsx?days=7"' in page
+    sheet = admin.get("/reports/pipeline.xlsx?days=30")
+    assert sheet.status_code == 200
+    assert "pipeline-by-fit-last-30-days" in sheet.headers["content-disposition"]
+    assert admin.get("/reports/nothing.xlsx").status_code == 404
+    assert signed_in("rep@a.test").get("/reports").status_code == 403

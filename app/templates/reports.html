@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Reports · Customer Intelligence{% endblock %}
+{% block content %}
+<header class="page-head intro rp-head">
+  <div>
+    <h1 class="display">Reports</h1>
+    <p class="lede">Ready to send: the team's calls, research by list, and how the pipeline moves by fit. Each table downloads as Excel with the same rows.</p>
+  </div>
+  <nav class="segmented" aria-label="Period">
+    {% for p in periods %}<a href="/reports?days={{ p }}" {% if days == p %}aria-current="page"{% endif %}>Last {{ p }} days</a>{% endfor %}
+  </nav>
+</header>
+
+{% for r in reports %}
+<section class="card rp-card" aria-labelledby="rp-{{ r.key }}">
+  <div class="rp-card-head">
+    <div class="grow">
+      <h2 class="subtitle" id="rp-{{ r.key }}">{{ r.title }}</h2>
+      <p class="small muted">{{ r.about }}</p>
+    </div>
+    {% if r.rows %}<a class="btn small secondary" href="/reports/{{ r.key }}.xlsx?days={{ days }}" download>{{ ui.icon("download") }}Excel</a>{% endif %}
+  </div>
+  {% if r.rows %}
+  <div class="table-wrap"><table class="data rp-table">
+    <thead><tr>{% for h in r.header %}<th{% if not loop.first %} class="right"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in r.sheet %}
+      <tr{% if r.total and loop.last %} class="rp-total"{% endif %}>
+        {% for v in row %}
+        {% set money = "(INR)" in r.header[loop.index0] and v is number %}
+        <td{% if not loop.first %} class="right num"{% endif %}>{{ (v|inr(2)) if money else v }}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  {{ ui.empty("sheet", "Nothing in the last " ~ days ~ " days", "It fills in as the team calls customers and research runs.") }}
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

@@ -1,3 +1,4 @@
+import datetime as dt
 import uuid
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -23,6 +24,7 @@ from app.web import (
     notifications,
     onboarding,
     saved_views,
+    team_reports,
 )
 from app.web.deps import (
     Auth,
@@ -61,6 +63,30 @@ def notifications_panel(request: Request, db: Db, ctx: Auth) -> Response:
     for websites right there. A fragment."""
     centre = notifications.load(db, ctx, request.cookies)
     return render(request, "_notifications.html", ctx, centre=centre)
+
+
+@router.get("/reports")
+def reports_page(request: Request, db: Db, ctx: Lead, days: int = 30) -> Response:
+    """Three ready-made team reports (D81), each a table and an Excel download."""
+    days = days if days in team_reports.PERIODS else 30
+    return render(
+        request, "reports.html", ctx, reports=team_reports.build(db, days), days=days,
+        periods=team_reports.PERIODS,
+    )  # fmt: skip
+
+
+@router.get("/reports/{key}.xlsx")
+def report_download(request: Request, db: Db, ctx: Lead, key: str, days: int = 30) -> Response:
+    make = team_reports.BUILDERS.get(key)
+    if make is None:
+        raise HTTPException(status_code=404)
+    days = days if days in team_reports.PERIODS else 30
+    report = make(db, dt.datetime.now(dt.UTC) - dt.timedelta(days=days))
+    name = download_name(report.title.lower().replace(" ", "-"), f"last-{days}-days", "xlsx")
+    return Response(
+        to_xlsx(report.header, report.sheet, report.title), media_type=XLSX,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )  # fmt: skip
 
 
 @router.get("/features")

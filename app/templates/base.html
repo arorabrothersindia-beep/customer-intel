@@ -23,11 +23,11 @@
    ("/review", "Review"), ("/admin/product-profile", "Products"), ("/admin/users", "Users"), ("/admin/settings", "Settings and spend"),
    ("/admin/privacy", "Privacy"), ("/admin/feedback", "Rep feedback"), ("/admin/health", "System health"),
    ("/admin/quality", "Research quality"), ("/admin/costs", "Costs and failures"), ("/admin/runs", "Costs and failures"),
-   ("/account", "Account"), ("/features", "Features")] %}
+   ("/account", "Account"), ("/features", "Features"), ("/reports", "Reports")] %}
 {% set section_icons = {"Dashboard": "dashboard", "Call queue": "phone", "Lists": "list", "Customers": "building",
    "Review": "inbox", "Products": "box", "Users": "users", "Settings and spend": "gear", "Privacy": "shield",
    "Rep feedback": "message", "System health": "pulse", "Research quality": "check-circle",
-   "Costs and failures": "chart", "Account": "lock", "Features": "info"} %}
+   "Costs and failures": "chart", "Account": "lock", "Features": "info", "Reports": "doc"} %}
 {% set ns = namespace(section="") %}
 {% for prefix, name in sections %}{% if not ns.section and path.startswith(prefix) %}{% set ns.section = name %}{% endif %}{% endfor %}
 <div class="app-shell{% if sidebar_collapsed %} is-collapsed{% endif %}" data-shell>

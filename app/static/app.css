@@ -1476,3 +1476,13 @@ table.customers.compact td { padding-top: 6px; padding-bottom: 6px; }
 table.customers.compact .sub { display: none; }
 .sb-heading { margin: 16px 12px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
 .is-collapsed .sb-heading { display: none; }
+
+/* Reports page (D81). */
+.rp-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; }
+.rp-card { margin-top: var(--s5); padding: var(--s5); }
+.rp-card-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: var(--s4); }
+.rp-card-head .grow { flex: 1; min-width: 0; }
+.rp-card-head .subtitle { margin: 0; }
+.rp-card-head p { margin: 4px 0 0; max-width: 70ch; }
+.rp-table td:first-child, .rp-table th:first-child { white-space: nowrap; }
+.rp-table tr.rp-total td { font-weight: 600; border-top: 2px solid var(--border); background: var(--hover); }
