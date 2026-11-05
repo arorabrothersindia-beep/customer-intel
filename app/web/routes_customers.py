@@ -393,6 +393,8 @@ def _edit_page(
             DataQualityIssue.customer_id == customer.id, DataQualityIssue.resolved.is_(False)
         )
     ).all()
+    # ERP dates are not edited on this page, so an issue about them cannot be fixed here.
+    issues = [i for i in issues if i.field not in ("created_on", "last_sale")]
     response = render(
         request, "customer_edit.html", ctx, customer=customer, issues=issues, back=back,
         batch=db.get(ImportBatch, customer.batch_id), error=error,

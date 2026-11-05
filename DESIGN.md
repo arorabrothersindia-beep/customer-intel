@@ -16,7 +16,7 @@ anywhere else: not in rules, not in inline styles, not in scripts. The roles:
 - Text: `--ink` (primary), `--ink-2` (secondary), `--ink-3` (muted, still read),
   `--ink-4` (placeholders and disabled only); `--on-ink` on any filled background.
 - Accent: `--accent`, `--accent-hover`, `--accent-press`, `--accent-ink` (blue text on a tint),
-  `--ring` (focus).
+  `--focus` (solid focus outline), `--ring` / `--ring-soft` (input glow).
 - Status: `--success` `--warning` `--error` for dots, bars and icons; text uses the `-ink`
   shades (`--green`, `--orange`, `--red`) and the `-strong` / `-edge` pairs on notices.
 - Type: Geist (`--font`), Geist Mono for codes and IDs only; 14px body, 12.5px labels.
@@ -29,7 +29,7 @@ anywhere else: not in rules, not in inline styles, not in scripts. The roles:
 - Secondary: `.btn.secondary` (white, border) and `.btn.quiet`; danger `.btn.danger`.
 - Heights: 36px controls, 30px compact, 44px rows and touch targets.
 - Disabled: neutral fill, muted text, not-allowed cursor. Busy (working) looks different.
-- Focus: a visible `--ring` outline on every interactive element.
+- Focus: a visible, solid `--focus` outline (3:1 or more) on every interactive element.
 
 ## Content
 - Facts on one line are set apart by `<span class="sep">, </span>` (a hairline), never " · ".

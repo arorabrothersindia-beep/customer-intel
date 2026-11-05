@@ -106,6 +106,13 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "trade-backfill", help="Save trade topics for the customer list filter (D74); free"
     )
+    recheck = commands.add_parser(
+        "recheck-websites",
+        help="Score search-confirmed websites again with today's rules; free (no fetches)",
+    )
+    recheck.add_argument(
+        "--apply", action="store_true", help="Send the ones that fail back to Review"
+    )
     args = parser.parse_args(argv)
     if args.command == "bootstrap":
         return bootstrap(args.tenant, args.email, args.monthly_budget_inr)
@@ -127,6 +134,18 @@ def main(argv: list[str] | None = None) -> int:
             changed = backfill_trade(db)
             db.commit()
         print(f"Trade topics saved for {changed} customer(s).")
+        return 0
+    if args.command == "recheck-websites":
+        from app.config import get_settings
+        from app.research.website_recheck import recheck_search_websites
+
+        with system_session() as db:
+            found = recheck_search_websites(db, get_settings(), apply=args.apply)
+            db.commit()
+        for item in found:  # company names and sites only, never contact details
+            print(f"{item.company or item.customer_id}: {item.website} ({item.confidence:.2f})")
+        verb = "sent back to Review" if args.apply else "would go back to Review (use --apply)"
+        print(f"{len(found)} website(s) {verb}.")
         return 0
     return 2  # pragma: no cover
 

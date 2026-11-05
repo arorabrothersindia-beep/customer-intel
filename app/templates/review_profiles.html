@@ -10,7 +10,7 @@
   <span class="kbd-hint">Keys: <kbd>J</kbd>/<kbd>K</kbd> move, <kbd>A</kbd> accept, <kbd>R</kbd> reject.</span></p>
 {% set here = base ~ "?" ~ (("page=" ~ page ~ "&") if page > 1 else "") ~ (("batch=" ~ batch) if batch else "") %}
 <div class="review-layout">
-  <aside class="card rail review-rail" aria-label="Waiting for a decision">
+  <aside class="card rail review-rail"{{ help_tip("review_profiles.rail") }} aria-label="Waiting for a decision">
     <p class="rail-title">{{ total }} waiting</p>
     {% for account, customer in rows %}
     <a href="#card-{{ account.id }}"><span class="who"><b>{{ customer.company_name or "(no company name)" }}</b><span>{{ platform_name(account.platform) }}<span class="sep">, </span>{{ (100 * account.match_score)|round|int }}% match</span></span></a>
@@ -37,7 +37,7 @@
           </dl>
         </div>
         <div class="panel found">
-          <div class="row u-justify-between">
+          <div class="row u-justify-between"{{ help_tip("review_profiles.match") }}>
             <h3 class="eyebrow u-m-0">What we found</h3>
             {{ ui.badge((100 * account.match_score)|round|int ~ "% match", "orange" if account.match_score < 0.8 else "green") }}
           </div>
@@ -51,7 +51,7 @@
           {% endif %}
           {% set via = s.get("via") or [account.discovered_via] %}
           {% set pages_n = s.get("pages", 1) %}
-          <ul class="checks">
+          <ul class="checks"{{ help_tip("review_profiles.checks") }}>
             {% set places %}{% for v in via %}{{ where.get(v, v) }}{{ ", " if not loop.last }}{% endfor %}{% endset %}
             {{ ui.check(true, "Linked from " ~ places ~ ((" on " ~ pages_n ~ " pages") if pages_n > 1 else "")) }}
             {{ ui.check(s.get("handle_similarity", 0) >= 0.8, "Handle looks like the company name: " ~ ui.strength(s.get("handle_similarity", 0))) }}
@@ -62,8 +62,8 @@
       </div>
       <div class="decide">
         <div class="decide-buttons">
-          <form method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="accept"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn accent large block" data-key="a">{{ ui.icon("check") }}Yes, accept it</button></form>
-          <form method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn large quiet block" data-key="r">No, not theirs</button></form>
+          <form method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="accept"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn accent large block"{{ help_tip("review_profiles.accept") }} data-key="a">{{ ui.icon("check") }}Yes, accept it</button></form>
+          <form method="post" action="/review/profiles/{{ account.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn large quiet block"{{ help_tip("review_profiles.reject") }} data-key="r">No, not theirs</button></form>
         </div>
       </div>
     </article>

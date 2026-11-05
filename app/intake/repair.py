@@ -63,7 +63,12 @@ def repair_customer(
     customer.kind = record.kind
     customer.company_name = record.company_name
     customer.company_key = record.company_key
+    # Research searches by the trading name and the queue shows it first (feat-8): a corrected
+    # company name must reach them, as an import does (_apply_record).
+    customer.legal_name = record.legal_name
+    customer.trading_name = record.trading_name
     customer.city = record.city
+    customer.region = record.region
     customer.country = record.country
     customer.website_url = record.website
     customer.business_domain = record.business_domain

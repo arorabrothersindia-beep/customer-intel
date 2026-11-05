@@ -10,15 +10,15 @@
 {% for a in s.alerts %}{{ ui.notice(a.message ~ " (since " ~ ui.when(a.first_seen_at) ~ " UTC)", "error") }}{% endfor %}
 
 <div class="stats">
-  <div class="stat {{ '' if s.workers else 'attention' }}"><b>{{ s.workers | length }}</b><span>{% if s.workers %}Worker{{ "s" if s.workers | length != 1 }} running{% else %}No worker running{% endif %}</span></div>
-  <div class="stat"><b>{{ s.queued }}</b><span>Customers queued</span></div>
-  <div class="stat"><b>{{ s.running }}</b><span>Being researched</span></div>
-  <div class="stat {{ 'attention' if s.stale_leases }}"><b>{{ s.stale_leases }}</b><span>Stalled</span></div>
+  <div class="stat {{ '' if s.workers else 'attention' }}"{{ help_tip("health.workers") }}><b>{{ s.workers | length }}</b><span>{% if s.workers %}Worker{{ "s" if s.workers | length != 1 }} running{% else %}No worker running{% endif %}</span></div>
+  <div class="stat"{{ help_tip("health.queued") }}><b>{{ s.queued }}</b><span>Customers queued</span></div>
+  <div class="stat"{{ help_tip("health.running") }}><b>{{ s.running }}</b><span>Being researched</span></div>
+  <div class="stat {{ 'attention' if s.stale_leases }}"{{ help_tip("health.stalled") }}><b>{{ s.stale_leases }}</b><span>Stalled</span></div>
 </div>
-<p class="small muted u-mt-3">Alerts fire after {{ settings.alert_min_failures }} failures within {{ settings.alert_window_minutes }} minutes{% if not settings.alert_webhook_url %}. No alert webhook is set, so alerts show here and in the worker log only{% endif %}.</p>
+<p class="small muted u-mt-3"{{ help_tip("health.alerts") }}>Alerts fire after {{ settings.alert_min_failures }} failures within {{ settings.alert_window_minutes }} minutes{% if not settings.alert_webhook_url %}. No alert webhook is set, so alerts show here and in the worker log only{% endif %}.</p>
 
 <section class="section" aria-labelledby="steps-title">
-  <div class="section-head"><h2 id="steps-title" class="title">Research steps</h2></div>
+  <div class="section-head"><h2 id="steps-title" class="title"{{ help_tip("health.steps") }}>Research steps</h2></div>
   {% if s.steps %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th data-sort="text">Step</th><th class="right" data-sort="num">Runs</th><th class="right" data-sort="num">Failed</th><th class="right" data-sort="num">Average time</th></tr></thead>
@@ -28,7 +28,7 @@
 </section>
 
 <section class="section" aria-labelledby="src-title">
-  <div class="section-head"><h2 id="src-title" class="title">Sources and models</h2></div>
+  <div class="section-head"><h2 id="src-title" class="title"{{ help_tip("health.sources") }}>Sources and models</h2></div>
   {% if s.providers or s.models %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th data-sort="text">Source or model</th><th class="right" data-sort="num">Calls</th><th class="right" data-sort="num">Errors</th><th class="right" data-sort="num">Error rate</th></tr></thead>
@@ -39,12 +39,12 @@
 </section>
 
 <section class="section" aria-labelledby="int-title">
-  <div class="section-head"><h2 id="int-title" class="title">Data checks</h2><p class="small muted">Last 7 days</p></div>
+  <div class="section-head"><h2 id="int-title" class="title"{{ help_tip("health.data_checks") }}>Data checks</h2><p class="small muted">Last 7 days</p></div>
   {% set share = "%.0f" | format(settings.integrity_audit_ratio * 100) %}
   <div class="grid-2">
     {% for kind, label, text in [("second_source", "Second-source audit", "About " ~ share ~ "% of accounts are fetched again through another source and compared."), ("permalink", "Post link check", "A sample of posts is opened again to confirm they still exist.")] %}
     {% set c = s.integrity.get(kind, {}) %}
-    <div class="tile">
+    <div class="tile"{{ help_tip("health." ~ kind) }}>
       <div class="row"><h3 class="subtitle u-mr-auto">{{ label }}</h3>{% if c.get("mismatch") %}{{ ui.badge(c.mismatch ~ (" mismatches" if c.mismatch != 1 else " mismatch"), "red") }}{% endif %}</div>
       <p class="small muted u-mt-2">{{ text }}</p>
       <div class="row small u-gap-5 u-mt-3">
@@ -60,7 +60,7 @@
 </section>
 
 <section class="section" aria-labelledby="fail-title">
-  <div class="section-head"><h2 id="fail-title" class="title">Recent failures</h2></div>
+  <div class="section-head"><h2 id="fail-title" class="title"{{ help_tip("health.failures") }}>Recent failures</h2></div>
   {% if s.failed_steps %}
   <ul class="list">
     {% for f in s.failed_steps %}

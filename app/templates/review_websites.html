@@ -10,7 +10,7 @@
   <span class="kbd-hint">Keys: <kbd>J</kbd>/<kbd>K</kbd> move, <kbd>A</kbd> yes, <kbd>R</kbd> no.</span></p>
 {% set here = base ~ "?" ~ (("page=" ~ page ~ "&") if page > 1 else "") ~ (("batch=" ~ batch) if batch else "") %}
 <div class="review-layout">
-  <aside class="card rail review-rail" aria-label="Waiting for a decision">
+  <aside class="card rail review-rail"{{ help_tip("review_websites.rail") }} aria-label="Waiting for a decision">
     <p class="rail-title">{{ waiting }} waiting</p>
     {% for c in customers %}
     {% if c.id not in waiting_ids and (loop.first or loop.previtem.id in waiting_ids) %}<p class="rail-title">{{ total - waiting }} optional, no website found</p>{% endif %}
@@ -26,7 +26,7 @@
     <article class="card review-card" id="card-{{ c.id }}" tabindex="-1" data-card aria-label="{{ c.company_name or 'Customer' }}">
       <h2 class="review-q">{% if c.resolved_website %}Is this {{ name }}’s website?{% else %}Do you know {{ name }}’s website?{% endif %}</h2>
       <div class="review-panels">
-        <div class="panel">
+        <div class="panel"{{ help_tip("review_websites.in_file") }}>
           <h3 class="eyebrow">In your file</h3>
           <dl>
             <dt>Name</dt><dd><b>{{ c.company_name or "(no company name)" }}</b></dd>
@@ -37,7 +37,7 @@
           </dl>
         </div>
         <div class="panel found">
-          <div class="row u-justify-between">
+          <div class="row u-justify-between"{{ help_tip("review_websites.match") }}>
             <h3 class="eyebrow u-m-0">What we found</h3>
             {% if c.resolved_website and c.website_confidence is not none %}{{ ui.badge((100 * c.website_confidence)|round|int ~ "% match", "orange" if c.website_confidence < 0.8 else "green") }}{% endif %}
           </div>
@@ -48,7 +48,7 @@
           {% else %}
           <p class="candidate muted">No website found</p>
           {% endif %}
-          <div class="why">
+          <div class="why"{{ help_tip("review_websites.checks") }}>
             {% if c.website_status == "missing" %}The file has no website or business email for this customer.{% if c.id not in waiting_ids %} Optional: they already have a briefing from your record, and a website adds a full one.{% endif %}
             {% else %}
               <ul class="checks">
@@ -73,11 +73,11 @@
       <div class="decide">
         {% if c.resolved_website %}
         <div class="decide-buttons">
-          <form method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="confirm"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn accent large block" data-key="a">{{ ui.icon("check") }}Yes, it’s theirs: research it</button></form>
-          <form method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn large quiet block" data-key="r">No, not theirs</button></form>
+          <form method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="confirm"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn accent large block"{{ help_tip("review_websites.confirm") }} data-key="a">{{ ui.icon("check") }}Yes, it’s theirs: research it</button></form>
+          <form method="post" action="/review/websites/{{ c.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="next" value="{{ next_url }}"><button class="btn large quiet block"{{ help_tip("review_websites.reject") }} data-key="r">No, not theirs</button></form>
         </div>
         {% endif %}
-        <form method="post" action="/review/websites/{{ c.id }}" class="set-url">
+        <form method="post" action="/review/websites/{{ c.id }}" class="set-url"{{ help_tip("review_websites.set_url") }}>
           {{ ui.csrf() }}<input type="hidden" name="action" value="set_url"><input type="hidden" name="next" value="{{ next_url }}">
           <label for="u-{{ c.id }}">{{ "Know the right website? Paste it instead" if c.resolved_website else "Know the website? Paste it here" }}</label>
           <div class="row u-mt-2 u-nowrap">

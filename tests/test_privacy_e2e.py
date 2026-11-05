@@ -412,6 +412,7 @@ def test_retention_strips_old_data_and_flags_overdue_requests(cipher: PiiCipher)
         page.fetched_at = NOW - dt.timedelta(days=31)
         run = db.scalars(select(ResearchRun).where(ResearchRun.customer_id == customer_id)).one()
         run.created_at = old
+        run.status = "done"  # a finished run; one still being worked on keeps its claims
         db.execute(text("UPDATE reports SET created_at = :t"), {"t": old})
         db.add(
             LoginAttempt(
@@ -441,6 +442,7 @@ def test_retention_strips_old_data_and_flags_overdue_requests(cipher: PiiCipher)
         "pages_stripped": 1,
         "reports_deleted": 1,
         "claims_deleted": 4,
+        "uploads_cleared": 0,
         "deletions_overdue": 1,
     }
     with system_session() as db:

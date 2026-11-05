@@ -3,9 +3,18 @@
 import csv
 import datetime as dt
 import io
+import zipfile
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from openpyxl import load_workbook
+
+# A workbook declares its own size, and openpyxl pads every row out to it: a 5 KB file can
+# claim 16,384 columns by a million rows. Read at most this many columns, stop at this many
+# raw rows (blank ones included), and refuse workbooks that unpack to more than this.
+_MAX_COLUMNS = 256
+_MAX_RAW_ROWS = 100_000
+_MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 
 
 class IntakeError(Exception):
@@ -22,12 +31,12 @@ class Table:
 def read_table(filename: str, data: bytes, *, max_rows: int) -> Table:
     name = filename.lower()
     if name.endswith(".csv"):
-        raw_rows = _read_csv(data)
+        rows = _non_empty(_read_csv(data), max_rows=max_rows)
     elif name.endswith(".xlsx"):
-        raw_rows = _read_xlsx(data)
+        rows = _read_xlsx(data, max_rows=max_rows)
     else:
         raise IntakeError("Upload a .csv or .xlsx file")
-    return _to_table(raw_rows, max_rows=max_rows)
+    return _to_table(rows, max_rows=max_rows)
 
 
 def _read_csv(data: bytes) -> list[list[str]]:
@@ -48,16 +57,46 @@ def _read_csv(data: bytes) -> list[list[str]]:
     return [list(row) for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
 
 
-def _read_xlsx(data: bytes) -> list[list[str]]:
+def _read_xlsx(data: bytes, *, max_rows: int) -> list[tuple[int, list[str]]]:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            unpacked = sum(info.file_size for info in archive.infolist())
+    except (zipfile.BadZipFile, ValueError) as exc:
+        raise IntakeError("File is not a readable .xlsx workbook") from exc
+    if unpacked > _MAX_UNPACKED_BYTES:
+        raise IntakeError("File is too large once unpacked; save a smaller copy of the sheet")
     try:
         workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as exc:  # openpyxl raises several unrelated types for bad files
         raise IntakeError("File is not a readable .xlsx workbook") from exc
     try:
         sheet = workbook.worksheets[0]
-        return [[_cell_text(value) for value in row] for row in sheet.iter_rows(values_only=True)]
+        if hasattr(sheet, "reset_dimensions"):  # ignore the size the file claims for itself
+            sheet.reset_dimensions()  # pyright: ignore[reportAttributeAccessIssue]
+        rows = sheet.iter_rows(max_col=_MAX_COLUMNS, values_only=True)
+        return _non_empty(rows, max_rows=max_rows)
     finally:
         workbook.close()
+
+
+def _non_empty(
+    raw_rows: Iterable[Sequence[object]], *, max_rows: int
+) -> list[tuple[int, list[str]]]:
+    """(1-based row number, stripped cell texts) for each row with any text, read lazily so
+    blank padding is never kept, and stopped as soon as the file is over its limits."""
+    kept: list[tuple[int, list[str]]] = []
+    for number, row in enumerate(raw_rows, 1):
+        if number > max(_MAX_RAW_ROWS, max_rows * 2):
+            raise IntakeError(f"File has too many rows; the limit is {max_rows}")
+        if row.count(None) == len(row):
+            continue
+        cells = [_cell_text(value).strip() for value in row]
+        if not any(cells):
+            continue
+        kept.append((number, cells))
+        if len(kept) > max_rows + 1:  # the header plus one row too many
+            raise IntakeError(f"File has more than {max_rows} rows; the limit is {max_rows}")
+    return kept
 
 
 def _cell_text(value: object) -> str:
@@ -66,14 +105,18 @@ def _cell_text(value: object) -> str:
     # Phone numbers and IDs often arrive as numbers; 9.18e11 must stay 918000000000.
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
-    if isinstance(value, dt.datetime | dt.date):
+    # Excel dates arrive as datetimes; write them the way the ERP date parser reads them
+    # ("2023-01-05", or "2023-01-05 11:51:59" when a time is set), never ISO's "T" form.
+    if isinstance(value, dt.datetime):
+        if value.time() == dt.time():
+            return value.date().isoformat()
+        return value.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(value, dt.date):
         return value.isoformat()
     return str(value)
 
 
-def _to_table(raw_rows: list[list[str]], *, max_rows: int) -> Table:
-    numbered = [(index + 1, [cell.strip() for cell in row]) for index, row in enumerate(raw_rows)]
-    non_empty = [(number, row) for number, row in numbered if any(row)]
+def _to_table(non_empty: list[tuple[int, list[str]]], *, max_rows: int) -> Table:
     if not non_empty:
         raise IntakeError("File is empty")
 

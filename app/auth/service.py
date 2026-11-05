@@ -13,7 +13,7 @@ from app import audit
 from app.auth import mfa
 from app.auth.passwords import WeakPasswordError, hash_password, needs_rehash, verify_password
 from app.config import Settings
-from app.models import LoginAttempt, Role, User, UserSession
+from app.models import Customer, LoginAttempt, Role, User, UserSession
 from app.pii.crypto import PiiCipher
 
 
@@ -74,6 +74,7 @@ def sign_in(
     `db` must be a system session: the user's tenant is unknown until the lookup.
     """
     email = normalize_email(email)
+    _one_attempt_at_a_time(db, email)
     if _recent_failures(db, settings, email=email, ip=ip):
         raise RateLimitedError
     user = db.scalar(select(User).where(User.email == email))
@@ -95,6 +96,13 @@ def sign_in(
         )
     db.commit()
     return token, _context(user, session_row)
+
+
+def _one_attempt_at_a_time(db: Session, email: str) -> None:
+    """Serialise sign-in attempts per address until this transaction ends (sec-6). Counting
+    failures and then recording one is not atomic: a burst of parallel requests all saw the
+    old count and got far more guesses than the limit allows."""
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"login:{email}"))))
 
 
 def _context(user: User, row: UserSession) -> AuthContext:
@@ -164,6 +172,7 @@ def complete_second_factor(
     user = resolve_pending(db, token)
     if user is None:
         return None
+    _one_attempt_at_a_time(db, user.email)
     if _recent_failures(db, settings, email=user.email, ip=ip):
         raise RateLimitedError
     ok = mfa.verify_factor(db, cipher, user, code)
@@ -249,6 +258,14 @@ def set_active(
     user.active = active
     if not active:
         db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+        # Their customers go back to everyone (feat-4): left assigned, they dropped out of
+        # every other rep's queue, follow-ups included.
+        for customer in db.scalars(select(Customer).where(Customer.owner_id == user.id)):
+            customer.owner_id = None
+            audit.record(
+                db, tenant_id=customer.tenant_id, user_id=changed_by, action="customer.assigned",
+                target=str(customer.id), ip=ip, details={"owner": None, "reason": "deactivated"},
+            )  # fmt: skip
     audit.record(
         db,
         tenant_id=user.tenant_id,

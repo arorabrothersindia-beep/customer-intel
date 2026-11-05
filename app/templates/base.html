@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="{{ static_url('app.css') }}">
   <link rel="stylesheet" href="{{ static_url('shell.css') }}">
   <script src="{{ static_url('app.js') }}" defer></script>
+  <script src="{{ static_url('help.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -38,18 +39,18 @@
   <button type="button" class="iconbtn menu-toggle" data-drawer-open aria-controls="sidebar" aria-label="Open navigation">{{ ui.icon("menu") }}</button>
   <nav class="topbar-crumbs" aria-label="Breadcrumb">{% block crumbs %}{% if ns.section %}<span class="crumb crumb-current" aria-current="page">{{ ui.icon(section_icons.get(ns.section, "doc")) }}<span>{{ ns.section }}</span></span>{% endif %}{% endblock %}</nav>
   <div class="topbar-tools">
-    <form class="topbar-search" method="get" action="/customers" role="search">
+    <form class="topbar-search"{{ help_tip("shell.search") }} method="get" action="/customers" role="search">
       <label class="visually-hidden" for="global-search">Search all customers</label>
       {{ ui.icon("search") }}
       <input id="global-search" type="search" name="q" placeholder="Search customers" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
-      <kbd class="js-only" title="Go to anything">Ctrl K</kbd>
+      <kbd class="js-only"{{ help_tip("shell.go_to") }}>Ctrl K</kbd>
     </form>
     {% if auth.role in ("admin", "lead") %}
-    <a class="btn secondary small topbar-upload" href="/batches#upload">{{ ui.icon("upload") }}Upload list</a>
+    <a class="btn secondary small topbar-upload"{{ help_tip("shell.upload") }} href="/batches#upload">{{ ui.icon("upload") }}Upload list</a>
     {% endif %}
     {% set alerts = (1 if review_waiting else 0) + (1 if budget_alert else 0) %}
     <details class="menu">
-      <summary class="iconbtn" aria-label="Notifications{% if alerts %}, {{ alerts }} new{% endif %}">{{ ui.icon("bell") }}{% if alerts %}<span class="dot" aria-hidden="true"></span>{% endif %}</summary>
+      <summary class="iconbtn"{{ help_tip("shell.notifications") }} aria-label="Notifications{% if alerts %}, {{ alerts }} new{% endif %}">{{ ui.icon("bell") }}{% if alerts %}<span class="dot" aria-hidden="true"></span>{% endif %}</summary>
       <div class="menu-panel notify-panel" data-notify-url="/notifications">
         <div class="menu-head"><strong>Notifications</strong></div>
         {% if review_waiting %}
@@ -58,16 +59,17 @@
         {% if budget_alert %}
         <a href="{{ '/admin/settings' if auth.role == 'admin' else '#' }}">{{ ui.icon("alert") }}<span><b>{{ budget_alert.pct }}% of this month's budget used</b><span class="tiny muted">{{ (budget_alert.spent)|inr(0) }} of {{ (budget_alert.budget)|inr(0) }}</span></span></a>
         {% endif %}
-        {% if not alerts %}<p class="tiny muted notify-empty">Nothing new. Decisions and budget warnings show up here.</p>{% endif %}
+        {% if not alerts %}<p class="tiny muted notify-empty">Decisions, follow-ups and finished lists show up here.</p>{% endif %}
       </div>
     </details>
     <details class="menu">
-      <summary class="avatar-button" aria-label="Account"><span class="avatar">{{ auth.email[:1]|upper }}</span></summary>
+      <summary class="avatar-button"{{ help_tip("shell.account") }} aria-label="Account"><span class="avatar">{{ auth.email[:1]|upper }}</span></summary>
       <div class="menu-panel">
         <div class="menu-head"><strong class="truncate">{{ auth.email }}</strong><span class="tiny muted">{{ ui.role_name(auth.role) }}</span></div>
         <hr>
         <a href="/account/password">{{ ui.icon("lock") }}Change password</a>
         <a href="/account/2fa">{{ ui.icon("shield") }}Two-step sign-in</a>
+        <button type="button" data-help-toggle hidden>{{ ui.icon("info") }}<span data-help-toggle-label>Turn off help tips</span></button>
         <form method="post" action="/logout">
           <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
           <button>{{ ui.icon("logout") }}Sign out</button>

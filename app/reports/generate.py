@@ -23,16 +23,27 @@ from sqlalchemy import func, select
 
 from app.admin import settings as tenant_settings
 from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableError
-from app.models import Claim, Opportunity, OpportunityClaim, ProductProfile, Report, Tenant
+from app.models import (
+    Claim,
+    Opportunity,
+    OpportunityClaim,
+    ProductProfile,
+    Report,
+    SocialAccount,
+    SocialPost,
+    Source,
+    Tenant,
+)
 from app.reports.erp_facts import ERP_FIELD, add_erp_claims, recency, spoken_name, tailoring
 from app.reports.profile import latest_profile
 from app.research.analyze import batch_key_for, is_sensitive, ledger_sink, tenant_month_left
-from app.research.pipeline import StepContext, StepResult
+from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult
 from app.research.reuse import claim_key, pitch_fingerprint, reuse_pitch
+from app.research.website import TRADE_WORDS
 
 log = logging.getLogger(__name__)
 
-PITCH_VERSION = "pitch-2026-11-04.1"
+PITCH_VERSION = "pitch-2026-11-06.1"
 MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
@@ -86,9 +97,22 @@ Rules:
   to something we sell or to a question; a fact on its own is not a talking point.
 - The account guidance names the company the caller is from; use exactly that name, never
   another company or brand name. "[contact]" is the customer's contact person: greet them
-  as "[contact]" and never use it as the caller's name; never invent a name.
-- A fact marked "older than 6 months" may no longer be true: never present it as recent or
-  current ("you have just launched..."); prefer newer facts when there is a choice.
+  as "[contact]" and never use it as the caller's name; never invent a name. The caller
+  says "I'm calling from" the company, never "this is calling from".
+- What we offer: say only what the product profile and proof points say we sell or do. Never
+  promise prices, discounts, volume pricing, memo, consignment, shipping, duties or payment
+  terms they do not mention; ask the customer about them instead.
+- Never write product codes (such as the refs in the product profile) in the opener, talking
+  points, personal points, call script or objections: name the product in words. A code goes
+  only in an opportunity's product_ref.
+- The account guidance gives today's date. A fact may say when it was posted: a dated event
+  before today is over, so never present it as coming up. A fact marked "older than 6
+  months" may no longer be true: never present it as recent or current ("you have just
+  launched..."); prefer newer facts when there is a choice.
+- Summary: one or two sentences in the third person ("The business sells..."), about what
+  the business is and does, website and post facts first. No advice, no account guidance,
+  and nothing about our relationship with them.
+- Never say "registered to", "on record" or "our records" in a line said to the customer.
 - Plain, specific, respectful language. No hype, no flattery, no claims about results the
   seller cannot prove from the proof points.
 - Never mention health, religion, caste, ethnicity, politics, sexual orientation or union
@@ -108,6 +132,32 @@ def untag(text: str) -> tuple[str, list[str]]:
     ids = [i for group in _TAGS.findall(text) for i in re.findall(r"C\d+", group, re.IGNORECASE)]
     clean = _SPACE_BEFORE_PUNCT.sub(r"\1", " ".join(_TAGS.sub("", text).split()))
     return clean, ids
+
+
+def uncode(text: str, refs: set[str]) -> str:
+    """The text without the product profile's codes (out-9): "(CUS-006)" and ", LGD-001"
+    are for the opportunity, not for a line a rep reads aloud."""
+    for ref in sorted(refs, key=len, reverse=True):
+        code = re.escape(ref)
+        text = re.sub(rf"\s*[(\[]\s*{code}\s*[)\]]", "", text, flags=re.I)
+        text = re.sub(rf",?\s*\b{code}\b", "", text, flags=re.I)
+    return _SPACE_BEFORE_PUNCT.sub(r"\1", " ".join(text.split()))
+
+
+# "Hello [contact], this is calling from LGD USA." had no caller (out-12).
+_NO_CALLER = re.compile(r"\bthis is calling from\b", re.I)
+# Internal account wording a customer must never hear (out-10).
+_RECORD_TALK = re.compile(
+    r"\b(?:registered to|on record|our records?|in our [\w -]+ segment)\b", re.I
+)
+# Buying terms a line may promise only when the product profile offers them (out-2).
+_TERMS = re.compile(
+    r"\b(?:memo|consignment|volume (?:pricing|discounts?)|bulk (?:pricing|discounts?)|"
+    r"payment terms|credit terms|net ?(?:15|30|45|60|90)|duties|export paperwork|financing|"
+    r"free shipping|drop[- ]?ship\w*)\b",
+    re.I,
+)
+_WE = re.compile(r"\b(?:we|we're|we'll|our|us)\b", re.I)
 
 
 class Cited(BaseModel):
@@ -193,10 +243,31 @@ def citation_supported(text: str, web_facts: list[str], company_name: str | None
 
 
 class _Validator:
-    def __init__(self, claims: dict[str, Claim], company: str | None) -> None:
+    def __init__(
+        self,
+        claims: dict[str, Claim],
+        company: str | None,
+        refs: set[str] | None = None,
+        offer: str = "",
+    ) -> None:
         self.claims = claims
         self.company = company
+        self.refs = refs or set()
+        self.offer = offer.casefold()  # the product profile's own words: what we do offer
         self.dropped: dict[str, list[str]] = {}
+
+    def spoken(self, text: str) -> str:
+        """A line as a rep says it: no product codes, and a caller in "calling from"."""
+        return _NO_CALLER.sub("I'm calling from", uncode(text, self.refs))
+
+    def promises_unoffered(self, text: str) -> bool:
+        """A "we"-sentence (not a question) naming buying terms the profile does not offer."""
+        for sentence in re.split(r"(?<=[.!?])\s+", text):
+            if sentence.rstrip().endswith("?") or not _WE.search(sentence):
+                continue
+            if any(m.group(0).casefold() not in self.offer for m in _TERMS.finditer(sentence)):
+                return True
+        return False
 
     def drop(self, part: str, reason: str) -> None:
         self.dropped.setdefault(part, []).append(reason)
@@ -210,10 +281,18 @@ class _Validator:
     def cited(self, part: str, item: Cited) -> dict[str, Any] | None:
         text, tagged = untag(item.text)
         ids = list(dict.fromkeys(self.known([*item.claims, *tagged])))
+        if part in AUDITED_PARTS:
+            text = self.spoken(text)
         if not text:
             return None
         if is_sensitive(text, self.company):
             self.drop(part, "mentions a protected characteristic")
+            return None
+        if part in AUDITED_PARTS and _RECORD_TALK.search(text):
+            self.drop(part, f"reads our internal record aloud: {text[:120]}")
+            return None
+        if part != "summary" and self.promises_unoffered(text):
+            self.drop(part, f"promises terms the product profile does not offer: {text[:120]}")
             return None
         # Pitch lines always need a verified fact; elsewhere only factual sentences do.
         if (item.factual or part in AUDITED_PARTS) and not self.has_verified(ids):
@@ -226,12 +305,22 @@ class _Validator:
         return {"text": text, "claims": ids}
 
 
+def _posted(claim: Claim) -> str:
+    """When a website or post fact was seen, so the model can tell a past event from a coming
+    one (out-7). Record facts carry the day they were read, which says nothing."""
+    seen = getattr(claim, "observed_at", None)
+    if claim.field == ERP_FIELD or seen is None:
+        return ""
+    return f" (posted {seen:%Y-%m-%d})"
+
+
 def build_prompt(claims: dict[str, Claim], profile: ProductProfile, guidance: str = "") -> str:
     """The product profile first and the facts last (D73): a model with a small window that
     has to cut the prompt (the local fallback) loses the least useful facts, never the product
     list every opportunity must name."""
     facts = "\n".join(
-        f"{cid} [{c.status}] ({c.field}){' (older than 6 months)' if c.stale else ''} {c.text}"
+        f"{cid} [{c.status}] ({c.field}){' (older than 6 months)' if c.stale else ''}"
+        f"{_posted(c)} {c.text}"
         for cid, c in claims.items()
     )
     products = "\n".join(
@@ -287,6 +376,10 @@ def report_step(ctx: StepContext) -> StepResult:
         gaps.append("Pitch skipped: the language model is switched off")
     if any(not g.startswith("ERP-only") for g in gaps) or ctx.llm is None or profile is None:
         return StepResult(gaps=gaps)
+    if not erp_only and not _shows_trade(ctx, claims):
+        # A wrong website picked in Review (a limousine firm, a doctor's practice) flowed
+        # straight into a confident jewellery pitch (out-3). No pitch is better than that.
+        return StepResult(gaps=[*gaps, OFF_TRADE_GAP])
 
     tenant = db.get(Tenant, customer.tenant_id)
     seller = spoken_name(tenant.name) if tenant is not None else "our company"
@@ -333,7 +426,12 @@ def report_step(ctx: StepContext) -> StepResult:
             gaps=["Pitch failed: the language model did not return a usable answer"],
         )
 
-    check = _Validator(claims, customer.company_name)
+    offer = " ".join(
+        [profile.offering or "", profile.proof_points or "", profile.segments or ""]
+        + [f"{p.get('name', '')} {p.get('description', '')}" for p in profile.products]
+    )
+    refs = {str(p["ref"]).upper() for p in profile.products}
+    check = _Validator(claims, customer.company_name, refs, offer)
     summary = check.cited("summary", out.summary)
     report.summary = summary["text"] if summary else None
     report.summary_claims = summary["claims"] if summary else []
@@ -343,6 +441,7 @@ def report_step(ctx: StepContext) -> StepResult:
     for opp in out.opportunities:
         ref = opp.product_ref.strip().upper()
         title, title_ids = untag(opp.title)
+        title = uncode(title, refs) or title
         rationale, rationale_ids = untag(opp.rationale)
         ids = check.known([*opp.claims, *title_ids, *rationale_ids])
         text = f"{title} {rationale}"
@@ -383,9 +482,13 @@ def report_step(ctx: StepContext) -> StepResult:
     for obj in out.objections[:MAX_OBJECTIONS]:
         objection, objection_ids = untag(obj.objection)
         response, response_ids = untag(obj.response)
+        objection, response = check.spoken(objection), check.spoken(response)
         text = f"{objection} {response}"
         if is_sensitive(text, customer.company_name):
             check.drop("objections", "mentions a protected characteristic")
+            continue
+        if check.promises_unoffered(response):
+            check.drop("objections", f"promises terms not in the profile: {response[:120]}")
             continue
         ids = check.known([*obj.claims, *objection_ids, *response_ids])
         objections.append(
@@ -423,6 +526,33 @@ def report_step(ctx: StepContext) -> StepResult:
             " verified facts"
         )
     return StepResult(cost_inr=budget.spent_inr, gaps=gaps)
+
+
+OFF_TRADE_GAP = (
+    "Pitch skipped: nothing found online shows a jewellery or diamond business; check that "
+    "the confirmed website belongs to this customer"
+)
+
+
+def _shows_trade(ctx: StepContext, claims: dict[str, Claim]) -> bool:
+    """Do the facts, or the confirmed site's stored pages, mention the jewellery trade?"""
+    if any(c.field != ERP_FIELD and TRADE_WORDS.search(c.text) for c in claims.values()):
+        return True
+    texts = ctx.db.scalars(
+        select(Source.text).where(
+            Source.customer_id == ctx.customer.id,
+            Source.adapter == WEBSITE_ADAPTER,
+            Source.text.is_not(None),
+        )
+    )
+    if any(TRADE_WORDS.search(text[:60_000]) for text in texts if text):
+        return True
+    captions = ctx.db.scalars(
+        select(SocialPost.caption_excerpt)
+        .join(SocialAccount, SocialAccount.id == SocialPost.account_id)
+        .where(SocialAccount.customer_id == ctx.customer.id, SocialAccount.status == "accepted")
+    )
+    return any(TRADE_WORDS.search(text) for text in captions if text)
 
 
 def audit_pitch(pitch: dict[str, Any], statuses: dict[str, str]) -> list[str]:

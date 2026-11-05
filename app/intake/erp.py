@@ -79,7 +79,9 @@ def normalize_segment(value: str | None) -> tuple[str | None, SegmentKind | None
     return text.rstrip(". "), "other"
 
 
-_DATE_FORMATS = ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y",
+# The "T" forms are how Excel datetimes were stored before parse._cell_text wrote them plainly.
+_DATE_FORMATS = ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f",
+                 "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y",
                  "%m/%d/%Y %H:%M", "%d-%b-%Y", "%b %d, %Y")  # fmt: skip
 
 

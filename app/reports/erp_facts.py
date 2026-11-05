@@ -20,23 +20,25 @@ LAPSED_AFTER_DAYS = 730  # two years without an order
 
 Recency = Literal["never", "lapsed", "recent"]
 
-# How to approach each kind of account: segment first, then order history.
+# How to approach each kind of account: segment first, then order history. Buying terms are
+# things to ask about, never offers (out-2): pitches promised memo, consignment, duties and
+# payment terms the seller's product profile does not offer.
 _SEGMENT_ANGLE = {
     "wholesaler": (
-        "a wholesaler: talk volume pricing, memo and consignment, steady supply of certified "
-        "stones and how quickly stock can be replenished"
+        "a wholesaler: talk steady supply of certified stones; ask how they buy (volume, memo "
+        "or consignment) and how quickly they need stock replenished"
     ),
     "retailer": (
         "a retail jeweller: talk bridal and fashion assortment, what their shoppers ask for, "
         "certified stones and help with in-store selling"
     ),
     "etailer": (
-        "an online seller: talk certified loose stones with images and video, drop-ship or fast "
-        "shipping, and a reliable feed of inventory"
+        "an online seller: talk certified loose stones with images and video; ask whether they "
+        "need drop-ship or fast shipping and a reliable feed of inventory"
     ),
     "overseas": (
-        "an overseas buyer: talk export paperwork, shipping and duties, certification accepted "
-        "in their market and payment terms"
+        "an overseas buyer: talk certification accepted in their market; ask what export "
+        "paperwork, shipping and duties involve for them and how they usually pay"
     ),
 }
 _RECENCY_ANGLE = {
@@ -142,4 +144,7 @@ def tailoring(customer: Customer, today: dt.date, seller: str) -> str:
     kind = customer.segment_kind or ""
     angle = _SEGMENT_ANGLE.get(kind, "a jewellery business: find out how they buy and sell")
     approach = _RECENCY_ANGLE[recency(customer.last_sale_on, today)].format(seller=seller)
-    return f"The caller is from {seller}. This account is {angle}. {approach}"
+    return (
+        f"The caller is from {seller}. This account is {angle}. {approach} "
+        f"Today is {today:%d %B %Y}."
+    )

@@ -1,7 +1,7 @@
 {# Expects: total, page, pages, page_size, lists, batch, base (queue path). #}
 {% set qs = ("&batch=" ~ batch) if batch else "" %}
 <div class="pager u-mt-0 u-mb-4 u-mx-0">
-  <form method="get" action="{{ base }}" class="row u-gap-2">
+  <form method="get" action="{{ base }}" class="row u-gap-2"{{ help_tip("review_paging.list") }}>
     <label class="small muted" for="queue-list">List</label>
     <select id="queue-list" name="batch" class="small-input u-w-auto" data-autosubmit>
       <option value="">All lists</option>

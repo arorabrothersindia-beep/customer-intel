@@ -8,11 +8,12 @@ import datetime as dt
 import uuid
 
 import segno
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app import audit
 from app.auth import totp
-from app.models import User
+from app.models import User, UserSession
 from app.pii.crypto import PiiCipher
 
 
@@ -84,6 +85,9 @@ def reset(db: Session, user: User, *, changed_by: uuid.UUID | None, ip: str | No
     user.totp_enabled_at = None
     user.totp_last_counter = None
     user.recovery_hashes = []
+    # Whoever holds a session now could enroll their own authenticator (sec-5): re-enrolling
+    # starts from a fresh password sign-in, as after a password reset.
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
     audit.record(
         db,
         tenant_id=user.tenant_id,

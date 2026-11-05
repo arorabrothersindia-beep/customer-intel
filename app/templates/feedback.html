@@ -12,13 +12,13 @@
   {% for f, company in rows %}
   <li class="u-items-start u-wrap">
     {% set tone = {"useful": "green", "wrong": "red", "outdated": "orange", "wrong_profile": "red"}.get(f.verdict, "") %}
-    <span style="min-width:120px">{{ ui.badge(ui.humanize(f.verdict), tone) }}</span>
+    <span style="min-width:120px"{{ help_tip("feedback.verdict") if loop.first else "" }}>{{ ui.badge(ui.humanize(f.verdict), tone) }}</span>
     <span class="grow" style="min-width:240px">
       <span class="primary u-block">{{ f.subject_text }}</span>
       {% if f.note %}<span class="small u-block">{{ f.note }}</span>{% endif %}
-      <span class="small muted"><a href="/customers/{{ f.customer_id }}/report">{{ company or "(no name)" }}</a><span class="sep">, </span>{{ ui.when(f.created_at, time=false) }}</span>
+      <span class="small muted"><a href="/customers/{{ f.customer_id }}/report"{{ help_tip("feedback.open_report") if loop.first else "" }}>{{ company or "(no name)" }}</a><span class="sep">, </span>{{ ui.when(f.created_at, time=false) }}</span>
     </span>
-    <form class="inline" method="post" action="/feedback/{{ f.id }}/undo" data-confirm="Remove this flag? Use it when it was left by mistake.">{{ ui.csrf() }}<input type="hidden" name="next" value="/admin/feedback"><button class="btn small secondary">Remove</button></form>
+    <form class="inline" method="post" action="/feedback/{{ f.id }}/undo" data-confirm="Remove this flag? Use it when it was left by mistake.">{{ ui.csrf() }}<input type="hidden" name="next" value="/admin/feedback"><button class="btn small secondary"{{ help_tip("feedback.remove") if loop.first else "" }}>Remove</button></form>
   </li>
   {% endfor %}
 </ul>

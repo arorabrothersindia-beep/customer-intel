@@ -7,7 +7,7 @@
 <li class="ft-item">
   <span class="ft-icon" aria-hidden="true">{{ ui.icon(icon_name) }}</span>
   <div class="grow">
-    <h4>{{ title }}{% if who %} <span class="ft-who">{{ who }}</span>{% endif %}</h4>
+    <h4>{{ title }}{% if who %} <span class="ft-who"{{ help_tip("features.who") }}>{{ who }}</span>{% endif %}</h4>
     <p>{{ caller() }}</p>
   </div>
   {% if href and show_link %}<a class="ft-open" href="{{ href }}" aria-label="Open {{ title|lower }}">Open{{ ui.icon("chevron-right") }}</a>{% endif %}
@@ -27,15 +27,15 @@
       <p>Every customer is researched on its own: website found and checked, social profiles matched, facts quoted from their pages. Unsure answers wait for a person.</p>
     </div>
     <div class="ft-panel">
-      <div class="ft-panel-head"><span>{{ ui.icon("doc") }}Briefings ready</span><span class="ft-chip">+{{ f.briefings_week }} this week</span></div>
+      <div class="ft-panel-head"><span{{ help_tip("features.briefings_ready") }}>{{ ui.icon("doc") }}Briefings ready</span><span class="ft-chip">+{{ f.briefings_week }} this week</span></div>
       <div class="ft-big"><b class="num">{{ "{:,}".format(f.ready) }}</b><span class="muted">of {{ "{:,}".format(f.customers) }} customers</span></div>
       <div class="ft-bars" role="img" aria-label="Briefings written per day over the last {{ f.per_day|length }} days: {{ f.per_day|join(', ') }}">
         {% for h in f.bars %}<i style="height: {{ h }}%"{% if f.per_day[loop.index0] == 0 %} class="none"{% endif %}></i>{% endfor %}
       </div>
       <p class="ft-caption">Briefings written per day, last {{ f.per_day|length }} days</p>
       <div class="ft-tiles">
-        <div><span>{{ ui.icon("external") }}Websites confirmed</span><b class="num">{{ "{:,}".format(f.websites) }}</b></div>
-        <div><span>{{ ui.icon("users") }}Profiles found</span><b class="num">{{ "{:,}".format(f.profiles) }}</b></div>
+        <div{{ help_tip("features.websites_confirmed") }}><span>{{ ui.icon("external") }}Websites confirmed</span><b class="num">{{ "{:,}".format(f.websites) }}</b></div>
+        <div{{ help_tip("features.profiles_found") }}><span>{{ ui.icon("users") }}Profiles found</span><b class="num">{{ "{:,}".format(f.profiles) }}</b></div>
       </div>
     </div>
   </article>
@@ -46,11 +46,11 @@
       <p>Each customer gets a fit score from 0 to 100, with the reason for every point: order history, what they sell, and how much could be confirmed online.</p>
     </div>
     <div class="ft-panel">
-      <div class="ft-panel-head"><span>{{ ui.icon("target") }}Strong fits</span><span class="muted tiny">fit {{ strong_fit }} or more</span></div>
+      <div class="ft-panel-head"><span{{ help_tip("features.strong_fits") }}>{{ ui.icon("target") }}Strong fits</span><span class="muted tiny">fit {{ strong_fit }} or more</span></div>
       <div class="ft-ring" style="--p: {{ f.strong_pct }}" role="img" aria-label="{{ f.strong_pct }}% of scored customers are strong fits">
         <b class="num">{{ f.strong_pct }}%</b><span>{{ f.strong }} of {{ f.scored }}</span>
       </div>
-      <p class="ft-caption">What they sell, most common first</p>
+      <p class="ft-caption"{{ help_tip("features.trades") }}>What they sell, most common first</p>
       <ul class="ft-meters">
         {% for label, n in f.trades %}
         <li><span>{{ label }}</span><b class="num">{{ n }}</b><span class="meter"><i style="width: {{ f.share(n, f.scored) }}%"></i></span></li>
@@ -65,14 +65,14 @@
       <p>Reps call from a queue that puts the best fits and due follow-ups first, follow a four-step script, and log how it went in one tap.</p>
     </div>
     <div class="ft-panel">
-      <div class="ft-panel-head"><span>{{ ui.icon("phone") }}Calls this week</span>{% if f.calls_week %}<span class="ft-chip">{{ f.outcomes[0][0] }}: {{ f.outcomes[0][1] }}</span>{% endif %}</div>
+      <div class="ft-panel-head"><span{{ help_tip("features.calls_week") }}>{{ ui.icon("phone") }}Calls this week</span>{% if f.calls_week %}<span class="ft-chip">{{ f.outcomes[0][0] }}: {{ f.outcomes[0][1] }}</span>{% endif %}</div>
       <div class="ft-big"><b class="num">{{ "{:,}".format(f.calls_week) }}</b><span class="muted">calls logged</span></div>
       <ul class="ft-meters">
         {% for label, n in f.outcomes[:4] %}
         <li><span>{{ label }}</span><b class="num">{{ n }}</b><span class="meter green"><i style="width: {{ f.share(n, f.calls_week) }}%"></i></span></li>
         {% else %}<li class="muted small">No calls logged in the last 7 days. <a href="/queue">Open the call queue</a></li>{% endfor %}
       </ul>
-      <{{ "a" if lead else "div" }} class="ft-foot"{% if lead %} href="/review/websites"{% endif %}>
+      <{{ "a" if lead else "div" }} class="ft-foot"{{ help_tip("features.waiting") }}{% if lead %} href="/review/websites"{% endif %}>
         <span>{{ ui.icon("inbox") }}Waiting for a decision</span><b class="num">{{ f.waiting }}</b>
       </{{ "a" if lead else "div" }}>
     </div>

@@ -10,11 +10,13 @@ import logging
 import threading
 import time
 import uuid
+from collections import Counter
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from decimal import Decimal
 
 from sqlalchemy import func, or_, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -43,6 +45,34 @@ from app.sources.base import Adapter
 log = logging.getLogger(__name__)
 
 TERMINAL = ("done", "partial", "review", "failed", "cancelled")
+
+
+def customer_run_counts(
+    db: Session, batch_id: uuid.UUID | None = None
+) -> dict[uuid.UUID, Counter[str]]:
+    """Per list, how many customers' latest runs are in each status: customers, not runs
+    (D81). "Research selected", refreshes and rewrites add or reuse runs, and counting runs
+    showed "161 of 161" on a 114-customer list. A customer moved by a re-upload counts under
+    the list it belongs to now; merged duplicates are not counted."""
+    conds = [Customer.status != "merged"]
+    if batch_id is not None:
+        conds.append(Customer.batch_id == batch_id)
+    latest = (
+        select(Customer.batch_id, ResearchRun.status)
+        .join(Customer, Customer.id == ResearchRun.customer_id)
+        .where(*conds)
+        .ext(distinct_on(ResearchRun.customer_id))
+        .order_by(ResearchRun.customer_id, ResearchRun.created_at.desc())
+        .subquery()
+    )
+    counts: dict[uuid.UUID, Counter[str]] = {}
+    for list_id, status, n in db.execute(
+        select(latest.c.batch_id, latest.c.status, func.count()).group_by(
+            latest.c.batch_id, latest.c.status
+        )
+    ).all():
+        counts.setdefault(list_id, Counter())[status] = n
+    return counts
 
 
 class BatchControlError(ValueError):
@@ -303,11 +333,15 @@ def _rerun_from(
     run.step = after_step
     _forget_gaps_after(run, after_step)
     run.attempts = 0
+    run.error = None  # a new pass: the last pass's error no longer describes the run
     run.pass_base_inr = run.cost_inr  # a new pass: the per-customer cap starts again
     run.next_attempt_at = _now()
     run.finished_at = None
     batch = db.get(ImportBatch, run.batch_id)
-    if batch is not None and batch.research_status in ("done", "idle"):
+    # A cancelled list has no other queued runs left (cancelling cancelled them), so waking it
+    # runs only this one; left cancelled, the run would sit queued while the page said
+    # "rewriting". A paused list stays paused: resuming it picks this run up.
+    if batch is not None and batch.research_status in ("done", "idle", "cancelled"):
         batch.research_status = "running"
     audit.record(
         db, tenant_id=customer.tenant_id, user_id=user_id, action=action,
@@ -371,6 +405,10 @@ def requeue_after_review(db: Session, *, customer: Customer) -> None:
     # alone redoes crawl, social, analysis and the report with the confirmed site.
     run.step = "website"
     _forget_gaps_after(run, "website")
+    # A new pass (robust-2): its attempts start again, or a few re-decisions on one customer
+    # end in "Gave up after repeated failures" without running.
+    run.attempts = 0
+    run.error = None
     run.pass_base_inr = run.cost_inr  # a new pass: the per-customer cap starts again
     run.next_attempt_at = _now()
     run.finished_at = None
@@ -513,12 +551,18 @@ def _run_steps(
 
     for name, func_ in steps[start:]:
         db.refresh(batch)
+        db.refresh(customer)  # merged or suppressed by a lead while this run was working
         if batch.research_status == "paused":
             run.status = "queued"
+            run.attempts = max(run.attempts - 1, 0)  # a pause is not a failed attempt
             _release(run)
             db.commit()
             return
-        if batch.research_status == "cancelled" or customer.suppressed:
+        if (
+            batch.research_status == "cancelled"
+            or customer.suppressed
+            or customer.status == "merged"
+        ):
             run.status = "cancelled"
             run.finished_at = _now()
             _release(run)
@@ -587,6 +631,8 @@ def _run_steps(
         if result.stop_with is not None:
             run.status = result.stop_with
             run.finished_at = _now()
+            if result.stop_with != "failed":
+                run.error = None  # an earlier attempt's error, retried past
             _release(run)
             db.commit()
             return
@@ -594,6 +640,7 @@ def _run_steps(
 
     run.status = "partial" if run.gaps.get("items") else "done"
     run.finished_at = _now()
+    run.error = None  # an earlier attempt's error, retried past (data-1)
     _release(run)
     db.commit()
 
@@ -644,6 +691,7 @@ def _pause_for_budget(db: Session, run: ResearchRun, batch: ImportBatch, note: s
     batch.research_status = "paused"
     batch.research_note = note
     run.status = "queued"
+    run.attempts = max(run.attempts - 1, 0)  # a pause is not a failed attempt
     _release(run)
     db.commit()
 

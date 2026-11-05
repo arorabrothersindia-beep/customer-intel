@@ -14,7 +14,7 @@
   </header>
 
   <div class="pv-body">
-    <section class="pv-fit" aria-label="Fit score">
+    <section class="pv-fit" aria-label="Fit score"{{ help_tip("customer_preview.fit") }}>
       {{ ui.fit(c.priority_score) }}
       {% if parts %}<ul>{% for p in parts %}<li><span>{{ p.reason|readable|capitalize }}</span><b>+{{ p.points }}</b></li>{% endfor %}</ul>{% endif %}
     </section>
@@ -22,12 +22,12 @@
     {% if summary %}<p class="pv-summary">{{ summary }}</p>{% elif not report %}<p class="pv-summary muted">No briefing yet{% if run %}: {{ ui.stage(run)|lower }}{% endif %}.</p>{% endif %}
 
     <dl class="profile-rows">
-      <div><dt>{{ ui.icon("external") }}Website</dt><dd>{% if trade.site %}<a class="url-pill" href="{{ trade.site }}" target="_blank" rel="noopener noreferrer nofollow"><span>{{ trade.site.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</span></a>{% elif c.website_status == "review" %}<span class="muted">Waiting for a decision</span>{% else %}<span class="muted">Not found</span>{% endif %}</dd></div>
-      <div><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for label in trade.labels %}<span class="badge blue">{{ label }}</span>{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
-      {% if trade.price_tier %}<div><dt>{{ ui.icon("target") }}Price</dt><dd>{{ {"budget": "Budget", "mid": "Mid-range", "luxury": "Luxury"}[trade.price_tier] }}</dd></div>{% endif %}
-      {% if accounts %}<div><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in accounts %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}
-      <div><dt>{{ ui.icon("box") }}With us</dt><dd>{% if c.last_sale_on %}Last ordered {{ ui.when(c.last_sale_on, time=false) }}{% else %}No order yet{% endif %}</dd></div>
-      <div><dt>{{ ui.icon("users") }}Owner</dt><dd>
+      <div{{ help_tip("customer_preview.website") }}><dt>{{ ui.icon("external") }}Website</dt><dd>{% if trade.site %}<a class="url-pill" href="{{ trade.site }}" target="_blank" rel="noopener noreferrer nofollow"><span>{{ trade.site.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</span></a>{% elif c.website_status == "review" %}<span class="muted">Waiting for a decision</span>{% else %}<span class="muted">Not found</span>{% endif %}</dd></div>
+      <div{{ help_tip("customer_preview.trade") }}><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for label in trade.labels %}<span class="badge blue">{{ label }}</span>{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
+      {% if trade.price_tier %}<div{{ help_tip("customer_preview.price") }}><dt>{{ ui.icon("target") }}Price</dt><dd>{{ {"budget": "Budget", "mid": "Mid-range", "luxury": "Luxury"}[trade.price_tier] }}</dd></div>{% endif %}
+      {% if accounts %}<div{{ help_tip("customer_preview.social") }}><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in accounts %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}
+      <div{{ help_tip("customer_preview.with_us") }}><dt>{{ ui.icon("box") }}With us</dt><dd>{% if c.last_sale_on %}Last ordered {{ ui.when(c.last_sale_on, time=false) }}{% else %}No order yet{% endif %}</dd></div>
+      <div{{ help_tip("customer_preview.owner") }}><dt>{{ ui.icon("users") }}Owner</dt><dd>
         {% if can_assign %}
         <form method="post" action="/customers/{{ c.id }}/owner" class="pv-owner">{{ ui.csrf() }}<input type="hidden" name="next" value="/customers">
           <label class="visually-hidden" for="pv-owner">Owner</label>
@@ -38,14 +38,14 @@
           <noscript><button class="btn small secondary">Save</button></noscript>
         </form>
         {% else %}{{ owner_name or "Unassigned" }}{% endif %}</dd></div>
-      <div><dt>{{ ui.icon("phone") }}Last call</dt><dd>{% if last_call %}{{ outcomes[last_call.outcome].label }}<span class="tiny muted u-block">{{ ui.when(last_call.created_at, time=false) }}{% if last_call.follow_up_on %}<span class="sep">, </span>follow up {{ last_call.follow_up_on|day }}{% endif %}</span>{% else %}<span class="muted">Not called yet</span>{% endif %}</dd></div>
+      <div{{ help_tip("customer_preview.last_call") }}><dt>{{ ui.icon("phone") }}Last call</dt><dd>{% if last_call %}{{ outcomes[last_call.outcome].label }}<span class="tiny muted u-block">{{ ui.when(last_call.created_at, time=false) }}{% if last_call.follow_up_on %}<span class="sep">, </span>follow up {{ last_call.follow_up_on|day }}{% endif %}</span>{% else %}<span class="muted">Not called yet</span>{% endif %}</dd></div>
     </dl>
   </div>
 
   <footer class="pv-foot">
     {% if report %}
     <a class="btn secondary" href="/customers/{{ c.id }}/report">{{ ui.icon("doc") }}Open briefing</a>
-    <a class="btn accent" href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Start call</a>
+    <a class="btn accent" href="/customers/{{ c.id }}/brief"{{ help_tip("customer_preview.start_call") }}>{{ ui.icon("phone") }}Start call</a>
     {% else %}
     <a class="btn secondary block" href="/batches/{{ c.batch_id }}#customers">{{ ui.icon("list") }}Open its list</a>
     {% endif %}

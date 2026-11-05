@@ -5,9 +5,9 @@
 <header class="page-head queue-head intro">
   <div>
     <h1 class="display">Who to call next</h1>
-    <p class="lede">{% if queue.total %}{{ "{:,}".format(queue.total) }} briefing{{ "s" if queue.total != 1 }} ready, best fit first. Every point in a pitch links to the page it came from.{% else %}Briefings appear here as customers are researched, best fit first.{% endif %}</p>
+    <p class="lede">{% if queue.total %}{{ "{:,}".format(queue.total) }} briefing{{ "s" if queue.total != 1 }} ready, best fit first. Every point in a pitch links to the page it came from.{% elif queue.filters and queue.filters.active %}No briefing matches these filters.{% else %}Briefings appear here as customers are researched, best fit first.{% endif %}</p>
   </div>
-  {% if staff and queue.list_id %}<a class="btn quiet" href="/batch/{{ queue.list_id }}/export">{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
+  {% if staff and queue.list_id %}<a class="btn quiet"{{ help_tip("queue.download_excel") }} href="/batch/{{ queue.list_id }}/export">{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
 </header>
 {% if gs %}{% include "_getting_started.html" %}{% endif %}
 
@@ -15,36 +15,36 @@
 {% if queue.lists or queue.total or f.active %}
 <form method="get" action="/queue" class="queue-filters" aria-label="Filter the queue">
   {% if queue.show_all %}<input type="hidden" name="all" value="1">{% endif %}
-  <label class="check toggle"><input type="checkbox" name="now" value="1" data-autosubmit {% if f.now %}checked{% endif %}> Callable now</label>
-  <label class="check toggle"><input type="checkbox" name="fresh" value="1" data-autosubmit {% if f.fresh %}checked{% endif %}> Not called yet</label>
+  <label class="check toggle"{{ help_tip("queue.now") }}><input type="checkbox" name="now" value="1" data-autosubmit {% if f.now %}checked{% endif %}> Callable now</label>
+  <label class="check toggle"{{ help_tip("queue.fresh") }}><input type="checkbox" name="fresh" value="1" data-autosubmit {% if f.fresh %}checked{% endif %}> Not called yet</label>
   {% if queue.lists|length > 1 %}
   <label class="visually-hidden" for="queue-list">List</label>
-  <select id="queue-list" name="list" class="small-input" data-autosubmit>
+  <select id="queue-list"{{ help_tip("queue.list") }} name="list" class="small-input" data-autosubmit>
     <option value="">All lists</option>
     {% for id, name in queue.lists %}<option value="{{ id }}" {% if id == queue.list_id %}selected{% endif %}>{{ name }}</option>{% endfor %}
   </select>
   {% elif queue.list_id %}<input type="hidden" name="list" value="{{ queue.list_id }}">{% endif %}
   {% if queue.segments %}
   <label class="visually-hidden" for="queue-segment">Segment</label>
-  <select id="queue-segment" name="segment" class="small-input" data-autosubmit>
+  <select id="queue-segment"{{ help_tip("queue.segment") }} name="segment" class="small-input" data-autosubmit>
     <option value="">All segments</option>
     {% for s in queue.segments %}<option {% if s == f.segment %}selected{% endif %}>{{ s }}</option>{% endfor %}
   </select>
   {% endif %}
   <label class="visually-hidden" for="queue-fit">Fit</label>
-  <select id="queue-fit" name="fit" class="small-input" data-autosubmit>
+  <select id="queue-fit"{{ help_tip("queue.fit") }} name="fit" class="small-input" data-autosubmit>
     <option value="0">Any fit</option>
     {% for n in fit_steps %}<option value="{{ n }}" {% if n == f.min_fit %}selected{% endif %}>Fit {{ n }} or more</option>{% endfor %}
   </select>
   {% if queue.states %}
   <label class="visually-hidden" for="queue-state">State</label>
-  <select id="queue-state" name="state" class="small-input" data-autosubmit>
+  <select id="queue-state"{{ help_tip("queue.state") }} name="state" class="small-input" data-autosubmit>
     <option value="">All states</option>
     {% for s in queue.states %}<option {% if s == f.state|upper %}selected{% endif %}>{{ s }}</option>{% endfor %}
   </select>
   {% endif %}
   <label class="visually-hidden" for="queue-whose">Whose customers</label>
-  <select id="queue-whose" name="whose" class="small-input" data-autosubmit>
+  <select id="queue-whose"{{ help_tip("queue.whose") }} name="whose" class="small-input" data-autosubmit>
     <option value="mine" {% if queue.whose == "mine" %}selected{% endif %}>Mine and unassigned</option>
     <option value="all" {% if queue.whose == "all" %}selected{% endif %}>Everyone's</option>
   </select>
@@ -59,11 +59,11 @@
 <div class="with-side queue-layout">
   <section class="main" aria-label="Call queue">
     {% if queue.resting %}
-    <p class="small muted resting-note">{% if queue.show_all %}Showing everyone, including {{ queue.resting }} called recently. <a href="{{ queue.link(all='', page=1) }}">Hide them</a>{% else %}{{ queue.resting }} customer{{ "s" if queue.resting != 1 }} called recently {{ "are" if queue.resting != 1 else "is" }} hidden until due again. <a href="{{ queue.link(all=1, page=1) }}">Show them</a>{% endif %}</p>
+    <p class="small muted resting-note"{{ help_tip("queue.resting") }}>{% if queue.show_all %}Showing everyone, including {{ queue.resting }} called recently. <a href="{{ queue.link(all='', page=1) }}">Hide them</a>{% else %}{{ queue.resting }} customer{{ "s" if queue.resting != 1 }} called recently {{ "are" if queue.resting != 1 else "is" }} hidden until due again. <a href="{{ queue.link(all=1, page=1) }}">Show them</a>{% endif %}</p>
     {% endif %}
     {% if queue.follow_ups %}
     <div class="card flush queue follow-ups" aria-labelledby="follow-title">
-      <div class="qhead follow-head"><span id="follow-title" class="follow-title">{{ ui.icon("phone") }}Follow-ups due</span><span></span><span class="hide-sm">Due</span><span class="hide-sm right">{{ queue.follow_ups|length }}</span></div>
+      <div class="qhead follow-head"><span id="follow-title" class="follow-title"{{ help_tip("queue.follow_ups") }}>{{ ui.icon("phone") }}Follow-ups due</span><span></span><span class="hide-sm">Due</span><span class="hide-sm right">{{ queue.follow_ups|length }}</span></div>
       <ol class="qlist">
         {% for r in queue.follow_ups %}{% set c = r.customer %}
         <li>
@@ -83,7 +83,7 @@
     {% endif %}
     {% if queue.rows %}
     <div class="card flush queue">
-      <div class="qhead" aria-hidden="true"><span>Rank</span><span>Customer and why</span><span class="hide-sm">Fit score</span><span class="hide-sm right">Briefing</span></div>
+      <div class="qhead" aria-hidden="true"><span>Rank</span><span>Customer and why</span><span class="hide-sm"{{ help_tip("queue.fit_score") }}>Fit score</span><span class="hide-sm right">Briefing</span></div>
       <ol class="qlist">
         {% for r in queue.rows %}{% set c = r.customer %}
         <li>
@@ -92,11 +92,11 @@
             <span class="who">
               <span class="top"><span class="name">{{ c.trading_name or c.company_name or "(no company name)" }}</span>
                 <span class="place">{{ place(c) or "Location unknown" }}</span>
-                {% if c.website_status == "confirmed" and c.website_source == "search" and (c.website_confidence or 1) < 0.97 %}{{ ui.badge("Check website", "orange") }}{% endif %}</span>
+                {% if c.website_status == "confirmed" and c.website_source == "search" and (c.website_confidence or 1) < 0.97 %}<span{{ help_tip("queue.check_website") }}>{{ ui.badge("Check website", "orange") }}</span>{% endif %}</span>
               {% set why = ui.fit_reasons(c.priority_parts) %}
-              {% if why|trim %}<span class="why">{{ why }}</span>{% endif %}
-              <span class="meta">{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %}<span class="sep">, </span>{{ r.facts }} checked fact{{ "s" if r.facts != 1 }}{% else %}<span class="sep">, </span>from your record{% endif %}{% if not queue.list_id and queue.lists|length > 1 %}<span class="sep">, </span>{{ r.list_name }}{% endif %}</span>
-              {% set lt = local_time(c) %}{% if lt %}<span class="meta when{{ ' open' if lt.open_now }}"><i class="open-dot{{ ' on' if lt.open_now }}" aria-hidden="true"></i>{{ lt.clock }} there{% if not lt.open_now %}<span class="sep">, </span>opens {{ opens_for_team(lt) }}{% endif %}</span>{% endif %}
+              {% if why|trim %}<span class="why"{{ help_tip("queue.why") if loop.first else "" }}>{{ why }}</span>{% endif %}
+              <span class="meta"{{ help_tip("queue.facts") if loop.first else "" }}>{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %}<span class="sep">, </span>{{ r.facts }} checked fact{{ "s" if r.facts != 1 }}{% else %}<span class="sep">, </span>from your record{% endif %}{% if not queue.list_id and queue.lists|length > 1 %}<span class="sep">, </span>{{ r.list_name }}{% endif %}</span>
+              {% set lt = local_time(c) %}{% if lt %}<span class="meta when{{ ' open' if lt.open_now }}"{{ help_tip("queue.local_time") if loop.first else "" }}><i class="open-dot{{ ' on' if lt.open_now }}" aria-hidden="true"></i>{{ lt.clock }} there{% if not lt.open_now %}<span class="sep">, </span>opens {{ opens_for_team(lt) }}{% endif %}</span>{% endif %}
               {{ last_call(r.last_call) }}
             </span>
             <span class="fitcol">{{ ui.fit(c.priority_score) }}</span>
@@ -128,7 +128,7 @@
   {% if staff %}
   <aside class="side" aria-label="Waiting on you">
     {% if queue.waiting %}
-    <section class="card attention">
+    <section class="card attention"{{ help_tip("queue.needs_decision") }}>
       <h2 class="subtitle">Needs your decision</h2>
       <p class="small muted u-mt-2 u-mb-3 u-mx-0">We found a likely website but are not sure it is theirs. Confirm it and research continues.</p>
       <ul class="plain-list small">
@@ -140,7 +140,7 @@
     {% if queue.latest %}{% set l = queue.latest %}
     <section class="card">
       <div class="row u-justify-between">
-        <h2 class="subtitle">Latest list</h2>{{ ui.research_badge(l.batch.research_status) }}
+        <h2 class="subtitle"{{ help_tip("queue.latest_list") }}>Latest list</h2>{{ ui.research_badge(l.batch.research_status) }}
       </div>
       <a class="u-block u-mt-2 u-fw-500" href="/batches/{{ l.batch.id }}">{{ l.batch.file_name }}</a>
       <p class="small muted u-mt-1 u-mb-3 u-mx-0">{{ l.batch.row_count }} customer{{ "s" if l.batch.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(l.batch.created_at, time=false) }}</p>
@@ -152,7 +152,7 @@
     {% endif %}
     {% if month_spent is not none %}
     <section class="card">
-      <h2 class="subtitle">Spend this month</h2>
+      <h2 class="subtitle"{{ help_tip("queue.spend") }}>Spend this month</h2>
       <p class="big-num">{{ (month_spent)|inr(0) }}</p>
       {% if auth.role == "admin" %}<a class="small" href="/admin/costs">Costs and failures</a>{% endif %}
     </section>

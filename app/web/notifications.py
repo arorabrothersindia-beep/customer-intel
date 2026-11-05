@@ -11,10 +11,10 @@ from typing import Literal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import calls
 from app.auth.service import AuthContext
 from app.fmt import inr
 from app.models import Customer, ImportBatch, ResearchRun, SocialAccount
+from app.web.call_queue import due_follow_ups
 from app.web.deps import budget_warning
 
 SEEN_COOKIE = "ui_seen"
@@ -113,16 +113,10 @@ def load(
                 "Accepted profiles feed the briefing", "/review/profiles", _aware(newest, now),
             ))  # fmt: skip
 
-    today = calls.today()
-    due = [
-        c
-        for c in calls.latest_calls(db).values()
-        if c.follow_up_on is not None
-        and c.follow_up_on <= today
-        and (staff or c.user_id == ctx.user_id)
-    ]
+    # The same follow-ups as the person's queue shows (feat-6): theirs and unassigned ones.
+    due = due_follow_ups(db, owner=None if staff else ctx.user_id)
     if due:
-        first = min(c.follow_up_on for c in due if c.follow_up_on is not None)
+        first = min(due)
         notes.append(Note(
             "task", "phone", f"{len(due)} follow-up{'s' if len(due) != 1 else ''} due",
             "Customers you said you would call back", "/queue",
@@ -130,7 +124,11 @@ def load(
         ))  # fmt: skip
 
     finished = db.execute(
-        select(ImportBatch, func.max(ResearchRun.finished_at), func.count())
+        select(  # customers, not runs: a customer researched again counts once
+            ImportBatch,
+            func.max(ResearchRun.finished_at),
+            func.count(func.distinct(ResearchRun.customer_id)),
+        )
         .join(ResearchRun, ResearchRun.batch_id == ImportBatch.id)
         .where(ImportBatch.research_status.in_(("done", "paused")))
         .group_by(ImportBatch.id)

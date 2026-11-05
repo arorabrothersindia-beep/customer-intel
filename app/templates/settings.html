@@ -14,7 +14,7 @@
   <div class="section-head"><h2 id="spend-title" class="title">Spend this month</h2></div>
   {% set budget = tenant.monthly_budget_inr %}{% set now_year = (history[0].name[:4]|int) if history else 0 %}
   <div class="tile flush usage-card">
-    <div class="usage-top">
+    <div class="usage-top"{{ help_tip("settings.spend") }}>
       {% if budget > 0 %}
       {% set used = 100 * spent / budget %}
       {% set tone = "error" if used >= 100 else ("warning" if used >= 80 else "") %}
@@ -22,7 +22,7 @@
         <p class="eyebrow">Budget used</p>
         <span class="headline num">{{ "%.1f"|format(used) }}%</span>
       </div>
-      {% if tone %}<span class="badge {{ 'red' if tone == 'error' else 'orange' }}">{{ "Research paused" if tone == "error" else "Near the limit" }}</span>{% endif %}
+      {% if tone %}<span class="badge {{ 'red' if tone == 'error' else 'orange' }}"{{ help_tip("settings.budget_status") }}>{{ "Research paused" if tone == "error" else "Near the limit" }}</span>{% endif %}
       {% else %}
       <div>
         <p class="eyebrow">Spent</p>
@@ -46,7 +46,7 @@
 
     <div class="usage-history">
       <div class="usage-head">
-        <div class="row u-gap-3"><h3 class="subtitle" id="usage-title">Usage history</h3><a class="chip-link" href="/admin/costs?days={{ days }}">View all</a></div>
+        <div class="row u-gap-3"><h3 class="subtitle" id="usage-title"{{ help_tip("settings.usage_history") }}>Usage history</h3><a class="chip-link" href="/admin/costs?days={{ days }}"{{ help_tip("settings.view_all") }}>View all</a></div>
         <nav class="segmented" aria-label="History period">
           {% for d in periods %}<a href="/admin/settings?days={{ d }}#usage-title" {% if days == d %}aria-current="page"{% endif %}>{{ d }} days</a>{% endfor %}
         </nav>
@@ -65,7 +65,7 @@
 
       {% if by_task or by_platform %}
       <details class="disclosure usage-split">
-        <summary class="small">{{ ui.icon("chevron-right") }}Where this month's spend went</summary>
+        <summary class="small"{{ help_tip("settings.spend_split") }}>{{ ui.icon("chevron-right") }}Where this month's spend went</summary>
         <ul class="list disclosure-body">
           {% for task, cost, n in by_task %}<li><span class="grow">{{ ui.humanize(task) }} <span class="sep">, </span><span class="small muted">{{ n }} model call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
           {% for platform, cost, n in by_platform %}<li><span class="grow">{{ platform_name(platform) }} <span class="sep">, </span><span class="small muted">{{ n }} source call{{ "s" if n != 1 }}</span></span><span class="num">{{ (cost)|inr(2) }}</span></li>{% endfor %}
@@ -75,8 +75,8 @@
     </div>
 
     <div class="usage-foot">
-      {% if history %}<button type="button" class="btn small quiet" data-export-csv="#usage-history" data-filename="research-spend-{{ days }}-days.csv">{{ ui.icon("download") }}<span>Export CSV</span></button>{% else %}<span></span>{% endif %}
-      <a class="btn small secondary" href="#budget">Adjust budget</a>
+      {% if history %}<button type="button" class="btn small quiet" data-export-csv="#usage-history" data-filename="research-spend-{{ days }}-days.csv"{{ help_tip("settings.export_csv") }}>{{ ui.icon("download") }}<span>Export CSV</span></button>{% else %}<span></span>{% endif %}
+      <a class="btn small secondary" href="#budget"{{ help_tip("settings.adjust_budget") }}>Adjust budget</a>
     </div>
   </div>
 </section>
@@ -86,43 +86,44 @@
   <section class="section" aria-labelledby="limits-title">
     <div class="section-head"><h2 id="limits-title" class="title">Spending limits</h2></div>
     <div class="tile">
-      <label class="field"><span>Monthly budget (₹)</span>
+      <label class="field"{{ help_tip("settings.monthly_budget") }}><span>Monthly budget (₹)</span>
         <input id="budget" name="monthly_budget_inr" value="{{ tenant.monthly_budget_inr }}" inputmode="decimal">
         <span class="hint">0 means no limit. You're warned at 80%; research pauses at 100%.</span></label>
-      <label class="field u-mb-0"><span>Most to spend on one customer (₹)</span>
+      <label class="field u-mb-0"{{ help_tip("settings.per_customer_cap") }}><span>Most to spend on one customer (₹)</span>
         <input id="cap" name="per_customer_cap_inr" value="{{ s.per_customer_cap_inr or '' }}" inputmode="decimal" placeholder="{{ default_cap if default_cap else '15' }}">
         <span class="hint">Leave empty for the default of {{ (default_cap if default_cap else 15)|inr(0) }}.</span></label>
     </div>
   </section>
 
   <section class="section" aria-labelledby="sources-title">
-    <div class="section-head"><h2 id="sources-title" class="title">Data sources</h2></div>
+    <div class="section-head"><h2 id="sources-title" class="title"{{ help_tip("settings.data_sources") }}>Data sources</h2></div>
     <p class="small muted">Turn a source off to stop using it. Sources are tried in the order shown, and a source without credentials stays off.</p>
     <ul class="list">
       {% for p, adapters in platform_adapters.items() %}
+      {% set first_platform = loop.first %}
       <li class="u-items-start u-wrap">
-        <span class="primary u-pt-1" style="min-width:110px">{{ p|capitalize }}</span>
+        <span class="primary u-pt-1" style="min-width:110px">{{ platform_name(p) }}</span>
         <span class="grow stack" style="min-width:220px">
           {% for a in adapters %}
-          <label class="check"><input type="checkbox" class="switch" name="src_{{ p }}_{{ a }}" {% if a not in s.disabled_sources.get(p, []) %}checked{% endif %}> {{ a.replace("_", " ")|capitalize }}</label>
+          <label class="check"{{ help_tip("settings.source_switch") if first_platform and loop.first else "" }}><input type="checkbox" class="switch" name="src_{{ p }}_{{ a }}" {% if a not in s.disabled_sources.get(p, []) %}checked{% endif %}> {{ adapter_labels.get(a) or a.replace("_", " ")|capitalize }}</label>
           {% endfor %}
         </span>
       </li>
       {% endfor %}
       <li>
         <span class="primary" style="min-width:110px">Analysis</span>
-        <label class="check grow"><input type="checkbox" class="switch" name="llm_enabled" {% if s.llm_enabled %}checked{% endif %}> Language model writes facts, summary and pitch</label>
+        <label class="check grow"{{ help_tip("settings.llm_enabled") }}><input type="checkbox" class="switch" name="llm_enabled" {% if s.llm_enabled %}checked{% endif %}> Language model writes facts, summary and pitch</label>
       </li>
     </ul>
   </section>
 
   <section class="section" aria-labelledby="ret-title">
-    <div class="section-head"><h2 id="ret-title" class="title">Keep data for</h2></div>
+    <div class="section-head"><h2 id="ret-title" class="title"{{ help_tip("settings.retention") }}>Keep data for</h2></div>
     <div class="tile">
       <div class="grid-3">
-        <label class="field u-m-0"><span>Reports and facts</span><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric"><span class="hint">days</span></label>
-        <label class="field u-m-0"><span>Social posts</span><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric"><span class="hint">days</span></label>
-        <label class="field u-m-0"><span>Website text</span><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field u-m-0"{{ help_tip("settings.report_days") }}><span>Reports and facts</span><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field u-m-0"{{ help_tip("settings.post_days") }}><span>Social posts</span><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field u-m-0"{{ help_tip("settings.page_text_days") }}><span>Website text</span><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric"><span class="hint">days</span></label>
       </div>
     </div>
   </section>

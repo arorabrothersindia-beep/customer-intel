@@ -17,13 +17,13 @@
 {% endfor %}</div>
   <div class="form-actions">
     <a class="btn" href="/batches">I've saved them</a>
-    <button type="button" class="btn quiet js-only" data-copy="recovery-codes">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy codes</span></button>
+    <button type="button" class="btn quiet js-only"{{ help_tip("account_2fa.copy_codes") }} data-copy="recovery-codes">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy codes</span></button>
   </div>
 </section>
 {% elif user.totp_enabled_at %}
 <section class="tile">
-  <div class="row">{{ ui.badge("On", "green") }}<span class="muted">Since {{ ui.when(user.totp_enabled_at, time=false) }}</span></div>
-  <p class="u-mt-4">Recovery codes left: <b>{{ user.recovery_hashes | length }}</b>.</p>
+  <div class="row"{{ help_tip("account_2fa.status") }}>{{ ui.badge("On", "green") }}<span class="muted">Since {{ ui.when(user.totp_enabled_at, time=false) }}</span></div>
+  <p class="u-mt-4"{{ help_tip("account_2fa.recovery_left") }}>Recovery codes left: <b>{{ user.recovery_hashes | length }}</b>.</p>
   <p class="muted small">New phone, or out of recovery codes? Ask another admin to reset your two-step sign-in from Users, then set it up again here.</p>
 </section>
 {% else %}
@@ -32,7 +32,7 @@
 <section class="tile">
   <div class="grid-2 u-items-start">
     <div>
-      <h2 class="subtitle">1. Scan the code</h2>
+      <h2 class="subtitle"{{ help_tip("account_2fa.scan") }}>1. Scan the code</h2>
       <p class="muted small">Use Google Authenticator, Microsoft Authenticator or 1Password.</p>
       <img class="qr" src="{{ qr }}" alt="QR code for your authenticator app" width="196" height="196">
       <p class="tiny muted">Can't scan? Enter this key: <code>{{ secret }}</code></p>
@@ -41,9 +41,9 @@
       {{ ui.csrf() }}
       <h2 class="subtitle">2. Enter the 6-digit code</h2>
       <p class="muted small">The app shows a new code every 30 seconds.</p>
-      <label class="field"><span class="visually-hidden">Code</span>
+      <label class="field"{{ help_tip("account_2fa.code") }}><span class="visually-hidden">Code</span>
         <input id="code" name="code" class="code-input" autocomplete="one-time-code" inputmode="numeric" placeholder="000000" required></label>
-      <button class="btn large u-w-full">Turn on two-step sign-in</button>
+      <button class="btn large u-w-full"{{ help_tip("account_2fa.turn_on") }}>Turn on two-step sign-in</button>
     </form>
   </div>
 </section>

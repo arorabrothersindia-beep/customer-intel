@@ -10,7 +10,7 @@ from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.models import Customer, User
+from app.models import AuditLog, CallLog, Customer, User
 
 
 def people(db: Session) -> list[tuple[uuid.UUID, str]]:
@@ -30,8 +30,13 @@ def names(db: Session, ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, str]:
 
 
 def mine_or_free(user_id: uuid.UUID) -> ColumnElement[bool]:
-    """A person's own customers and the unassigned ones: what their call queue holds."""
-    return or_(Customer.owner_id.is_(None), Customer.owner_id == user_id)
+    """A person's own customers and the unassigned ones: what their call queue holds. A
+    customer of someone who was deactivated is unassigned in all but name (feat-4)."""
+    return or_(
+        Customer.owner_id.is_(None),
+        Customer.owner_id == user_id,
+        Customer.owner_id.in_(select(User.id).where(User.active.is_(False))),
+    )
 
 
 def owner_filter(value: str, me: uuid.UUID | None) -> ColumnElement[bool] | None:
@@ -77,5 +82,37 @@ def claim(db: Session, customer: Customer, user_id: uuid.UUID, ip: str | None) -
     audit.record(
         db, tenant_id=customer.tenant_id, user_id=user_id, action="customer.claimed",
         target=str(customer.id), ip=ip,
+    )  # fmt: skip
+    return True
+
+
+def unclaim_after_undo(db: Session, customer: Customer, user_id: uuid.UUID, ip: str | None) -> bool:
+    """Undo of the call that claimed a customer gives the customer back (feat-5): only when
+    that person owns it because they claimed it (not because a lead assigned it since) and has
+    no other call on it left. Call after the call row is deleted and flushed."""
+    if customer.owner_id != user_id:
+        return False
+    other_calls = db.scalar(
+        select(CallLog.id)
+        .where(CallLog.customer_id == customer.id, CallLog.user_id == user_id)
+        .limit(1)
+    )
+    if other_calls is not None:
+        return False
+    last = db.scalar(
+        select(AuditLog)
+        .where(
+            AuditLog.target == str(customer.id),
+            AuditLog.action.in_(("customer.claimed", "customer.assigned")),
+        )
+        .order_by(AuditLog.created_at.desc())
+        .limit(1)
+    )
+    if last is None or last.action != "customer.claimed" or last.user_id != user_id:
+        return False
+    customer.owner_id = None
+    audit.record(
+        db, tenant_id=customer.tenant_id, user_id=user_id, action="customer.assigned",
+        target=str(customer.id), ip=ip, details={"owner": None, "reason": "call_undone"},
     )  # fmt: skip
     return True

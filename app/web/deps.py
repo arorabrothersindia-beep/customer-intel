@@ -23,6 +23,7 @@ from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
 from app.social.urls import platform_name
 from app.web.customer_table import website_waiting
+from app.web.help import help_tip
 
 SESSION_COOKIE = "ci_session"
 
@@ -212,6 +213,7 @@ templates.env.globals["done_message"] = done_message  # pyright: ignore[reportAr
 templates.env.globals["undo_target"] = undo_target  # pyright: ignore[reportArgumentType]
 templates.env.globals["without_done"] = without_done  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly
+templates.env.globals["help_tip"] = help_tip  # pyright: ignore[reportArgumentType]
 
 
 class LoginRequiredError(Exception):

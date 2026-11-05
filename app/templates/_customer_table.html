@@ -5,7 +5,7 @@
 {% set table_path = search_action.split("#")[0] %}
 {% set current = (views | default([])) | selectattr("query", "equalto", cp.state) | list %}
 <div class="views-bar" role="navigation" aria-label="Saved views">
-  <span class="views-label small muted">Views</span>
+  <span class="views-label small muted"{{ help_tip("customer_table.views") }}>Views</span>
   <a class="view-chip" href="{{ search_action }}"{% if not cp.state %} aria-current="true"{% endif %}>All</a>
   {% for v in views | default([]) %}
   <span class="view-chip-wrap">
@@ -13,7 +13,7 @@
     <details class="menu view-menu">
       <summary class="view-more" aria-label="Options for {{ v.name }}">{{ ui.icon("more") }}</summary>
       <div class="menu-panel">
-        <form method="post" action="/views/{{ v.id }}/pin">{{ ui.csrf() }}<button>{{ ui.icon("pin") }}{{ "Unpin from sidebar" if v.pinned else "Pin to sidebar" }}</button></form>
+        <form method="post" action="/views/{{ v.id }}/pin">{{ ui.csrf() }}<button{{ help_tip("customer_table.pin_view") }}>{{ ui.icon("pin") }}{{ "Unpin from sidebar" if v.pinned else "Pin to sidebar" }}</button></form>
         <form method="post" action="/views/{{ v.id }}/delete">{{ ui.csrf() }}<button>{{ ui.icon("x") }}Remove view</button></form>
       </div>
     </details>
@@ -21,7 +21,7 @@
   {% endfor %}
   {% if cp.state and not current %}
   <details class="menu save-view">
-    <summary class="btn small quiet">{{ ui.icon("plus") }}Save view</summary>
+    <summary class="btn small quiet"{{ help_tip("customer_table.save_view") }}>{{ ui.icon("plus") }}Save view</summary>
     <div class="menu-panel">
       <form method="post" action="/views" class="save-view-form">
         {{ ui.csrf() }}<input type="hidden" name="path" value="{{ table_path }}"><input type="hidden" name="query" value="{{ cp.state }}">
@@ -36,7 +36,7 @@
 <div class="table-tools">
   <nav class="filter-tabs" aria-label="Show customers">
     {% for key, label in cp.filters.items() %}{% if key == "all" or cp.filter_counts[key] %}
-    <a href="{{ cp.link(show=key, page=1) }}" {% if key == cp.show %}aria-current="page"{% endif %}>{{ label }} <span class="count">{{ "{:,}".format(cp.filter_counts[key]) }}</span></a>
+    <a href="{{ cp.link(show=key, page=1) }}"{{ help_tip("customer_table.show_" ~ key) }} {% if key == cp.show %}aria-current="page"{% endif %}>{{ label }} <span class="count">{{ "{:,}".format(cp.filter_counts[key]) }}</span></a>
     {% endif %}{% endfor %}
   </nav>
   <form method="get" action="{{ search_action }}" class="searchbar" role="search">
@@ -44,23 +44,23 @@
     {% if cp.issue %}<input type="hidden" name="issue" value="{{ cp.issue }}">{% endif %}
     {% for key in cp.trade %}<input type="hidden" name="trade" value="{{ key }}">{% endfor %}
     <label class="visually-hidden" for="customer-search">Search customers</label>
-    <input id="customer-search" type="search" name="q" value="{{ cp.q }}" class="small-input" placeholder="Search name, city, website">
+    <input id="customer-search"{{ help_tip("customer_table.search") }} type="search" name="q" value="{{ cp.q }}" class="small-input" placeholder="Search name, city, website">
     <label class="visually-hidden" for="customer-sort">Sort</label>
     <label class="visually-hidden" for="customer-owner">Owner</label>
-    <select id="customer-owner" name="owner" class="small-input" data-autosubmit>
+    <select id="customer-owner"{{ help_tip("customer_table.owner_filter") }} name="owner" class="small-input" data-autosubmit>
       <option value="">Anyone's</option>
       <option value="me" {% if cp.owner == "me" %}selected{% endif %}>Mine</option>
       <option value="none" {% if cp.owner == "none" %}selected{% endif %}>Unassigned</option>
       {% for pid, pname in cp.people %}<option value="{{ pid }}" {% if cp.owner == pid|string %}selected{% endif %}>{{ pname }}</option>{% endfor %}
     </select>
-    <select id="customer-sort" name="sort" class="small-input" data-autosubmit>
+    <select id="customer-sort"{{ help_tip("customer_table.sort") }} name="sort" class="small-input" data-autosubmit>
       {% for key, label in cp.sorts.items() %}<option value="{{ key }}" {% if key == cp.sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
     <button class="btn small quiet">Search</button>
   </form>
   <div class="table-actions">
     <details class="menu display-menu js-only">
-      <summary class="btn small quiet">{{ ui.icon("sort") }}Display</summary>
+      <summary class="btn small quiet"{{ help_tip("customer_table.display") }}>{{ ui.icon("sort") }}Display</summary>
       <div class="menu-panel">
         <p class="menu-head"><strong>Show columns</strong></p>
         {% if show_list %}<label class="check"><input type="checkbox" data-col="list" checked> List</label>{% endif %}
@@ -70,11 +70,11 @@
         <label class="check"><input type="checkbox" data-density> Compact rows</label>
       </div>
     </details>
-    {% if can_edit %}<a class="btn small quiet" href="/customers/export.xlsx{% if cp.state %}?{{ cp.state }}{% endif %}{% if table_path != '/customers' %}{{ '&' if cp.state else '?' }}list={{ table_path.split('/')[-1] }}{% endif %}" download>{{ ui.icon("download") }}Export {{ "{:,}".format(cp.total) }}</a>{% endif %}
+    {% if can_edit %}<a class="btn small quiet"{{ help_tip("customer_table.export") }} href="/customers/export.xlsx{% if cp.state %}?{{ cp.state }}{% endif %}{% if table_path != '/customers' %}{{ '&' if cp.state else '?' }}list={{ table_path.split('/')[-1] }}{% endif %}" download>{{ ui.icon("download") }}Export {{ "{:,}".format(cp.total) }}</a>{% endif %}
   </div>
 </div>
 {% if cp.trade or cp.trade_counts.values()|sum %}
-<div class="trade-filter" role="group" aria-label="Filter by trade">
+<div class="trade-filter" role="group" aria-label="Filter by trade"{{ help_tip("customer_table.trade") }}>
   <span class="small muted">Trade</span>
   {% for key, label in cp.trade_topics.items() %}{% set on = key in cp.trade %}{% set n = cp.trade_counts[key] %}
   {% if on or n %}{% set toggled = (cp.trade|reject("equalto", key)|list) if on else ((cp.trade|list) + [key]) %}
@@ -96,19 +96,19 @@
 <div class="table-wrap">
   <table class="data customers" id="customer-table">
     <thead><tr>
-      {% if can_edit %}<th class="pick"><label class="visually-hidden" for="pick-all">Select all on this page</label><input type="checkbox" id="pick-all" data-pick-all class="js-only-inline"></th>{% endif %}
-      <th class="fitcell">Fit score</th><th>Customer</th>{% if show_list %}<th class="hide-md col-list">List</th>{% endif %}<th class="hide-md col-website">Website</th><th class="col-brief">Briefing</th><th><span class="visually-hidden">Actions</span></th>
+      {% if can_edit %}<th class="pick"{{ help_tip("customer_table.pick_all") }}><label class="visually-hidden" for="pick-all">Select all on this page</label><input type="checkbox" id="pick-all" data-pick-all class="js-only-inline"></th>{% endif %}
+      <th class="fitcell"{{ help_tip("customer_table.fit") }}>Fit score</th><th>Customer</th>{% if show_list %}<th class="hide-md col-list">List</th>{% endif %}<th class="hide-md col-website"{{ help_tip("customer_table.website_col") }}>Website</th><th class="col-brief"{{ help_tip("customer_table.briefing_col") }}>Briefing</th><th><span class="visually-hidden">Actions</span></th>
     </tr></thead>
     <tbody>
     {% for c in cp.customers %}
-    {% set run = cp.latest_runs.get(c.id) %}
+    {% set run = cp.latest_runs.get(c.id) %}{% set first_row = loop.first %}
     <tr id="row-{{ c.id }}" data-preview="/customers/{{ c.id }}/preview">
       {% if can_edit %}<td class="pick"><input type="checkbox" name="customer_ids" value="{{ c.id }}" form="bulk-form" aria-label="Select {{ c.company_name or 'customer' }}"></td>{% endif %}
       <td class="fitcell">{{ ui.fit(c.priority_score) }}</td>
       <td class="c-name">
-        <span class="cname">{{ c.company_name or "(no company name)" }}<button type="button" class="preview-btn js-only" data-preview-open aria-label="Preview {{ c.company_name or 'customer' }}" title="Preview">{{ ui.icon("eye") }}</button></span>
+        <span class="cname">{{ c.company_name or "(no company name)" }}<button type="button" class="preview-btn js-only" data-preview-open aria-label="Preview {{ c.company_name or 'customer' }}"{{ help_tip("customer_table.preview") if first_row else "" }}>{{ ui.icon("eye") }}</button></span>
         <span class="sub">{{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}{% if c.kind == "individual" %}<span class="sep">, </span>individual{% endif %}{% if show_row %}<span class="sep">, </span>row {{ c.source_row }}{% endif %}</span>
-        {% set owner_name = cp.owner_names.get(c.owner_id) %}<span class="owner-tag{% if not owner_name %} free{% endif %}">{{ ui.icon("users") }}{{ owner_name or "Unassigned" }}</span>
+        {% set owner_name = cp.owner_names.get(c.owner_id) %}<span class="owner-tag{% if not owner_name %} free{% endif %}"{{ help_tip("customer_table.owner_tag") if first_row else "" }}>{{ ui.icon("users") }}{{ owner_name or "Unassigned" }}</span>
         {% if c.status != "ready" %}<span class="u-block u-mt-2">{{ ui.customer_badge(c.status) }}</span>{% endif %}
       </td>
       {% if show_list %}<td class="hide-md small col-list"><a href="/batches/{{ c.batch_id }}">{{ cp.list_names.get(c.batch_id, "List") }}</a></td>{% endif %}
@@ -132,9 +132,9 @@
         {% else %}<span class="faint small">Not started</span>{% endif %}
       </td>
       <td class="right c-actions u-nobreak">
-        {% if c.id in cp.reports %}<a class="btn small secondary" href="/customers/{{ c.id }}/report">View report</a>
-        {% if not can_edit %}<a class="btn small quiet" href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Call</a>{% endif %}
-        {% elif run and run.status == "review" and can_edit %}<a class="btn small quiet" href="/review/websites">Decide</a>{% endif %}
+        {% if c.id in cp.reports %}<a class="btn small secondary" href="/customers/{{ c.id }}/report"{{ help_tip("customer_table.view_report") if first_row else "" }}>View report</a>
+        {% if not can_edit %}<a class="btn small quiet" href="/customers/{{ c.id }}/brief"{{ help_tip("customer_table.call") if first_row else "" }}>{{ ui.icon("phone") }}Call</a>{% endif %}
+        {% elif run and run.status == "review" and can_edit %}<a class="btn small quiet" href="/review/websites"{{ help_tip("customer_table.decide") if first_row else "" }}>Decide</a>{% endif %}
         {% if can_edit %}
         <button type="button" class="btn small quiet" popovertarget="row-menu-{{ c.id }}" aria-label="More for {{ c.company_name or 'customer' }}">{{ ui.icon("more") }}</button>
         <div class="menu-panel" popover id="row-menu-{{ c.id }}" style="min-width:280px">
@@ -151,10 +151,10 @@
 <div class="bulk-bar" data-bulk-bar>
   <span class="small" data-bulk-count>Select customers to act on several at once.</span>
   <div class="row u-gap-2">
-    <button class="btn small" form="bulk-form" name="action" value="research">{{ ui.icon("play") }}Research</button>
-    <button class="btn small quiet" form="bulk-form" name="action" value="rewrite">{{ ui.icon("refresh") }}Rewrite reports</button>
-    <button class="btn small quiet" form="bulk-form" name="action" value="export">{{ ui.icon("download") }}Export</button>
-    <span class="assign-group">
+    <button class="btn small" form="bulk-form" name="action" value="research"{{ help_tip("customer_table.bulk_research") }}>{{ ui.icon("play") }}Research</button>
+    <button class="btn small quiet" form="bulk-form" name="action" value="rewrite"{{ help_tip("customer_table.bulk_rewrite") }}>{{ ui.icon("refresh") }}Rewrite reports</button>
+    <button class="btn small quiet" form="bulk-form" name="action" value="export"{{ help_tip("customer_table.bulk_export") }}>{{ ui.icon("download") }}Export</button>
+    <span class="assign-group"{{ help_tip("customer_table.bulk_assign") }}>
       <label class="visually-hidden" for="bulk-owner">Assign to</label>
       <select id="bulk-owner" name="owner" form="bulk-form" class="small-input">
         <option value="none">Unassigned</option>
@@ -162,7 +162,7 @@
       </select>
       <button class="btn small quiet" form="bulk-form" name="action" value="assign">{{ ui.icon("users") }}Assign</button>
     </span>
-    {% if auth.role == "admin" %}<button class="btn small danger-text" form="bulk-form" name="action" value="erase" data-confirm-form="Request erasure for the selected customers? An admin completes it from Privacy within 30 days.">Request erasure</button>{% endif %}
+    {% if auth.role == "admin" %}<button class="btn small danger-text" form="bulk-form" name="action" value="erase"{{ help_tip("customer_table.bulk_erase") }} data-confirm-form="Request erasure for the selected customers? An admin completes it from Privacy within 30 days.">Request erasure</button>{% endif %}
   </div>
 </div>
 {% endif %}

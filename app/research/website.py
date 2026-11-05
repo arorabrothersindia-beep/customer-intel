@@ -289,6 +289,21 @@ def _settle(result: WebsiteResult, confirm_threshold: float) -> None:
             result.signals["off_trade"] = True
 
 
+def settle_page(
+    data: ResearchInput,
+    page: FetchResult,
+    source: str,
+    hints: MatchHints | None,
+    *,
+    confirm_threshold: float,
+) -> WebsiteResult:
+    """Score one already-fetched page and decide it as a fresh resolution would: used to
+    re-check earlier confirmations against today's rules (out-1)."""
+    result = score_page(data, page, source, hints)
+    _settle(result, confirm_threshold)
+    return result
+
+
 def resolve_company_website(
     company_name: str,
     country: str | None,

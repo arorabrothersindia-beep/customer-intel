@@ -19,7 +19,7 @@ def test_topics_are_flagged_with_their_evidence() -> None:
     signal = _item("Opened a new store in Hoboken in 2026.")
     profile = jewelry_profile([
         ("product", bridal), ("product", lab), ("product", loose), ("product", watches),
-        ("b2b_terms", trade), ("location", stores), ("brand", brand), ("activity", signal),
+        ("b2b_terms", trade), ("location", stores), ("brand", brand), ("signal", signal),
     ])  # fmt: skip
 
     assert profile.bridal == [bridal]

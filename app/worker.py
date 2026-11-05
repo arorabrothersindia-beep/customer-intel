@@ -224,12 +224,21 @@ def main() -> None:
 
     batching = _Every(settings.llm_batch_poll_seconds, "message batches")
     heartbeat = _Every(settings.worker_heartbeat_seconds, "heartbeat")
+
+    def _beating() -> None:
+        # Its own thread (robust-4): an integrity pass of many slow fetches on the main loop
+        # stopped the heartbeat, and /healthz/worker reported no worker while research ran.
+        while not stop.is_set():
+            heartbeat(_beat)
+            stop.wait(1.0)
+
+    beater = threading.Thread(target=_beating, name="heartbeat", daemon=True)
+    beater.start()
     integrity = _Every(INTEGRITY_INTERVAL_SECONDS, "integrity checks")
     alerting = _Every(ALERT_INTERVAL_SECONDS, "alert check")
     retention = _Every(RETENTION_INTERVAL_SECONDS, "retention job")  # FR-24
     refreshing = _Every(REFRESH_INTERVAL_SECONDS, "monthly profile refresh")
     while not stop.is_set():
-        heartbeat(_beat)
         batching(_batches)
         alerting(_alerts)
         integrity(_integrity)
@@ -238,6 +247,7 @@ def main() -> None:
         stop.wait(1.0)
     for thread in threads:
         thread.join(timeout=settings.crawler_timeout_seconds + 5)
+    beater.join(timeout=5)
     fetcher.close()
     log.info("worker stopped")
 

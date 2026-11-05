@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -18,6 +18,7 @@ from app.intake.parse import Table, read_table
 from app.intake.quality import clean_row, quality_score
 from app.intake.records import CanonicalField, CleanRecord
 from app.models import (
+    CallLog,
     Customer,
     CustomerPii,
     DataQualityIssue,
@@ -329,7 +330,7 @@ def resolve_duplicate(
         raise DuplicateResolutionError("Duplicate candidate already resolved")
     pair = {candidate.customer_a_id, candidate.customer_b_id}
     if action == "merge":
-        if keep_id not in pair:
+        if keep_id is None or keep_id not in pair:
             raise DuplicateResolutionError("Choose which of the two customers to keep")
         (drop_id,) = pair - {keep_id}
         dropped = db.get(Customer, drop_id)
@@ -337,6 +338,7 @@ def resolve_duplicate(
             raise DuplicateResolutionError("Customer already merged")
         dropped.status = "merged"
         dropped.merged_into_id = keep_id
+        _carry_over(db, dropped=dropped, keep_id=keep_id)
     candidate.status = "merged" if action == "merge" else "dismissed"
     candidate.resolved_by = user_id
     candidate.resolved_at = dt.datetime.now(dt.UTC)
@@ -350,6 +352,17 @@ def resolve_duplicate(
         details={"keep": str(keep_id) if keep_id else None},
     )
     return candidate
+
+
+def _carry_over(db: Session, *, dropped: Customer, keep_id: uuid.UUID) -> None:
+    """A merged duplicate is hidden everywhere (feat-9). Its research stops: the worker treats
+    a merged customer like a suppressed one before every step, so a queued or running run is
+    cancelled before it spends anything more (and the list still finishes as usual). What
+    people did with it, its owner and its calls with booked follow-ups, moves to the kept one."""
+    kept = db.get(Customer, keep_id)
+    if kept is not None and kept.owner_id is None and dropped.owner_id is not None:
+        kept.owner_id = dropped.owner_id
+    db.execute(update(CallLog).where(CallLog.customer_id == dropped.id).values(customer_id=keep_id))
 
 
 def needs_fixing_csv(db: Session, batch_id: uuid.UUID) -> str:

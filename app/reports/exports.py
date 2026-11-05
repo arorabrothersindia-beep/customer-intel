@@ -13,6 +13,7 @@ from docx.shared import Pt, RGBColor
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -150,39 +151,60 @@ def batch_rows(
         .where(scope, Customer.status != "merged")
         .order_by(Customer.batch_id, Customer.source_row)
     ).all()
+    # Each kind of row once for the whole export (perf-2): five queries per customer made a
+    # 5,000-row export run about 25,000 queries inside one request.
+    ids = [c.id for c in customers]
+    latest_runs: dict[uuid.UUID, ResearchRun] = {
+        run.customer_id: run
+        for run in db.scalars(
+            select(ResearchRun)
+            .where(ResearchRun.customer_id.in_(ids))
+            .ext(distinct_on(ResearchRun.customer_id))
+            .order_by(ResearchRun.customer_id, ResearchRun.created_at.desc())
+        )
+    }
+    latest_reports: dict[uuid.UUID, Report] = {
+        report.customer_id: report
+        for report in db.scalars(
+            select(Report)
+            .where(Report.customer_id.in_(ids))
+            .ext(distinct_on(Report.customer_id))
+            .order_by(Report.customer_id, Report.version.desc())
+        )
+    }
+    claim_counts: dict[uuid.UUID, dict[str, int]] = {}
+    for run_id, status, n in db.execute(
+        select(Claim.run_id, Claim.status, func.count())
+        .where(
+            Claim.run_id.in_([r.id for r in latest_runs.values()]),
+            Claim.field != ERP_FIELD,  # found online
+        )
+        .group_by(Claim.run_id, Claim.status)
+    ).all():
+        claim_counts.setdefault(run_id, {})[status] = n
+    tops: dict[uuid.UUID, Opportunity] = {
+        o.report_id: o
+        for o in db.scalars(
+            select(Opportunity).where(
+                Opportunity.report_id.in_([r.id for r in latest_reports.values()]),
+                Opportunity.rank == 1,
+            )
+        )
+    }
+    accepted: dict[uuid.UUID, list[str]] = {}
+    for customer_id, url in db.execute(
+        select(SocialAccount.customer_id, SocialAccount.url).where(
+            SocialAccount.customer_id.in_(ids), SocialAccount.status == "accepted"
+        )
+    ).all():
+        accepted.setdefault(customer_id, []).append(url)
     rows: list[list[Any]] = []
     for c in customers:
-        run = db.scalar(
-            select(ResearchRun)
-            .where(ResearchRun.customer_id == c.id)
-            .order_by(ResearchRun.created_at.desc())
-            .limit(1)
-        )
-        report = db.scalar(
-            select(Report)
-            .where(Report.customer_id == c.id)
-            .order_by(Report.version.desc())
-            .limit(1)
-        )
-        counts: dict[str, int] = {}
-        top: Opportunity | None = None
-        if run is not None:
-            counts = dict(
-                db.execute(
-                    select(Claim.status, func.count())
-                    .where(Claim.run_id == run.id, Claim.field != ERP_FIELD)  # found online
-                    .group_by(Claim.status)
-                ).all()
-            )
-        if report is not None:
-            top = db.scalar(
-                select(Opportunity).where(Opportunity.report_id == report.id, Opportunity.rank == 1)
-            )
-        profiles = db.scalars(
-            select(SocialAccount.url).where(
-                SocialAccount.customer_id == c.id, SocialAccount.status == "accepted"
-            )
-        ).all()
+        run = latest_runs.get(c.id)
+        report = latest_reports.get(c.id)
+        counts = claim_counts.get(run.id, {}) if run is not None else {}
+        top = tops.get(report.id) if report is not None else None
+        profiles = accepted.get(c.id, [])
         opener = as_dict(as_dict(report.pitch).get("opener")).get("text") if report else None
         rows.append(
             [

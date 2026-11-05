@@ -16,7 +16,6 @@ from decimal import Decimal
 from sqlalchemy import ColumnElement, exists, func, select
 from sqlalchemy.orm import Session
 
-from app import calls
 from app.fmt import inr
 from app.models import (
     AuditLog,
@@ -31,7 +30,7 @@ from app.models import (
 )
 from app.ops.costs import by_day
 from app.research.budget import month_spent
-from app.web.call_queue import ListProgress, latest_list_progress
+from app.web.call_queue import ListProgress, due_follow_ups, latest_list_progress
 from app.web.customer_table import status_filter, website_waiting
 
 ACTIVITY_LIMIT = 8
@@ -212,12 +211,7 @@ def _tasks(db: Session, websites: int, profiles: int) -> list[Task]:
     optional = _customers(
         db, Customer.website_status == "missing", exists().where(Report.customer_id == Customer.id)
     )
-    today = calls.today()
-    follow_ups = sum(
-        1
-        for c in calls.latest_calls(db).values()
-        if c.follow_up_on is not None and c.follow_up_on <= today
-    )
+    follow_ups = len(due_follow_ups(db))  # what the queue's follow-ups show (feat-6)
     tasks = [
         _task(
             "Follow-ups due",

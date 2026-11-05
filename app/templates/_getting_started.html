@@ -3,10 +3,10 @@
 <section class="card getting-started" aria-labelledby="gs-title" data-getting-started>
   <div class="gs-head">
     <div>
-      <h2 id="gs-title" class="subtitle">Getting started</h2>
+      <h2 id="gs-title" class="subtitle"{{ help_tip("getting_started.checklist") }}>Getting started</h2>
       <p class="small muted">{{ gs.done }} of {{ gs.total }} done{% if gs.next %}<span class="sep">, </span>next: {{ gs.next.label|lower }}{% endif %}</p>
     </div>
-    <button type="button" class="btn small quiet js-only" data-gs-hide>Hide</button>
+    <button type="button" class="btn small quiet js-only"{{ help_tip("getting_started.hide") }} data-gs-hide>Hide</button>
   </div>
   <div class="gs-bar" role="img" aria-label="{{ gs.done }} of {{ gs.total }} steps done">{% for s in gs.steps %}<i{% if s.done %} class="on"{% endif %}></i>{% endfor %}</div>
   <ol class="gs-steps">

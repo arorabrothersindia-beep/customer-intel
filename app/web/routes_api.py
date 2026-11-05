@@ -96,10 +96,11 @@ def research_company(
 
 
 @router.post("/batch", status_code=202, dependencies=[CsrfHeader])
-async def research_batch(
+def research_batch(
     file: UploadFile, request: Request, db: Db, ctx: Lead, cipher: Cipher, settings: AppSettings
 ) -> Response:
-    data = await file.read(settings.max_upload_bytes + 1)
+    # Plain def: the import runs in the threadpool, not on the event loop (sec-2).
+    data = file.file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(status_code=413, detail="File is too large")
     batch, customers, queued, _summary = intake(

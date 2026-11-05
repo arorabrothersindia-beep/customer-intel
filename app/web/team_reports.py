@@ -12,7 +12,16 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app import calls
-from app.models import CallLog, Customer, ImportBatch, Report, ResearchRun
+from app.fmt import local
+from app.models import (
+    CallLog,
+    Customer,
+    ImportBatch,
+    LLMCall,
+    ProviderCall,
+    Report,
+    ResearchRun,
+)
 from app.research.queue import TERMINAL
 from app.web.customer_table import status_filter
 from app.web.deps import user_labels
@@ -109,11 +118,18 @@ def research_by_list(db: Session, since: dt.datetime) -> TeamReport:
             )
             or 0
         )
-        # Customers, not runs: a customer researched twice counts once (D81).
+        # Customers, not runs: a customer researched twice counts once (D81), under the list
+        # it belongs to now (a re-upload moves customers, their runs keep the old list).
         researched = (
             db.scalar(
-                select(func.count(func.distinct(ResearchRun.customer_id))).where(
-                    ResearchRun.batch_id == batch.id, ResearchRun.status.in_(TERMINAL)
+                select(func.count())
+                .select_from(Customer)
+                .where(
+                    Customer.batch_id == batch.id,
+                    Customer.status != "merged",
+                    exists().where(
+                        ResearchRun.customer_id == Customer.id, ResearchRun.status.in_(TERMINAL)
+                    ),
                 )
             )
             or 0
@@ -124,7 +140,9 @@ def research_by_list(db: Session, since: dt.datetime) -> TeamReport:
                 select(func.count())
                 .select_from(Customer)
                 .where(
-                    Customer.batch_id == batch.id, exists().where(Report.customer_id == Customer.id)
+                    Customer.batch_id == batch.id,
+                    Customer.status != "merged",
+                    exists().where(Report.customer_id == Customer.id),
                 )
             )
             or 0
@@ -137,18 +155,29 @@ def research_by_list(db: Session, since: dt.datetime) -> TeamReport:
             )
             or 0
         )
+        # Spend inside the period from the ledger, as the dashboard and budget count it (a
+        # run reused by a refresh this week carries its whole lifetime cost in cost_inr).
         spent_now = _money(
-            db.scalar(
-                select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
-                    ResearchRun.batch_id == batch.id, ResearchRun.finished_at >= since
-                )
+            sum(
+                (
+                    Decimal(
+                        db.scalar(
+                            select(func.coalesce(func.sum(table.cost_inr), 0))
+                            .join(ResearchRun, ResearchRun.id == table.run_id)
+                            .where(ResearchRun.batch_id == batch.id, table.created_at >= since)
+                        )
+                        or 0
+                    )
+                    for table in (LLMCall, ProviderCall)
+                ),
+                Decimal(0),
             )
-            or 0
         )
         if not customers:
             continue
         per = (spent_all / researched).quantize(Decimal("0.01")) if researched else ""
-        rows.append([batch.file_name, batch.created_at.date(), customers, researched, ready,
+        uploaded = (local(batch.created_at) or batch.created_at).date()  # as other pages show it
+        rows.append([batch.file_name, uploaded, customers, researched, ready,
                      failed, spent_now, spent_all, per])  # fmt: skip
         for i, value in enumerate((customers, researched, ready, failed)):
             counts[i] += value

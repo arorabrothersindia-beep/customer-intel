@@ -102,7 +102,7 @@ def erp_export(
             .limit(1)
         )
         pitch: dict[str, Any] = dict(report.pitch or {}) if report else {}
-        jewelry = build_profile(db, customer, run.id if run else None).jewelry
+        jewelry = build_profile(db, customer, run.id if run else None, contact=False).jewelry
         signals = customer.website_signals or {}
         profiles = db.scalars(
             select(SocialAccount.url).where(

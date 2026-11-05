@@ -34,7 +34,10 @@ TRADE_TOPICS: dict[str, str] = {
 
 _TOPICS: dict[str, re.Pattern[str]] = {
     "bridal": re.compile(
-        r"\b(bridal|engagement|wedding (?:band|ring|set)s?|solitaires?|halo ring)", re.I
+        # "engagement" only with a jewellery noun: "speaking engagements" is not bridal (out-5).
+        r"\b(bridal|engagement (?:ring|band|set|jewel(?:le)?ry)s?\b|wedding (?:band|ring|set)s?"
+        r"|solitaires?|halo ring)",
+        re.I,
     ),
     "loose_diamonds": re.compile(
         r"\bloose (?:lab[- ]grown |natural )?(?:diamond|stone|gem)s?\b|"
@@ -81,9 +84,17 @@ _TOPICS: dict[str, re.Pattern[str]] = {
     ),
 }
 
-# Claim fields that belong to a topic whatever their wording.
-_BY_FIELD = {"brand": "brands", "b2b_terms": "b2b_terms", "activity": "signals",
-             "signal": "signals", "price": "price"}  # fmt: skip
+# Claim fields that belong to a topic whatever their wording. "activity" (store hours, staff
+# size, an album) is not a buying signal (out-4); a stale signal is passed in under another
+# field name by build_profile, so only current ones count.
+_BY_FIELD = {"brand": "brands", "b2b_terms": "b2b_terms", "signal": "signals",
+             "price": "price"}  # fmt: skip
+# A business winding down is not a reason to call sooner.
+_CLOSING = re.compile(
+    r"\b(?:going out of business|closing (?:down|sale|our doors)|store closing|closing-down|"
+    r"liquidat(?:ion|ing)|retirement sale|lost (?:our|the) lease|everything must go)\b",
+    re.I,
+)
 
 _PRICE = re.compile(r"(?:\$|usd\s?|us\$)\s?(\d[\d,]*(?:\.\d+)?)\s?(k\b)?", re.I)
 _LUXURY = re.compile(r"\b(?:luxury|high[- ]end|haute|bespoke|couture)\b", re.I)
@@ -125,7 +136,7 @@ def jewelry_profile(items: Iterable[tuple[str, Evidenced]]) -> JewelryProfile:
 
     for field, item in items:
         text = f"{item.value} {item.snippet or ''}"
-        if field in _BY_FIELD:
+        if field in _BY_FIELD and not (_BY_FIELD[field] == "signals" and _CLOSING.search(text)):
             add(_BY_FIELD[field], item)
         for topic, pattern in _TOPICS.items():
             if any(not _set_aside(text, m.start()) for m in pattern.finditer(text)):

@@ -75,8 +75,9 @@ class Quality:
 
 
 def _gap_kind(text: str) -> str:
-    """'3 social profile(s) awaiting review' and '1 ...' count as one kind of gap."""
-    return re.sub(r"\d+", "N", text)[:120]
+    """'3 social profile(s) awaiting review' and '1 ...' count as one kind of gap. The label
+    says "some" where the number was: a literal "N" read as unfinished text (ux-9)."""
+    return re.sub(r"\d+", "some", text)[:120]
 
 
 def report(db: Session, *, days: int, now: dt.datetime | None = None) -> Quality:

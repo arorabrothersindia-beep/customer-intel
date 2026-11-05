@@ -8,27 +8,27 @@
   <p class="lede">How often your team agrees with what the research decided, and where it falls short. Every figure comes from decisions and records already in the app.</p>
 </header>
 
-<nav class="segmented u-mb-5" aria-label="Period">
+<nav class="segmented u-mb-5" aria-label="Period"{{ help_tip("quality.period") }}>
   {% for d in periods %}<a href="/admin/quality?days={{ d }}" {% if d == q.days %}aria-current="page"{% endif %}>Last {{ d }} days</a>{% endfor %}
 </nav>
 
 <section class="kpis" aria-label="Agreement">
-  <div class="kpi">
+  <div class="kpi"{{ help_tip("quality.website_kept") }}>
     <span class="kpi-label">Websites people kept</span>
     <b class="kpi-value">{{ pct(q.website_agreement) }}</b>
     <span class="kpi-note">{{ q.website_kept }} kept, {{ q.website_corrected }} corrected, {{ q.website_rejected }} rejected in Review</span>
   </div>
-  <div class="kpi">
+  <div class="kpi"{{ help_tip("quality.profile_accepted") }}>
     <span class="kpi-label">Profiles people accepted</span>
     <b class="kpi-value">{{ pct(q.profile_agreement) }}</b>
     <span class="kpi-note">{{ q.profile_accepted }} accepted, {{ q.profile_rejected }} rejected in Review</span>
   </div>
-  <div class="kpi">
+  <div class="kpi"{{ help_tip("quality.quote_rate") }}>
     <span class="kpi-label">Quotes found on the page</span>
     <b class="kpi-value">{{ pct(q.quote_rate) }}</b>
     <span class="kpi-note">{{ "{:,}".format(q.quotes_found) }} of {{ "{:,}".format(q.quotes) }} quotes behind new facts</span>
   </div>
-  <div class="kpi">
+  <div class="kpi"{{ help_tip("quality.auto_confirmed") }}>
     <span class="kpi-label">Websites decided without a person</span>
     <b class="kpi-value">{{ q.auto_confirmed }}</b>
     <span class="kpi-note">{{ q.in_review }} waiting in Review, {{ q.no_site }} with no site found</span>
@@ -37,7 +37,7 @@
 <p class="small muted u-mt-3">"Kept" is a person confirming the site the research found. When it falls, the website rules are worth a look; a new benchmark from these decisions: <code>python -m tests.eval.from_reviews</code>.</p>
 
 <section class="section" aria-labelledby="model-title">
-  <div class="section-head"><h2 id="model-title" class="title">Language model answers</h2></div>
+  <div class="section-head"><h2 id="model-title" class="title"{{ help_tip("quality.model_answers") }}>Language model answers</h2></div>
   {% if q.tasks %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th data-sort="text">Task</th><th class="right" data-sort="num">Calls</th><th class="right" data-sort="num">Usable</th><th class="right" data-sort="num">Not in the right form</th><th class="right" data-sort="num">Failed</th></tr></thead>
@@ -49,7 +49,7 @@
 </section>
 
 <section class="section" aria-labelledby="gap-title">
-  <div class="section-head"><h2 id="gap-title" class="title">What research could not find</h2><p class="small muted">The most common gaps across {{ q.runs }} finished run{{ "s" if q.runs != 1 }}.</p></div>
+  <div class="section-head"><h2 id="gap-title" class="title"{{ help_tip("quality.gaps") }}>What research could not find</h2><p class="small muted">The most common gaps across {{ q.runs }} finished run{{ "s" if q.runs != 1 }}.</p></div>
   {% if q.gaps %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th data-sort="text">Gap</th><th class="right" data-sort="num">Runs</th></tr></thead>
@@ -59,7 +59,7 @@
 </section>
 
 <section class="section" aria-labelledby="fb-title">
-  <div class="section-head"><h2 id="fb-title" class="title">Rep feedback</h2></div>
+  <div class="section-head"><h2 id="fb-title" class="title"{{ help_tip("quality.feedback") }}>Rep feedback</h2></div>
   {% if q.feedback %}
   <ul class="list">{% for verdict, n in q.feedback.items() %}<li><span class="grow">{{ {"useful": "Useful", "wrong": "Wrong", "outdated": "Outdated", "wrong_profile": "Wrong profile"}.get(verdict, ui.humanize(verdict)) }}</span><span class="num">{{ n }}</span></li>{% endfor %}</ul>
   {% else %}{{ ui.empty("message", "No feedback in this period", "Reps rate facts and flag wrong profiles from a briefing; those ratings show here.") }}{% endif %}

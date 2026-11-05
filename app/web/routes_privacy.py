@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import func, select
@@ -61,6 +62,18 @@ def _customer(db: Db, customer_id: uuid.UUID) -> Customer:
 
 
 PRIVACY_SEARCH_LIMIT = 20
+# The erasure summary's table names as words, (one, many) (ux-11).
+ERASED_WORDS: dict[str, tuple[str, str]] = {
+    "claims": ("fact", "facts"),
+    "reports": ("briefing", "briefings"),
+    "research_runs": ("research run", "research runs"),
+    "social_posts": ("social post", "social posts"),
+    "social_accounts": ("social profile", "social profiles"),
+    "pages": ("web page", "web pages"),
+    "customers": ("customer", "customers"),
+    "contacts": ("contact record", "contact records"),
+    "call_logs": ("call", "calls"),
+}
 
 
 def _privacy_page(
@@ -115,6 +128,7 @@ def _privacy_page(
         found=found,
         requested=requested,
         pending=pending,
+        erased_words=ERASED_WORDS,
     )
     if error:
         response.status_code = 400
@@ -309,6 +323,7 @@ def _settings_page(
         days=days,
         periods=HISTORY_PERIODS,
         platform_adapters=tenant_settings.PLATFORM_ADAPTERS,
+        adapter_labels=tenant_settings.ADAPTER_LABELS,
         error=error,
         saved=saved,
         default_cap=get_settings().per_customer_cap_inr,
@@ -330,53 +345,57 @@ async def save_settings(
     request: Request, db: Db, ctx: Admin, app_settings: AppSettings
 ) -> Response:
     form = await request.form()
-    tenant = db.get(Tenant, ctx.tenant_id)
-    if tenant is None:
-        raise HTTPException(status_code=404)
 
-    def text(name: str) -> str:
-        value = form.get(name)
-        return value.strip() if isinstance(value, str) else ""
+    def work() -> Response:  # database work: off the event loop (sec-2)
+        tenant = db.get(Tenant, ctx.tenant_id)
+        if tenant is None:
+            raise HTTPException(status_code=404)
 
-    try:
-        budget = Decimal(text("monthly_budget_inr") or "0")
-        cap_text = text("per_customer_cap_inr")
-        new = tenant_settings.TenantSettings(
-            retention=tenant_settings.Retention(
-                report_days=int(text("report_days") or 365),
-                post_days=int(text("post_days") or 90),
-                page_text_days=int(text("page_text_days") or 30),
-            ),
-            per_customer_cap_inr=Decimal(cap_text) if cap_text else None,
-            llm_enabled=form.get("llm_enabled") == "on",
-            disabled_sources={
-                p: [a for a in adapters if form.get(f"src_{p}_{a}") != "on"]
-                for p, adapters in tenant_settings.PLATFORM_ADAPTERS.items()
+        def text(name: str) -> str:
+            value = form.get(name)
+            return value.strip() if isinstance(value, str) else ""
+
+        try:
+            budget = Decimal(text("monthly_budget_inr") or "0")
+            cap_text = text("per_customer_cap_inr")
+            new = tenant_settings.TenantSettings(
+                retention=tenant_settings.Retention(
+                    report_days=int(text("report_days") or 365),
+                    post_days=int(text("post_days") or 90),
+                    page_text_days=int(text("page_text_days") or 30),
+                ),
+                per_customer_cap_inr=Decimal(cap_text) if cap_text else None,
+                llm_enabled=form.get("llm_enabled") == "on",
+                disabled_sources={
+                    p: [a for a in adapters if form.get(f"src_{p}_{a}") != "on"]
+                    for p, adapters in tenant_settings.PLATFORM_ADAPTERS.items()
+                },
+            )
+            if budget < 0 or budget > Decimal("10000000"):
+                raise ValueError("budget")
+        except (InvalidOperation, ValueError, ValidationError):
+            return _settings_page(
+                request, db, ctx, "Check the numbers: budgets in rupees, retention in days.", False
+            )
+        old = tenant_settings.load(tenant)
+        tenant.monthly_budget_inr = budget
+        tenant_settings.store(tenant, new)
+        audit.record(
+            db,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
+            action="settings.changed",
+            ip=client_ip(request),
+            details={
+                "monthly_budget_inr": str(budget),
+                "before": old.model_dump(mode="json"),
+                "after": new.model_dump(mode="json"),
             },
         )
-        if budget < 0 or budget > Decimal("10000000"):
-            raise ValueError("budget")
-    except (InvalidOperation, ValueError, ValidationError):
-        return _settings_page(
-            request, db, ctx, "Check the numbers: budgets in rupees, retention in days.", False
-        )
-    old = tenant_settings.load(tenant)
-    tenant.monthly_budget_inr = budget
-    tenant_settings.store(tenant, new)
-    audit.record(
-        db,
-        tenant_id=ctx.tenant_id,
-        user_id=ctx.user_id,
-        action="settings.changed",
-        ip=client_ip(request),
-        details={
-            "monthly_budget_inr": str(budget),
-            "before": old.model_dump(mode="json"),
-            "after": new.model_dump(mode="json"),
-        },
-    )
-    db.commit()
-    return RedirectResponse("/admin/settings?saved=true", status_code=303)
+        db.commit()
+        return RedirectResponse("/admin/settings?saved=true", status_code=303)
+
+    return await run_in_threadpool(work)
 
 
 # --- rep feedback ---------------------------------------------------------------------------

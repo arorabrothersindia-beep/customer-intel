@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -168,13 +168,21 @@ def _capture(ctx: StepContext, page: FetchResult, facts: PageFacts) -> Source:
 
 
 def _stored(ctx: StepContext, url: str) -> Source | None:
-    """The newest stored copy of exactly this page (any run), if there is one."""
+    """The newest stored copy of exactly this page (any run), if there is one.
+
+    Copies emptied by retention (raw body cleared, D35) are not copies any more: reusing one
+    would crawl an empty page, so the page is fetched again instead.
+    """
     key = normalize(url)
     # Addresses only, then the one matching row (D73): loading every stored page's raw body
     # for each crawled page made the crawl step's database work grow with the square of pages.
     for source_id, page_url, final_url in ctx.db.execute(
         select(Source.id, Source.url, Source.final_url)
-        .where(Source.customer_id == ctx.customer.id, Source.adapter == WEBSITE_ADAPTER)
+        .where(
+            Source.customer_id == ctx.customer.id,
+            Source.adapter == WEBSITE_ADAPTER,
+            func.octet_length(Source.raw) > 0,
+        )
         .order_by(Source.fetched_at.desc())
     ).all():
         if normalize(final_url) == key or normalize(page_url) == key:

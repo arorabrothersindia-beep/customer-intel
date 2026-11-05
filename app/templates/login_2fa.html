@@ -10,12 +10,12 @@
     {% if error %}{{ ui.notice(error, "error") }}{% endif %}
     <form method="post" action="/login/2fa" data-busy="Checking…">
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-      <label class="field"><span class="visually-hidden">Code</span>
+      <label class="field"{{ help_tip("login_2fa.code") }}><span class="visually-hidden">Code</span>
         <input id="code" name="code" class="code-input" autocomplete="one-time-code" inputmode="text"
                placeholder="000000" required autofocus></label>
       <button class="btn large">Continue</button>
     </form>
-    <form method="post" action="/logout" class="alt"><button class="textlink">Use a different account</button></form>
+    <form method="post" action="/logout" class="alt"><button class="textlink"{{ help_tip("login_2fa.different_account") }}>Use a different account</button></form>
   </div>
 </div>
 {% endblock %}

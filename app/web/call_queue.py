@@ -5,6 +5,7 @@ it. Facts are counted per customer from their latest run (one grouped query), an
 panel for leads shows what is waiting on them and how the newest list is doing.
 """
 
+import datetime as dt
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -12,13 +13,14 @@ from decimal import Decimal
 from urllib.parse import urlencode
 
 from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app import calls
 from app.localtime import open_pairs
 from app.models import CallLog, Claim, Customer, ImportBatch, Report, ResearchRun
 from app.reports.erp_facts import ERP_FIELD
-from app.research.queue import TERMINAL
+from app.research.queue import TERMINAL, customer_run_counts
 from app.web.customer_table import review_filter
 from app.web.owners import mine_or_free
 
@@ -148,6 +150,7 @@ def load_queue(
         cid for cid, c in called.items() if c.follow_up_on is not None and c.follow_up_on <= today
     }
     resting = {cid for cid, c in called.items() if calls.due_on(c) > today}
+    in_view = list(scope)  # this list, these filters, this person: before the resting cut
     out_of_list: set[uuid.UUID] = due if show_all else due | resting
     if out_of_list:
         scope.append(Customer.id.notin_(out_of_list))
@@ -202,7 +205,16 @@ def load_queue(
     result.states = sorted(
         {r.upper() for r in db.scalars(select(Customer.region).where(*base).distinct()) if r}
     )
-    result.resting = len(resting - due)
+    # Only the ones "Show them" would bring back (feat-7), not every rested customer anywhere.
+    hidden = resting - due
+    result.resting = (
+        db.scalar(
+            select(func.count()).select_from(Customer).where(*in_view, Customer.id.in_(hidden))
+        )
+        or 0
+        if hidden
+        else 0
+    )
     if due:
         follow = db.scalars(
             select(Customer).where(
@@ -238,6 +250,31 @@ def load_queue(
         )
         result.latest = latest_list_progress(db)
     return result
+
+
+def due_follow_ups(db: Session, *, owner: uuid.UUID | None = None) -> list[dt.date]:
+    """The follow-up date of each customer whose latest call booked one that is due now: the
+    same customers as the queue's follow-ups (not merged; with `owner`, that person's and the
+    unassigned ones, as their queue holds). The bell and the Dashboard count these (feat-6).
+    One latest call per customer from the database, not every call ever logged."""
+    latest = (
+        select(CallLog.customer_id, CallLog.follow_up_on)
+        .ext(distinct_on(CallLog.customer_id))
+        .order_by(CallLog.customer_id, CallLog.created_at.desc())
+        .subquery()
+    )
+    query = (
+        select(latest.c.follow_up_on)
+        .join(Customer, Customer.id == latest.c.customer_id)
+        .where(
+            latest.c.follow_up_on.is_not(None),
+            latest.c.follow_up_on <= calls.today(),
+            Customer.status != "merged",
+        )
+    )
+    if owner is not None:
+        query = query.where(mine_or_free(owner))
+    return [day for day in db.scalars(query) if day is not None]
 
 
 def _count_facts(db: Session, rows: Sequence[QueueRow]) -> None:
@@ -278,13 +315,7 @@ def latest_list_progress(db: Session) -> ListProgress | None:
     )
     if batch is None:
         return None
-    counts: dict[str, int] = dict(
-        db.execute(  # pyright: ignore[reportArgumentType]
-            select(ResearchRun.status, func.count())
-            .where(ResearchRun.batch_id == batch.id)
-            .group_by(ResearchRun.status)
-        ).all()
-    )
+    counts: dict[str, int] = dict(customer_run_counts(db, batch.id).get(batch.id, {}))
     spent = db.scalar(
         select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
             ResearchRun.batch_id == batch.id

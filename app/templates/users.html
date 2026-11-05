@@ -12,7 +12,7 @@
   <div><p>Make <b>{{ promote.display_name or promote.email }}</b> an admin? Admins can add and remove users and change roles, change products, settings and the budget, and erase customer data. They must set up two-step sign-in at their next page.</p>
     <form method="post" action="/admin/users/{{ promote.id }}/role" class="row u-gap-2 u-mt-3">
       {{ ui.csrf() }}<input type="hidden" name="role" value="admin"><input type="hidden" name="confirm" value="yes">
-      <button class="btn small">Make admin</button>
+      <button class="btn small"{{ help_tip("users.make_admin") }}>Make admin</button>
       <a class="btn small quiet" href="/admin/users">Cancel</a>
     </form></div>
 </div>
@@ -21,12 +21,13 @@
 <div class="notice success" role="status">{{ ui.icon("check-circle") }}
   <div><p>Password reset for <b>{{ reset[0] }}</b>. They are signed out everywhere and choose their own password at next sign-in.</p>
     <p class="u-mt-2">Temporary password, shown once: <code id="temp-password" style="font-size:16px">{{ reset[1] }}</code>
-      <button type="button" class="btn small quiet js-only" data-copy="temp-password">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy</span></button></p>
+      <button type="button" class="btn small quiet js-only" data-copy="temp-password"{{ help_tip("users.copy_password") }}>{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy</span></button></p>
     <p class="small u-mt-2">Share it privately, for example by phone.</p></div>
 </div>
 {% endif %}
 <div class="grid-2 split u-items-start">
   <ul class="list" aria-label="Users">
+    {% set tip = namespace(off=false, menu=false, twostep=false) %}
     {% for u in users %}
     <li class="u-wrap">
       <span class="avatar" style="background:{{ 'var(--ink)' if u.active else 'var(--ink-3)' }}" aria-hidden="true">{{ (u.display_name or u.email)[:1]|upper }}</span>
@@ -34,11 +35,11 @@
         <span class="primary truncate u-block">{{ u.display_name or u.email }}{% if u.id == auth.user_id %} <span class="muted small">(you)</span>{% endif %}</span>
         <span class="small muted">{% if u.display_name %}{{ u.email }}<span class="sep">, </span>{% endif %}{{ ui.role_name(u.role) }}<span class="sep">, </span>{% if u.last_login_at %}last signed in {{ ui.when(u.last_login_at, time=false) }}{% else %}never signed in{% endif %}</span>
       </span>
-      {% if not u.active %}{{ ui.badge("Deactivated", "red") }}{% endif %}
-      {% if u.totp_enabled_at %}{{ ui.badge("Two-step on", "green") }}{% else %}{{ ui.badge("Two-step off") }}{% endif %}
-      <button type="button" class="btn small quiet" popovertarget="user-menu-{{ u.id }}" aria-label="Manage {{ u.email }}">{{ ui.icon("more") }}</button>
+      {% if not u.active %}<span{% if not tip.off %}{{ help_tip("users.deactivated") }}{% set tip.off = true %}{% endif %}>{{ ui.badge("Deactivated", "red") }}</span>{% endif %}
+      <span{{ help_tip("users.two_step") if loop.first else "" }}>{% if u.totp_enabled_at %}{{ ui.badge("Two-step on", "green") }}{% else %}{{ ui.badge("Two-step off") }}{% endif %}</span>
+      <button type="button" class="btn small quiet" popovertarget="user-menu-{{ u.id }}" aria-label="Manage {{ u.email }}"{{ help_tip("users.manage") if loop.first else "" }}>{{ ui.icon("more") }}</button>
         <div class="menu-panel" popover id="user-menu-{{ u.id }}">
-          <form class="u-py-2 u-px-3" method="post" action="/admin/users/{{ u.id }}/name">
+          <form class="u-py-2 u-px-3" method="post" action="/admin/users/{{ u.id }}/name"{{ help_tip("users.display_name") if loop.first else "" }}>
             {{ ui.csrf() }}<label class="tiny muted" for="n-{{ u.id }}">Name shown in the app</label>
             <div class="row u-mt-2 u-nowrap">
               <input id="n-{{ u.id }}" name="display_name" class="small-input" value="{{ u.display_name or '' }}" maxlength="120" placeholder="e.g. Priya Shah">
@@ -46,7 +47,8 @@
             </div>
           </form>
           {% if u.id != auth.user_id %}
-          <form class="u-py-2 u-px-3" method="post" action="/admin/users/{{ u.id }}/role">
+          {% set first_menu = not tip.menu %}{% set tip.menu = true %}
+          <form class="u-py-2 u-px-3" method="post" action="/admin/users/{{ u.id }}/role"{{ help_tip("users.change_role") if first_menu else "" }}>
             {{ ui.csrf() }}<label class="tiny muted" for="r-{{ u.id }}">Role</label>
             <div class="row u-mt-2 u-nowrap">
               <select id="r-{{ u.id }}" name="role" class="small-input">
@@ -59,15 +61,15 @@
           <hr>
           <form method="post" action="/admin/users/{{ u.id }}/active" {% if u.active %}data-confirm="Deactivate {{ u.email }}? They are signed out at once."{% endif %}>
             {{ ui.csrf() }}<input type="hidden" name="active" value="{{ 'false' if u.active else 'true' }}">
-            <button>{{ ui.icon("users") }}{{ "Deactivate" if u.active else "Reactivate" }}</button>
+            <button{{ help_tip("users.deactivate") if first_menu else "" }}>{{ ui.icon("users") }}{{ "Deactivate" if u.active else "Reactivate" }}</button>
           </form>
           <form method="post" action="/admin/users/{{ u.id }}/reset-password" data-confirm="Reset the password for {{ u.email }}? They are signed out and get a temporary password from you.">
-            {{ ui.csrf() }}<button>{{ ui.icon("lock") }}Reset password</button>
+            {{ ui.csrf() }}<button{{ help_tip("users.reset_password") if first_menu else "" }}>{{ ui.icon("lock") }}Reset password</button>
           </form>
           {% if u.totp_enabled_at %}
           <form method="post" action="/admin/users/{{ u.id }}/reset-2fa" data-confirm="Reset two-step sign-in for {{ u.email }}? They set it up again at next sign-in.">
             {{ ui.csrf() }}<input type="hidden" name="confirm" value="yes">
-            <button>{{ ui.icon("lock") }}Reset two-step</button>
+            <button{% if not tip.twostep %}{{ help_tip("users.reset_two_step") }}{% set tip.twostep = true %}{% endif %}>{{ ui.icon("lock") }}Reset two-step</button>
           </form>
           {% endif %}
           {% endif %}
@@ -77,12 +79,12 @@
   </ul>
   <form class="tile" method="post" action="/admin/users" data-busy="Adding…">
     {{ ui.csrf() }}
-    <h2 class="subtitle u-mb-5">Add a user</h2>
-    <label class="field"><span>Email</span><input id="email" name="email" type="email" required autocomplete="off"></label>
-    <label class="field"><span>Name <span class="muted">(optional)</span></span><input id="display_name" name="display_name" maxlength="120" autocomplete="off"></label>
-    <label class="field"><span>Role</span>
+    <h2 class="subtitle u-mb-5"{{ help_tip("users.add") }}>Add a user</h2>
+    <label class="field"{{ help_tip("users.email") }}><span>Email</span><input id="email" name="email" type="email" required autocomplete="off"></label>
+    <label class="field"{{ help_tip("users.name") }}><span>Name <span class="muted">(optional)</span></span><input id="display_name" name="display_name" maxlength="120" autocomplete="off"></label>
+    <label class="field"{{ help_tip("users.role") }}><span>Role</span>
       <select id="role" name="role"><option value="rep">Sales rep</option><option value="lead">Sales lead</option><option value="admin">Admin</option></select></label>
-    <label class="field"><span>Temporary password</span>
+    <label class="field"{{ help_tip("users.temp_password") }}><span>Temporary password</span>
       <input id="password" name="password" type="password" minlength="12" autocomplete="new-password" required>
       <span class="hint">At least 12 characters. Share it privately.</span></label>
     <button class="btn u-w-full">Add user</button>
@@ -90,7 +92,7 @@
 </div>
 
 <section class="section" aria-labelledby="roles-title">
-  <div class="section-head"><h2 id="roles-title" class="title">What each role can do</h2></div>
+  <div class="section-head"><h2 id="roles-title" class="title"{{ help_tip("users.roles_table") }}>What each role can do</h2></div>
   <div class="table-wrap">
     <table class="data role-table">
       <thead><tr><th scope="col">Can</th><th scope="col">Sales rep</th><th scope="col">Sales lead</th><th scope="col">Admin</th></tr></thead>

@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select
 
@@ -29,6 +30,7 @@ from app.admin import settings as tenant_settings
 from app.crawl.site import normalize as normalize_url
 from app.crawl.site import priority as crawl_priority
 from app.db.session import system_session
+from app.intake.normalize import is_listing_host
 from app.llm.router import (
     BatchKey,
     Budget,
@@ -156,6 +158,11 @@ def load_docs(ctx: StepContext) -> list[Doc]:
     # Only pages of the confirmed website count: a page stored while trying a guessed or later
     # rejected address must never become a fact about this customer.
     site = customer.resolved_website if customer.website_status == "confirmed" else None
+    if site and is_listing_host(urlsplit(site).hostname):
+        # An Instagram or Facebook page confirmed as "the website" (before D73) is not a
+        # dateless website page: its posts come through the social step with their dates
+        # (out-8), so a 2021 reel never reads as a current fact.
+        site = None
     home = normalize_url(site) if site else None
     # The homepage first, then the pages most likely to say what the company sells and to whom
     # (newest copy wins within the same priority, as the query is newest first).
@@ -265,7 +272,13 @@ def analyze_step(ctx: StepContext) -> StepResult:
         claims = _check_quotes(extracted.claims[:MAX_CLAIMS], by_id, ctx.customer.company_name)
         tone = _tone(ctx, extracted.tone, by_id)
         try:
-            _verify(ctx.llm, claims, budget, sink, batch_key_for(ctx))
+            unchecked = _verify(ctx.llm, claims, budget, sink, batch_key_for(ctx))
+            if unchecked:
+                # Said, so the run is not "complete" and a later run does not reuse a thin
+                # result (out-6): the checker once answered 2 of 30 and 28 found quotes stayed
+                # unverified with nothing to show for it.
+                noun = "claim" if unchecked == 1 else "claims"
+                gaps.append(f"{unchecked} {noun} could not be checked and stay unverified")
         except (LLMUnavailableError, CustomerCapError):
             # Keep what was extracted, all unverified: never pitched, still auditable.
             for claim in claims:
@@ -385,10 +398,11 @@ def _verify(
     budget: Budget,
     sink: Sink,
     batch_key: BatchKey | None = None,
-) -> None:
+) -> int:
+    """Set each claim's status from the checker; returns how many it never answered."""
     candidates = [c for c in claims if c.has_valid_quote]
     if not candidates:
-        return
+        return 0
     verdicts = _ask_verdicts(router, candidates, budget, sink, batch_key)
     # Found on Finn's run: at low effort the checker sometimes answered only claim 1 of 25.
     # Ask once more for exactly the ones it skipped; any still missing stay unverified.
@@ -398,9 +412,11 @@ def _verify(
         for n, claim in enumerate(skipped, start=1):
             if n in again:
                 verdicts[candidates.index(claim) + 1] = again[n]
+    unchecked = 0
     for number, claim in enumerate(candidates, start=1):
         verdict = verdicts.get(number)
         if verdict is None:
+            unchecked += 1
             continue  # unchecked stays unverified
         if verdict.verdict == "supported":
             claim.status = "verified"
@@ -409,6 +425,7 @@ def _verify(
         else:
             claim.status = "unverified"
         claim.note = verdict.note[:500]
+    return unchecked
 
 
 def _ask_verdicts(

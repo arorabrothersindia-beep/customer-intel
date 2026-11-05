@@ -6,7 +6,7 @@
 {%- endmacro %}
 {% macro usage_table(rows, first, tokens=true, calls_label="Calls", errors_label="Errors") -%}
 <div class="table-wrap"><table class="data">
-  <thead><tr><th data-sort="text">{{ first }}</th><th class="right" data-sort="num">{{ calls_label }}</th><th class="right" data-sort="num">{{ errors_label }}</th><th class="right" data-sort="num">Error rate</th>{% if tokens %}<th class="right" data-sort="num">Tokens in</th><th class="right" data-sort="num">Tokens out</th>{% endif %}<th class="right" data-sort="num">Cost</th></tr></thead>
+  <thead><tr><th data-sort="text">{{ first }}</th><th class="right" data-sort="num">{{ calls_label }}</th><th class="right" data-sort="num">{{ errors_label }}</th><th class="right" data-sort="num"{{ help_tip("costs.error_rate") }}>Error rate</th>{% if tokens %}<th class="right" data-sort="num">Tokens in</th><th class="right" data-sort="num">Tokens out</th>{% endif %}<th class="right" data-sort="num">Cost</th></tr></thead>
   <tbody>{% for u in rows %}<tr>
     <td>{{ caller(u) if caller else u.name }}</td>
     <td class="right num">{{ "{:,}".format(u.calls) }}</td>
@@ -21,51 +21,51 @@
 <header class="page-head intro">
   <h1 class="display">Costs and failures</h1>
   <p class="lede">What research spent and what failed, from the record of every model and source call. Days are UTC.</p>
-  <nav class="segmented u-mt-7" aria-label="Period">
+  <nav class="segmented u-mt-7" aria-label="Period"{{ help_tip("costs.period") }}>
     {% for d in periods %}<a href="/admin/costs?days={{ d }}" {% if c.days == d %}aria-current="page"{% endif %}>{{ "Today" if d == 1 else "Last " ~ d ~ " days" }}</a>{% endfor %}
   </nav>
 </header>
 
 {% set age = c.queue.age_minutes(c.now) %}
 <div class="stats">
-  <div class="stat"><b>{{ (c.total.cost_inr)|inr(2) }}</b><span>Spent</span></div>
-  <div class="stat"><b>{{ "{:,}".format(c.total.calls) }}</b><span>Model and source calls</span></div>
-  <div class="stat {{ 'attention' if c.total.errors and c.total.ratio >= settings.alert_fetch_error_ratio }}"><b>{{ "%.1f" | format(c.total.ratio * 100) }}%</b><span>Calls failed</span></div>
-  <div class="stat {{ 'attention' if age is not none and age >= settings.alert_queue_age_minutes }}"><b>{{ age if age is not none else "None" }}{% if age is not none %} min{% endif %}</b><span>Oldest waiting ({{ c.queue.ready }} ready, {{ c.queue.queued }} queued)</span></div>
-  <div class="stat {{ 'attention' if c.failed_runs }}"><b>{{ c.failed_runs | length }}{% if c.failed_runs | length == 20 %}+{% endif %}</b><span>Customers failed</span></div>
+  <div class="stat"{{ help_tip("costs.spent") }}><b>{{ (c.total.cost_inr)|inr(2) }}</b><span>Spent</span></div>
+  <div class="stat"{{ help_tip("costs.calls") }}><b>{{ "{:,}".format(c.total.calls) }}</b><span>Model and source calls</span></div>
+  <div class="stat {{ 'attention' if c.total.errors and c.total.ratio >= settings.alert_fetch_error_ratio }}"{{ help_tip("costs.calls_failed") }}><b>{{ "%.1f" | format(c.total.ratio * 100) }}%</b><span>Calls failed</span></div>
+  <div class="stat {{ 'attention' if age is not none and age >= settings.alert_queue_age_minutes }}"{{ help_tip("costs.oldest_waiting") }}><b>{{ age if age is not none else "None" }}{% if age is not none %} min{% endif %}</b><span>Oldest waiting ({{ c.queue.ready }} ready, {{ c.queue.queued }} queued)</span></div>
+  <div class="stat {{ 'attention' if c.failed_runs }}"{{ help_tip("costs.customers_failed") }}><b>{{ c.failed_runs | length }}{% if c.failed_runs | length == 20 %}+{% endif %}</b><span>Customers failed</span></div>
 </div>
 <p class="small muted u-mt-3">Alerts fire when the oldest customer ready to research has waited {{ settings.alert_queue_age_minutes }} minutes, when {{ "%.0f" | format(settings.alert_fetch_error_ratio * 100) }}% of a platform's source calls fail within {{ settings.alert_fetch_window_minutes }} minutes, and when a workspace reaches {{ "%.0f" | format(settings.monthly_budget_warn_ratio * 100) }}% of its monthly budget.</p>
 
 <section class="section" aria-labelledby="day-title">
-  <div class="section-head"><h2 id="day-title" class="title">By day</h2></div>
+  <div class="section-head"><h2 id="day-title" class="title"{{ help_tip("costs.by_day") }}>By day</h2></div>
   {% if c.by_day %}{{ usage_table(c.by_day, "Day") }}
   {% else %}{{ ui.empty("sheet", "No calls in this period", "Model and source calls appear here once research runs.") }}{% endif %}
 </section>
 
 <section class="section" aria-labelledby="model-title">
-  <div class="section-head"><h2 id="model-title" class="title">By model</h2></div>
+  <div class="section-head"><h2 id="model-title" class="title"{{ help_tip("costs.by_model") }}>By model</h2></div>
   {% if c.by_model %}{{ usage_table(c.by_model, "Model") }}
   {% else %}{{ ui.empty("sheet", "No model calls", "Calls to the language models appear here.") }}{% endif %}
   {% if c.by_task %}
-  <h3 class="subtitle u-mt-5">By task</h3>
+  <h3 class="subtitle u-mt-5"{{ help_tip("costs.by_task") }}>By task</h3>
   {% call(u) usage_table(c.by_task, "Task") %}{{ ui.humanize(u.name) }}{% endcall %}
   {% endif %}
 </section>
 
 <section class="section" aria-labelledby="source-title">
-  <div class="section-head"><h2 id="source-title" class="title">By source</h2><p class="small muted">Website search and social sources</p></div>
+  <div class="section-head"><h2 id="source-title" class="title"{{ help_tip("costs.by_source") }}>By source</h2><p class="small muted">Website search and social sources</p></div>
   {% if c.by_source %}{{ usage_table(c.by_source, "Platform / source", tokens=false) }}
   {% else %}{{ ui.empty("sheet", "No source calls", "Search and social source calls appear here.") }}{% endif %}
 </section>
 
 <section class="section" aria-labelledby="step-title">
-  <div class="section-head"><h2 id="step-title" class="title">By research step</h2></div>
+  <div class="section-head"><h2 id="step-title" class="title"{{ help_tip("costs.by_step") }}>By research step</h2></div>
   {% if c.by_step %}{% call(u) usage_table(c.by_step, "Step", tokens=false, calls_label="Runs", errors_label="Failed") %}{{ u.name | capitalize }}{% endcall %}
   {% else %}{{ ui.empty("sheet", "No steps ran", "Each research step's runs, failures and spend appear here.") }}{% endif %}
 </section>
 
 <section class="section" aria-labelledby="failed-title">
-  <div class="section-head"><h2 id="failed-title" class="title">Failed customers</h2><p class="small muted">Gave up after {{ settings.run_max_attempts }} attempts</p></div>
+  <div class="section-head"><h2 id="failed-title" class="title"{{ help_tip("costs.failed_customers") }}>Failed customers</h2><p class="small muted">Gave up after {{ settings.run_max_attempts }} attempts</p></div>
   {% if c.failed_runs %}
   <ul class="list">
     {% for f in c.failed_runs %}

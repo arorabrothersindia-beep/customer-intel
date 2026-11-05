@@ -88,6 +88,7 @@
   --on-ink-hover: rgba(255, 255, 255, 0.12);
   --border-strong: #d4d4d4;  /* hovered borders */
   --ring: rgba(62, 106, 225, 0.3);
+  --focus: #3e6ae1;          /* focus outlines: solid, 3:1+ on white and grey (WCAG 1.4.11) */
   --ring-soft: rgba(62, 106, 225, 0.2);
   --ring-error: rgba(160, 33, 33, 0.25);
   --selection: rgba(62, 106, 225, 0.16);
@@ -123,7 +124,7 @@ body {
 img, svg { display: block; max-width: 100%; }
 a { color: var(--link); text-decoration: none; transition: color var(--dur) var(--ease); }
 a:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 2px; }
-:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 ::selection { background: var(--selection); }
 .icon { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75;
         stroke-linecap: round; stroke-linejoin: round; }
@@ -183,6 +184,9 @@ details.menu > summary::-webkit-details-marker { display: none; }
   transform-origin: top right; animation: menu-in 150ms var(--ease);
 }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
+/* These two sit at the left of their row: anchored right they opened off-screen on phones. */
+.display-menu .menu-panel, .version-menu .menu-panel { left: 0; right: auto; transform-origin: top left; }
+.menu-panel { max-width: calc(100vw - 32px); }
 .menu-panel a, .menu-panel button {
   display: flex; width: 100%; align-items: center; gap: 12px; padding: 8px 12px; border: 0;
   border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: 13.5px;
@@ -391,7 +395,7 @@ table.data .sub { display: block; font-size: 12.5px; color: var(--ink-2); margin
 table.data th[data-sort] button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 table.data th[data-sort] button:hover, table.data th[aria-sort="ascending"] button,
 table.data th[aria-sort="descending"] button { color: var(--ink); }
-table.data th[data-sort] button:focus-visible { outline: 3px solid var(--ring); border-radius: 4px; }
+table.data th[data-sort] button:focus-visible { outline: 3px solid var(--focus); border-radius: 4px; }
 table.data th[data-sort] .icon { font-size: 13px; opacity: 0.6; }
 tr[hidden] { display: none; }
 
@@ -770,6 +774,7 @@ a.kcard:hover { border-color: var(--border-strong); text-decoration: none; color
 .rail .who { min-width: 0; }
 .rail .who b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail .who span { display: block; font-size: 12px; color: var(--ink-3); }
+.rail a[aria-current="page"] .who span { color: var(--ink-2); }  /* 4.5:1 on --selected */
 /* Two-column page body: main plus a side column that drops below on small screens. */
 .with-side { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .with-side > .main { flex: 999 1 560px; min-width: 0; }
@@ -888,7 +893,7 @@ table.data .cname { display: block; font-weight: 600; }
    stretches to show its name; finished steps fill in. It never moves on by itself. */
 .step-pill { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin: 0 0 16px; padding: 4px;
   border-radius: 999px; background: var(--hover); border: 1px solid var(--border); }
-.step-pill ol { list-style: none; display: flex; align-items: center; gap: 6px; margin: 0; padding: 0 6px; min-width: 0; }
+.step-pill ol { list-style: none; display: flex; align-items: center; gap: 10px; margin: 0; padding: 0 6px; min-width: 0; }
 .step-arrow { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%;
   background: var(--ink); color: var(--on-ink); transition: background-color var(--dur) var(--ease), transform var(--dur) var(--spring); }
 .step-arrow.next { background: var(--accent); }
@@ -902,6 +907,8 @@ span.step-arrow { background: var(--selected); color: var(--ink-4); }
   transition: background-color 300ms var(--ease), min-width 300ms var(--spring), height 300ms var(--spring), padding 300ms var(--spring); }
 .step-dot:hover { background: var(--ink-4); text-decoration: none; }
 .step-dot.done { background: var(--accent); }
+/* A 24px hit area around the 14px dot (D47): a transparent border outside the painted dot. */
+.step-dot:not([aria-current]) { box-sizing: content-box; border: 5px solid transparent; background-clip: padding-box; margin: -5px; }
 .step-dot.done:hover { background: var(--accent-hover); }
 .step-dot[aria-current="step"] { height: 32px; padding: 0 14px 0 6px; background: var(--surface); color: var(--ink);
   font-size: 13px; font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
@@ -1126,7 +1133,7 @@ a.kpi:hover { border-color: var(--border-strong); color: var(--ink); text-decora
 /* Outcome first: the date and note appear once an outcome is picked, so Save stays in view. */
 [data-call-form]:not(:has(input[name="outcome"]:checked)) .after-pick { display: none; }
 [data-call-form]:not(:has(input[name="outcome"]:checked)) .btn { margin-top: 12px; }
-.outcome input:focus-visible + span { outline: 3px solid var(--ring); outline-offset: 1px; }
+.outcome input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 1px; }
 .call-history { list-style: none; margin: 0; padding: 0; }
 .call-history li { padding: 12px 0; border-top: 1px solid var(--border-subtle); font-size: 13.5px; }
 .call-history li:first-child { border-top: 0; padding-top: 0; }
@@ -1203,7 +1210,7 @@ a.kpi:hover { border-color: var(--border-strong); color: var(--ink); text-decora
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--spring); }
 .trade-chip:hover { background: var(--surface); border-color: var(--border-strong); color: var(--ink); text-decoration: none; }
 .trade-chip:active { transform: scale(0.96); }
-.trade-chip .count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.trade-chip .count { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .trade-chip .icon { font-size: 14px; }
 .trade-chip[aria-current] { background: var(--blue-tint); border-color: var(--accent); color: var(--accent-ink); }
 .trade-chip[aria-current] .count { color: var(--accent-ink); }
@@ -1530,6 +1537,21 @@ table.customers.compact .sub { display: none; }
   .steps-strip { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: var(--s2); }
   .steps-strip li { padding: var(--s3); gap: var(--s2); align-items: flex-start; }
 }
+/* ---------- Help tips (D87): hover or tab to anything with data-help ---------- */
+.help-tip { position: fixed; z-index: 95; max-width: min(300px, calc(100vw - 16px)); padding: var(--s2) var(--s3);
+            border-radius: 8px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-overlay);
+            font-size: 13px; line-height: 1.45; pointer-events: none; opacity: 0; transform: translateY(2px);
+            transition: opacity .12s ease, transform .12s ease; }
+.help-tip[data-side="top"] { transform: translateY(-2px); }
+.help-tip[data-side="right"] { transform: translateX(2px); }
+.help-tip.is-shown { opacity: 1; transform: none; }
+.help-tip[hidden] { display: none; }
+.help-tip[popover] { inset: auto; margin: 0; border: 0; overflow: visible; }  /* undo the browser's popover box */
+.help-tip-title { display: block; margin-bottom: 2px; font-weight: 600; font-size: 13px; }
+.help-tip-body { display: block; color: var(--on-ink-muted); }
+@media (prefers-reduced-motion: reduce) { .help-tip { transition: none; transform: none; } }
+@media print { .help-tip { display: none !important; } }
+
 /* ---------- Utilities (D84): what templates used to say in style="" attributes. Spacing
    follows the 4px scale (u-mt-3 = 12px, u-mx-0 = no side margins); !important keeps the
    precedence the inline style had over component rules. */

@@ -13,33 +13,33 @@
 <p class="crumbs"><a href="/batches">Lists</a> / {{ batch.file_name }}</p>
 <header class="list-head intro">
   <div class="u-minw-0">
-    <div class="title-row"><h1>{{ batch.file_name }}</h1>{{ ui.research_badge(batch.research_status) }}</div>
-    <p class="small muted u-mt-2 u-mb-0 u-mx-0">{{ "{:,}".format(batch.row_count) }} customer{{ "s" if batch.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(batch.created_at, time=false) }}{% if uploader %} by {{ uploader }}{% endif %}{% if finished.total %}<span class="sep">, </span>{{ (spent)|inr(2) }} spent{% if ready_n %}, {{ (spent / finished.total)|inr(2) }} per customer{% endif %}{% endif %}</p>
+    <div class="title-row"><h1>{{ batch.file_name }}</h1><span{{ help_tip("batch.status") }}>{{ ui.research_badge(batch.research_status) }}</span></div>
+    <p class="small muted u-mt-2 u-mb-0 u-mx-0"{{ help_tip("batch.cost") }}>{{ "{:,}".format(batch.row_count) }} customer{{ "s" if batch.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(batch.created_at, time=false) }}{% if uploader %} by {{ uploader }}{% endif %}{% if finished.total %}<span class="sep">, </span>{{ (spent)|inr(2) }} spent{% if ready_n %}, {{ (spent / finished.total)|inr(2) }} per customer{% endif %}{% endif %}</p>
   </div>
   {% if can_edit %}
   <div class="actions">
     <details class="menu">
-      <summary class="btn quiet">{{ ui.icon("download") }}Export</summary>
+      <summary class="btn quiet"{{ help_tip("batch.export") }}>{{ ui.icon("download") }}Export</summary>
       <div class="menu-panel">
-        <a href="/batches/{{ batch.id }}/export.xlsx">{{ ui.icon("sheet") }}Results as Excel</a>
-        <a href="/batches/{{ batch.id }}/export.csv">{{ ui.icon("doc") }}Results as CSV</a>
+        <a href="/batches/{{ batch.id }}/export.xlsx"{{ help_tip("batch.export_results") }}>{{ ui.icon("sheet") }}Results as Excel</a>
+        <a href="/batches/{{ batch.id }}/export.csv"{{ help_tip("batch.export_results") }}>{{ ui.icon("doc") }}Results as CSV</a>
         <hr>
-        <a href="/batches/{{ batch.id }}/needs-fixing.csv">{{ ui.icon("alert") }}Rows that need fixing</a>
+        <a href="/batches/{{ batch.id }}/needs-fixing.csv"{{ help_tip("batch.needs_fixing_csv") }}>{{ ui.icon("alert") }}Rows that need fixing</a>
       </div>
     </details>
-    {% if ready_n %}<a class="btn secondary" href="/batch/{{ batch.id }}/export">{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
+    {% if ready_n %}<a class="btn secondary" href="/batch/{{ batch.id }}/export"{{ help_tip("batch.researched_excel") }}>{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
   </div>
   {% endif %}
 </header>
 
 <ol class="steps-strip" aria-label="Where this list stands">
-  <li class="done"><span class="dot">{{ ui.icon("check") }}</span><span><b>Uploaded</b><span class="sub">{{ "{:,}".format(batch.row_count) }} rows{% if rejected %}, {{ rejected|length }} not imported{% endif %}</span></span></li>
-  <li class="{{ 'attention' if needs_fix or duplicates_total else 'done' }}"><span class="dot">{% if needs_fix or duplicates_total %}!{% else %}{{ ui.icon("check") }}{% endif %}</span>
+  <li class="done"{{ help_tip("batch.step_uploaded") }}><span class="dot">{{ ui.icon("check") }}</span><span><b>Uploaded</b><span class="sub">{{ "{:,}".format(batch.row_count) }} rows{% if rejected %}, {{ rejected|length }} not imported{% endif %}</span></span></li>
+  <li class="{{ 'attention' if needs_fix or duplicates_total else 'done' }}"{{ help_tip("batch.step_checked") }}><span class="dot">{% if needs_fix or duplicates_total %}!{% else %}{{ ui.icon("check") }}{% endif %}</span>
     <span><b>Data checked</b><span class="sub">{% if needs_fix %}<a href="#attention">{{ needs_fix }} need{{ "s" if needs_fix == 1 }} fixing</a>{% elif duplicates_total %}<a href="#attention">{{ duplicates_total }} possible duplicate{{ "s" if duplicates_total != 1 }}</a>{% elif avg_score is not none %}Average quality {{ avg_score }} of 100{% else %}Nothing to fix{% endif %}</span></span></li>
   {% set all_done = finished.total and finished.n == finished.total %}
-  <li class="{{ 'done' if all_done else ('current' if finished.total else '') }}"><span class="dot">{% if all_done %}{{ ui.icon("check") }}{% else %}3{% endif %}</span>
+  <li class="{{ 'done' if all_done else ('current' if finished.total else '') }}"{{ help_tip("batch.step_researched") }}><span class="dot">{% if all_done %}{{ ui.icon("check") }}{% else %}3{% endif %}</span>
     <span><b>Researched</b><span class="sub">{% if finished.total %}{{ ready_n }} briefing{{ "s" if ready_n != 1 }} ready{% if not all_done %}<span class="sep">, </span>{{ finished.total - finished.n }} to go{% endif %}{% else %}Not started{% endif %}</span></span></li>
-  <li class="{{ 'attention' if needs_review else ('done' if all_done else '') }}"><span class="dot">{% if needs_review %}{{ needs_review }}{% elif all_done %}{{ ui.icon("check") }}{% else %}4{% endif %}</span>
+  <li class="{{ 'attention' if needs_review else ('done' if all_done else '') }}"{{ help_tip("batch.step_decision") }}><span class="dot">{% if needs_review %}{{ needs_review }}{% elif all_done %}{{ ui.icon("check") }}{% else %}4{% endif %}</span>
     <span><b>Your decision</b><span class="sub">{% if needs_review and can_edit %}<a href="/review/websites">Confirm {{ needs_review }} website{{ "s" if needs_review != 1 }}</a>{% elif needs_review %}{{ needs_review }} waiting for a lead{% else %}Nothing waiting{% endif %}</span></span></li>
 </ol>
 
@@ -56,16 +56,16 @@
       <p class="small u-m-0 u-fw-600 u-text-ink-2">{% if batch.research_status == "paused" %}Paused{% elif batch.research_status == "cancelled" %}Cancelled{% else %}Research finished{% endif %}</p>
       {% endif %}
       <div class="row u-justify-between u-items-end u-gap-5">
-        <p class="headline-num"><span data-progress-count>{{ finished.n }}</span> <small>of {{ finished.total }} done</small></p>
+        <p class="headline-num"{{ help_tip("batch.done_count") }}><span data-progress-count>{{ finished.n }}</span> <small>of {{ finished.total }} done</small></p>
         <div class="figures">
-          {% if minutes_left %}<p class="small muted">Time left<b class="ink">about {{ minutes_left }} min</b></p>{% endif %}
-          <p class="small muted">Spent so far<b class="ink"><span data-progress-spent>{{ (spent)|inr(2) }}</span>{% if batch.budget_cap_inr %} <span class="small muted">of {{ batch.budget_cap_inr|inr(0) }} limit</span>{% endif %}</b></p>
+          {% if minutes_left %}<p class="small muted"{{ help_tip("batch.time_left") }}>Time left<b class="ink">about {{ minutes_left }} min</b></p>{% endif %}
+          <p class="small muted"{{ help_tip("batch.spent") }}>Spent so far<b class="ink"><span data-progress-spent>{{ (spent)|inr(2) }}</span>{% if batch.budget_cap_inr %} <span class="small muted">of {{ batch.budget_cap_inr|inr(0) }} limit</span>{% endif %}</b></p>
         </div>
       </div>
       <div class="run-bar{{ ' is-running' if batch.research_status == 'running' }}" data-progress-bar role="progressbar" aria-valuemin="0" aria-valuemax="{{ finished.total }}" aria-valuenow="{{ finished.n }}" aria-label="Customers researched">
         <i class="ready" data-seg="ready" style="width: {{ (100 * ready_n / finished.total)|round(1) }}%"></i><i class="review" data-seg="review" style="width: {{ (100 * needs_review / finished.total)|round(1) }}%"></i>
       </div>
-      <div class="legend">
+      <div class="legend"{{ help_tip("batch.legend") }}>
         <span><i class="u-bg-success"></i><span data-count="ready">{{ ready_n }}</span>&nbsp;briefings ready</span>
         <span><i class="u-bg-warning"></i><span data-count="review">{{ needs_review }}</span>&nbsp;waiting for your decision</span>
         <span><i class="u-bg-border-strong"></i><span data-count="todo">{{ finished.total - finished.n }}</span>&nbsp;still to do</span>
@@ -80,7 +80,7 @@
       {% if failed_count and can_edit and batch.research_status != "running" %}
       <form class="u-mt-4" method="post" action="/batches/{{ batch.id }}/research" data-busy="Queuing…">
         {{ ui.csrf() }}<input type="hidden" name="action" value="retry">
-        <button class="btn small quiet">{{ ui.icon("refresh") }}Try {{ failed_count }} failed customer{{ "s" if failed_count != 1 }} again</button>
+        <button class="btn small quiet"{{ help_tip("batch.retry_failed") }}>{{ ui.icon("refresh") }}Try {{ failed_count }} failed customer{{ "s" if failed_count != 1 }} again</button>
       </form>
       {% endif %}
     </div>
@@ -91,7 +91,7 @@
       <form method="post" action="/batches/{{ batch.id }}/research" data-busy="Starting…">
         {{ ui.csrf() }}<input type="hidden" name="action" value="start">
         {% set e = cost_estimate %}
-        <div class="estimate" aria-label="Cost estimate">
+        <div class="estimate" aria-label="Cost estimate"{{ help_tip("batch.estimate") }}>
           {% if e and e.expected_inr is not none %}
           <p><b class="num">About {{ (e.expected_inr)|inr(0) }}</b> for {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</p>
           <p class="small muted">{{ (e.per_customer_inr)|inr(2) }} each on average over {{ "your last researched customer" if e.based_on == 1 else "your last " ~ e.based_on ~ " researched" }}. At most {{ (e.worst_inr)|inr(0) }} (limit of {{ per_customer_cap|inr(0) }} per customer).</p>
@@ -100,25 +100,25 @@
           <p class="small muted">No cost history yet, so this assumes the limit of {{ per_customer_cap|inr(0) }} per customer. Most cost far less.</p>
           {% endif %}
         </div>
-        <label class="field"><span>Spending limit for this list</span>
+        <label class="field"{{ help_tip("batch.spending_limit") }}><span>Spending limit for this list</span>
           <input id="cap" name="budget_cap_inr" inputmode="decimal" placeholder="{% if e and e.expected_inr is not none %}Suggested: {{ "{:.0f}".format(e.expected_inr * 5 / 4) }}{% else %}No limit (₹){% endif %}">
           <span class="hint">Optional. Research pauses when it reaches this amount, and you can raise it then.</span></label>
-        <button class="btn accent large block">{{ ui.icon("play") }}Start research on {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</button>
+        <button class="btn accent large block"{{ help_tip("batch.start") }}>{{ ui.icon("play") }}Start research on {{ "{:,}".format(not_yet_researched) }} customer{{ "s" if not_yet_researched != 1 }}</button>
       </form>
       {% elif batch.research_status in ("running", "paused") %}
       <div class="row u-justify-end">
         {% if batch.research_status == "running" %}
-        <form class="inline" method="post" action="/batches/{{ batch.id }}/research">{{ ui.csrf() }}<input type="hidden" name="action" value="pause"><button class="btn quiet">{{ ui.icon("pause") }}Pause</button></form>
+        <form class="inline" method="post" action="/batches/{{ batch.id }}/research">{{ ui.csrf() }}<input type="hidden" name="action" value="pause"><button class="btn quiet"{{ help_tip("batch.pause") }}>{{ ui.icon("pause") }}Pause</button></form>
         {% elif not limit_reached %}
-        <form class="inline" method="post" action="/batches/{{ batch.id }}/research">{{ ui.csrf() }}<input type="hidden" name="action" value="resume"><button class="btn">{{ ui.icon("play") }}Resume</button></form>
+        <form class="inline" method="post" action="/batches/{{ batch.id }}/research">{{ ui.csrf() }}<input type="hidden" name="action" value="resume"><button class="btn"{{ help_tip("batch.resume") }}>{{ ui.icon("play") }}Resume</button></form>
         {% endif %}
-        <form class="inline" method="post" action="/batches/{{ batch.id }}/research" data-confirm="Cancel research for the customers not done yet? Finished reports are kept.">{{ ui.csrf() }}<input type="hidden" name="action" value="cancel"><button class="btn danger-text">Cancel</button></form>
+        <form class="inline" method="post" action="/batches/{{ batch.id }}/research" data-confirm="Cancel research for the customers not done yet? Finished reports are kept.">{{ ui.csrf() }}<input type="hidden" name="action" value="cancel"><button class="btn danger-text"{{ help_tip("batch.cancel") }}>Cancel</button></form>
       </div>
       {% if batch.research_status == "running" %}<p class="tiny muted u-text-right u-mt-3">Progress updates live.</p>{% endif %}
       {% if limit_reached %}
       <form class="u-mt-4" method="post" action="/batches/{{ batch.id }}/research" data-busy="Resuming…">
         {{ ui.csrf() }}<input type="hidden" name="action" value="resume">
-        <label class="field"><span>New spending limit (₹)</span>
+        <label class="field"{{ help_tip("batch.new_limit") }}><span>New spending limit (₹)</span>
           <input id="new-cap" name="budget_cap_inr" inputmode="decimal" required placeholder="More than {{ "%.0f"|format(spent) }}"
                  value="{{ "%.0f"|format(batch.budget_cap_inr * 2) }}">
           <span class="hint">{{ (spent)|inr(2) }} spent so far. Research continues until the new limit.</span></label>
@@ -129,7 +129,7 @@
       {% if needs_review and batch.research_status == "running" %}
       <div class="inline-note">
         <p class="small u-mt-0 u-mb-3 u-mx-0"><b>{{ needs_review }} need{{ "s" if needs_review == 1 }} your decision.</b> We found a website for each but are not sure. They wait; the rest carry on.</p>
-        <a class="btn small secondary block" href="/review/websites">Decide now</a>
+        <a class="btn small secondary block" href="/review/websites"{{ help_tip("batch.decide_now") }}>Decide now</a>
       </div>
       {% endif %}
     </div>
@@ -140,7 +140,7 @@
   <div class="u-mt-6 u-pt-5" style="border-top:1px solid var(--hairline-soft)">
     <h3 class="subtitle">Working on now</h3>
     <p class="small muted u-mt-1 u-mb-2 u-mx-0">Each customer goes through four steps. Finished briefings open straight away.</p>
-    <ul class="working">
+    <ul class="working"{{ help_tip("batch.working") }}>
       {% for run, c in working %}
       <li><b>{{ c.company_name or "(no company name)" }}</b>{{ ui.step_chips(run) }}<span class="what">{{ ui.stage(run) }}</span></li>
       {% endfor %}
@@ -152,7 +152,7 @@
 <section id="customers" class="section" aria-labelledby="customers-title">
   <div class="section-head">
     <h2 id="customers-title" class="title">Customers</h2>
-    <nav class="segmented" aria-label="View">
+    <nav class="segmented" aria-label="View"{{ help_tip("batch.view") }}>
       <a href="{{ cp.link(view='table', page=1) }}" {% if cp.view != "board" %}aria-current="page"{% endif %}>{{ ui.icon("list") }} Table</a>
       <a href="{{ cp.link(view='board', page=1) }}" {% if cp.view == "board" %}aria-current="page"{% endif %}>{{ ui.icon("board") }} Board</a>
     </nav>
@@ -160,7 +160,7 @@
   {% if board %}
   <div class="board">
     <section class="col" aria-labelledby="col-research">
-      <h2 id="col-research"><span class="swatch u-bg-accent"></span>{{ "Researching" if batch.research_status == "running" else "Not researched yet" }}<span class="count">{{ board.to_research.total }}</span></h2>
+      <h2 id="col-research"{{ help_tip("batch.board_research") }}><span class="swatch u-bg-accent"></span>{{ "Researching" if batch.research_status == "running" else "Not researched yet" }}<span class="count">{{ board.to_research.total }}</span></h2>
       {% for c in board.to_research.customers %}{% set run = board.latest_runs.get(c.id) %}
       <div class="kcard">
         <b>{{ c.company_name or "(no company name)" }}</b>
@@ -172,24 +172,24 @@
       {% if board.to_research.total > board.to_research.customers|length %}<a class="small" href="{{ cp.link(view='table', show='not_started', page=1) }}">Show all {{ board.to_research.total }}</a>{% endif %}
     </section>
     <section class="col attention" aria-labelledby="col-decide">
-      <h2 id="col-decide"><span class="swatch u-bg-warning"></span>Needs your decision<span class="count">{{ board.decide.total }}</span></h2>
+      <h2 id="col-decide"{{ help_tip("batch.board_decide") }}><span class="swatch u-bg-warning"></span>Needs your decision<span class="count">{{ board.decide.total }}</span></h2>
       {% for c in board.decide.customers %}
       <a class="kcard" href="/review/websites">
         <b>{{ c.company_name or "(no company name)" }}</b>
         <span class="why">{% if c.resolved_website %}Is <b>{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</b> their website?{% else %}No website found. Do you know it?{% endif %}</span>
-        {% if c.website_confidence is not none %}<span class="u-block u-mt-3">{{ ui.badge((100 * c.website_confidence)|round|int ~ "% match", "orange") }}</span>{% endif %}
+        {% if c.website_confidence is not none %}<span class="u-block u-mt-3"{{ help_tip("batch.board_match") if loop.first else "" }}>{{ ui.badge((100 * c.website_confidence)|round|int ~ "% match", "orange") }}</span>{% endif %}
       </a>
       {% else %}<p class="small muted u-m-1">Nothing waiting on you.</p>{% endfor %}
     </section>
     <section class="col" aria-labelledby="col-ready" style="grid-column: span 2">
-      <h2 id="col-ready"><span class="swatch u-bg-success"></span>Ready to call, best fit first<span class="count">{{ board.ready.total }}</span></h2>
+      <h2 id="col-ready"{{ help_tip("batch.board_ready") }}><span class="swatch u-bg-success"></span>Ready to call, best fit first<span class="count">{{ board.ready.total }}</span></h2>
       <div class="board u-gap-3" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr))">
         {% for c in board.ready.customers %}
         <a class="kcard" href="/customers/{{ c.id }}/report">
-          <span class="top"><b>{{ c.company_name or "(no company name)" }}</b>{% if c.priority_score is not none %}<span class="score">{{ c.priority_score }}</span>{% endif %}</span>
+          <span class="top"><b>{{ c.company_name or "(no company name)" }}</b>{% if c.priority_score is not none %}<span class="score"{{ help_tip("batch.board_fit") if loop.first else "" }}>{{ c.priority_score }}</span>{% endif %}</span>
           <span class="meta">{{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}</span>
           {% set why = ui.fit_reasons(c.priority_parts) %}{% if why|trim %}<span class="why">{{ why }}</span>{% endif %}
-          <span class="u-block u-mt-3">{% if c.website_status == "confirmed" %}{{ ui.badge("Website confirmed", "green") }}{% else %}{{ ui.badge("From your record only") }}{% endif %}</span>
+          <span class="u-block u-mt-3"{{ help_tip("batch.board_basis") if loop.first else "" }}>{% if c.website_status == "confirmed" %}{{ ui.badge("Website confirmed", "green") }}{% else %}{{ ui.badge("From your record only") }}{% endif %}</span>
         </a>
         {% else %}<p class="small muted u-m-1">No briefings yet.</p>{% endfor %}
       </div>
@@ -213,20 +213,20 @@
 {% set blockers = issue_counts|selectattr(1, "equalto", "blocker")|map(attribute=2)|sum %}
 <section id="attention" class="section" aria-labelledby="attention-title">
   <div class="section-head"><h2 id="attention-title" class="title">Needs attention</h2>
-    {% if can_edit and issue_counts %}<a class="textlink small" href="/batches/{{ batch.id }}/needs-fixing.csv">Download rows to fix{{ ui.icon("chevron-right") }}</a>{% endif %}</div>
+    {% if can_edit and issue_counts %}<a class="textlink small" href="/batches/{{ batch.id }}/needs-fixing.csv"{{ help_tip("batch.needs_fixing_csv") }}>Download rows to fix{{ ui.icon("chevron-right") }}</a>{% endif %}</div>
   <div class="split-accordion">
     {% if duplicates %}
     <details name="attention" id="duplicates" open>
       <summary>
         <span class="sa-icon">{{ ui.icon("copy") }}</span>
-        <span class="sa-title">Possible duplicates</span>
+        <span class="sa-title"{{ help_tip("batch.duplicates") }}>Possible duplicates</span>
         <span class="sa-meta">{{ "{:,}".format(duplicates_total) }} pair{{ "s" if duplicates_total != 1 }}{% if duplicates_total > duplicates|length %}<span class="sep">, </span>first {{ duplicates|length }} shown{% endif %}</span>
         <span class="sa-chev">{{ ui.icon("chevron-down") }}</span>
       </summary>
       <div class="sa-body">
         <p class="small muted">Merging keeps one record and its contact details; the other is skipped.</p>
         <ul class="list">
-          {% for d in duplicates %}
+          {% for d in duplicates %}{% set first_pair = loop.first %}
           {% set a = by_id[d.customer_a_id] %}{% set b = by_id[d.customer_b_id] %}
           <li class="u-wrap">
             <div class="dup-compare">
@@ -242,9 +242,9 @@
             {% if can_edit %}
             <span class="row u-gap-2">
               {% for keep, label in ((a.id, "Keep row " ~ a.source_row), (b.id, "Keep row " ~ b.source_row)) %}
-              <form class="inline" method="post" action="/duplicates/{{ d.id }}" data-confirm="Merge these two records? The other one is skipped from research.">{{ ui.csrf() }}<input type="hidden" name="action" value="merge"><input type="hidden" name="keep" value="{{ keep }}"><button class="btn small secondary">{{ label }}</button></form>
+              <form class="inline" method="post" action="/duplicates/{{ d.id }}" data-confirm="Merge these two records? The other one is skipped from research.">{{ ui.csrf() }}<input type="hidden" name="action" value="merge"><input type="hidden" name="keep" value="{{ keep }}"><button class="btn small secondary"{{ help_tip("batch.keep_row") if first_pair else "" }}>{{ label }}</button></form>
               {% endfor %}
-              <form class="inline" method="post" action="/duplicates/{{ d.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="dismiss"><button class="btn small quiet">Not a duplicate</button></form>
+              <form class="inline" method="post" action="/duplicates/{{ d.id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="dismiss"><button class="btn small quiet"{{ help_tip("batch.not_duplicate") if first_pair else "" }}>Not a duplicate</button></form>
             </span>
             {% endif %}
           </li>
@@ -257,7 +257,7 @@
     <details name="attention" id="issues" {% if not duplicates %}open{% endif %}>
       <summary>
         <span class="sa-icon">{{ ui.icon("alert") }}</span>
-        <span class="sa-title">Data quality issues</span>
+        <span class="sa-title"{{ help_tip("batch.quality_issues") }}>Data quality issues</span>
         <span class="sa-meta">{% if blockers %}{{ blockers }} blocking research{% else %}{{ issue_counts|map(attribute=2)|sum }} found{% endif %}</span>
         <span class="sa-chev">{{ ui.icon("chevron-down") }}</span>
       </summary>
@@ -276,7 +276,7 @@
     <details name="attention" id="rejected" {% if not duplicates and not issue_counts %}open{% endif %}>
       <summary>
         <span class="sa-icon">{{ ui.icon("x-circle") }}</span>
-        <span class="sa-title">Rows not imported</span>
+        <span class="sa-title"{{ help_tip("batch.rejected") }}>Rows not imported</span>
         <span class="sa-meta">{{ rejected|length }} row{{ "s" if rejected|length != 1 }}</span>
         <span class="sa-chev">{{ ui.icon("chevron-down") }}</span>
       </summary>

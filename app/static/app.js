@@ -709,6 +709,10 @@
           } else if (event.key === "Enter" && items[active]) {
             event.preventDefault();
             go(items[active]);
+          } else if (event.key === "?" && !input.value) {
+            event.preventDefault();
+            palette.close();
+            if (typeof HTMLDialogElement === "function") openKeys();
           }
         });
         palette.addEventListener("click", (event) => { if (event.target === palette) palette.close(); });

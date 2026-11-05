@@ -12,9 +12,9 @@
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <label class="field"><span>Email</span>
         <input id="email" name="email" type="email" autocomplete="username" required autofocus></label>
-      <label class="field"><span>Password</span>
+      <label class="field"{{ help_tip("login.password") }}><span>Password</span>
         <input id="password" name="password" type="password" autocomplete="current-password" required></label>
-      <button class="btn large">Sign in</button>
+      <button class="btn large"{{ help_tip("login.sign_in") }}>Sign in</button>
     </form>
     <p class="alt muted">No account? Ask your admin to add you.</p>
   </div>

@@ -7,7 +7,7 @@
     <h1 class="display">Reports</h1>
     <p class="lede">Ready to send: the team's calls, research by list, and how the pipeline moves by fit. Each table downloads as Excel with the same rows.</p>
   </div>
-  <nav class="segmented" aria-label="Period">
+  <nav class="segmented"{{ help_tip("reports.period") }} aria-label="Period">
     {% for p in periods %}<a href="/reports?days={{ p }}" {% if days == p %}aria-current="page"{% endif %}>Last {{ p }} days</a>{% endfor %}
   </nav>
 </header>
@@ -16,10 +16,10 @@
 <section class="card rp-card" aria-labelledby="rp-{{ r.key }}">
   <div class="rp-card-head">
     <div class="grow">
-      <h2 class="subtitle" id="rp-{{ r.key }}">{{ r.title }}</h2>
+      <h2 class="subtitle" id="rp-{{ r.key }}"{{ help_tip("reports." ~ r.key) }}>{{ r.title }}</h2>
       <p class="small muted">{{ r.about }}</p>
     </div>
-    {% if r.rows %}<a class="btn small secondary" href="/reports/{{ r.key }}.xlsx?days={{ days }}" download>{{ ui.icon("download") }}Excel</a>{% endif %}
+    {% if r.rows %}<a class="btn small secondary"{{ help_tip("reports.excel") }} href="/reports/{{ r.key }}.xlsx?days={{ days }}" download>{{ ui.icon("download") }}Excel</a>{% endif %}
   </div>
   {% if r.rows %}
   <div class="table-wrap"><table class="data rp-table">

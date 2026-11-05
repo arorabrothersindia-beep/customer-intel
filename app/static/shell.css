@@ -111,9 +111,10 @@
   .app-shell, .app-shell.is-collapsed { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     position: fixed; top: 0; bottom: 0; left: 0; z-index: 80; width: min(280px, 86vw); height: auto;
-    transform: translateX(-100%); transition: transform 200ms var(--ease); box-shadow: none;
+    transform: translateX(-100%); transition: transform 200ms var(--ease), visibility 0s linear 200ms; box-shadow: none;
+    visibility: hidden; /* closed: its links are not tabbable or read out */
   }
-  .drawer-open .sidebar { transform: none; box-shadow: var(--shadow-overlay); }
+  .drawer-open .sidebar { transform: none; box-shadow: var(--shadow-overlay); visibility: visible; transition: transform 200ms var(--ease); }
   /* The drawer always shows labels, even when the desktop sidebar is collapsed. */
   .is-collapsed .sidebar { padding: 12px 12px; }
   .is-collapsed .sb-label, .is-collapsed .sidebar .navcount { display: revert; }

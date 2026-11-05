@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func, select
 
@@ -34,7 +35,7 @@ from app.models import (
 )
 from app.reports.profile import latest_profile
 from app.research.budget import estimate
-from app.research.queue import TERMINAL, failed_customers
+from app.research.queue import TERMINAL, customer_run_counts, failed_customers
 from app.web import customer_table, saved_views
 from app.web.deps import (
     AppSettings,
@@ -86,15 +87,10 @@ def home(ctx: Auth) -> Response:
 def _lists_page(request: Request, db: Db, ctx: AuthContext, error: str | None) -> Response:
     """Customer lists, with research progress and the first-run checklist."""
     batches = db.scalars(select(ImportBatch).order_by(ImportBatch.created_at.desc())).all()
-    progress: dict[uuid.UUID, tuple[int, int]] = {}
-    for batch_id, finished, total in db.execute(
-        select(
-            ResearchRun.batch_id,
-            func.count().filter(ResearchRun.status.in_(TERMINAL)),
-            func.count(),
-        ).group_by(ResearchRun.batch_id)
-    ).all():
-        progress[batch_id] = (finished, total)
+    progress: dict[uuid.UUID, tuple[int, int]] = {
+        batch_id: (sum(n for s, n in by.items() if s in TERMINAL), sum(by.values()))
+        for batch_id, by in customer_run_counts(db).items()
+    }
     reports = dict(
         db.execute(
             select(Customer.batch_id, func.count(func.distinct(Report.customer_id)))
@@ -125,10 +121,12 @@ def batches_page(request: Request, db: Db, ctx: Auth) -> Response:
 
 
 @router.post("/batches", dependencies=[Csrf])
-async def upload(
+def upload(
     request: Request, db: Db, ctx: Lead, cipher: Cipher, settings: AppSettings, file: UploadFile
 ) -> Response:
-    data = await file.read(settings.max_upload_bytes + 1)
+    # A plain def runs in the threadpool (sec-2): parsing, encrypting and saving a list on
+    # the event loop froze every other request of the single web process meanwhile.
+    data = file.file.read(settings.max_upload_bytes + 1)
     error: str | None = None
     if len(data) > settings.max_upload_bytes:
         error = f"File is larger than {settings.max_upload_bytes // (1024 * 1024)} MB"
@@ -183,13 +181,7 @@ def _now_working(db: Db, batch_id: uuid.UUID) -> dict[str, str] | None:
 def batch_progress(db: Db, ctx: Auth, batch_id: uuid.UUID) -> dict[str, object]:
     """Live research progress for the list page (polled while research runs)."""
     batch = _batch_or_404(db, batch_id)
-    counts = dict(
-        db.execute(
-            select(ResearchRun.status, func.count())
-            .where(ResearchRun.batch_id == batch.id)
-            .group_by(ResearchRun.status)
-        ).all()
-    )
+    counts = customer_run_counts(db, batch.id).get(batch.id, Counter())
     spent = db.scalar(
         select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
             ResearchRun.batch_id == batch.id
@@ -264,49 +256,53 @@ async def submit_mapping(
     settings: AppSettings,
     batch_id: uuid.UUID,
 ) -> Response:
-    batch = _batch_or_404(db, batch_id)
-    if batch.status != "uploaded":
-        return RedirectResponse(f"/batches/{batch.id}", status_code=303)
     form = await request.form()
-    headers = load_table(cipher, batch, max_rows=settings.max_upload_rows).headers
-    mapping: dict[str, CanonicalField | None] = {}
-    for index, header in enumerate(headers):
-        value = form.get(f"col_{index}")
-        mapping[header] = next((f for f in CANONICAL_FIELDS if f == value), None)
-    try:
-        validate_mapping(headers, mapping)
-    except MappingError as exc:
-        return RedirectResponse(
-            f"/batches/{batch.id}/mapping?error={quote(str(exc), safe='')}", status_code=303
-        )
 
-    template_name = form.get("template_name")
-    if isinstance(template_name, str) and template_name.strip():
-        name = template_name.strip()[:100]
-        existing = db.scalar(select(MappingTemplate).where(MappingTemplate.name == name))
-        if existing is None:
-            db.add(
-                MappingTemplate(
-                    tenant_id=ctx.tenant_id,
-                    name=name,
-                    column_map=dict(mapping),
-                    created_by=ctx.user_id,
-                )
+    def work() -> Response:  # blocking parse and import: off the event loop (sec-2)
+        batch = _batch_or_404(db, batch_id)
+        if batch.status != "uploaded":
+            return RedirectResponse(f"/batches/{batch.id}", status_code=303)
+        headers = load_table(cipher, batch, max_rows=settings.max_upload_rows).headers
+        mapping: dict[str, CanonicalField | None] = {}
+        for index, header in enumerate(headers):
+            value = form.get(f"col_{index}")
+            mapping[header] = next((f for f in CANONICAL_FIELDS if f == value), None)
+        try:
+            validate_mapping(headers, mapping)
+        except MappingError as exc:
+            return RedirectResponse(
+                f"/batches/{batch.id}/mapping?error={quote(str(exc), safe='')}", status_code=303
             )
-        else:
-            existing.column_map = dict(mapping)
 
-    import_batch(
-        db,
-        cipher,
-        batch=batch,
-        mapping=mapping,
-        user_id=ctx.user_id,
-        max_rows=settings.max_upload_rows,
-        ip=client_ip(request),
-    )
-    db.commit()
-    return RedirectResponse(f"/batches/{batch.id}?done=imported", status_code=303)
+        template_name = form.get("template_name")
+        if isinstance(template_name, str) and template_name.strip():
+            name = template_name.strip()[:100]
+            existing = db.scalar(select(MappingTemplate).where(MappingTemplate.name == name))
+            if existing is None:
+                db.add(
+                    MappingTemplate(
+                        tenant_id=ctx.tenant_id,
+                        name=name,
+                        column_map=dict(mapping),
+                        created_by=ctx.user_id,
+                    )
+                )
+            else:
+                existing.column_map = dict(mapping)
+
+        import_batch(
+            db,
+            cipher,
+            batch=batch,
+            mapping=mapping,
+            user_id=ctx.user_id,
+            max_rows=settings.max_upload_rows,
+            ip=client_ip(request),
+        )
+        db.commit()
+        return RedirectResponse(f"/batches/{batch.id}?done=imported", status_code=303)
+
+    return await run_in_threadpool(work)
 
 
 @router.get("/batches/{batch_id}")
@@ -362,13 +358,7 @@ def batch_page(
     )
     involved = {c.customer_a_id for c in duplicates} | {c.customer_b_id for c in duplicates}
     by_id = {c.id: c for c in db.scalars(select(Customer).where(Customer.id.in_(involved))).all()}
-    run_counts = dict(
-        db.execute(
-            select(ResearchRun.status, func.count())
-            .where(ResearchRun.batch_id == batch.id)
-            .group_by(ResearchRun.status)
-        ).all()
-    )
+    run_counts = dict(customer_run_counts(db, batch.id).get(batch.id, Counter()))
     not_yet_researched = db.scalar(
         select(func.count())
         .select_from(Customer)

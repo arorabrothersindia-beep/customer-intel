@@ -19,6 +19,7 @@ from app.admin.deletion import overdue
 from app.db.session import system_session
 from app.models import (
     Claim,
+    ImportBatch,
     LoginAttempt,
     Report,
     ResearchRun,
@@ -30,6 +31,9 @@ from app.models import (
 )
 
 log = logging.getLogger(__name__)
+# An uploaded list never mapped keeps its whole file, contacts included (sec-8): cleared after
+# this many days, so an abandoned upload is not a copy that erasure and retention miss.
+ABANDONED_UPLOAD_DAYS = 7
 
 
 def _rows(result: Any) -> int:
@@ -77,11 +81,29 @@ def run_retention(now: dt.datetime | None = None) -> dict[str, dict[str, int]]:
                     )
                 ),
             }
+            # Claims follow their reports (D35): a run row is reused by refreshes and rewrites,
+            # so an old run can still back a briefing written last week. Keep its claims while
+            # any report kept above points at it, and while the run is being worked on.
             old_runs = select(ResearchRun.id).where(
-                ResearchRun.tenant_id == tenant.id, ResearchRun.created_at < report_cutoff
+                ResearchRun.tenant_id == tenant.id,
+                ResearchRun.created_at < report_cutoff,
+                ResearchRun.status.not_in(("queued", "running")),
+                ResearchRun.id.not_in(select(Report.run_id).where(Report.tenant_id == tenant.id)),
             )
             counts["claims_deleted"] = _rows(
                 db.execute(delete(Claim).where(Claim.run_id.in_(old_runs)))
+            )
+            counts["uploads_cleared"] = _rows(
+                db.execute(
+                    update(ImportBatch)
+                    .where(
+                        ImportBatch.tenant_id == tenant.id,
+                        ImportBatch.status == "uploaded",
+                        ImportBatch.file_enc.is_not(None),
+                        ImportBatch.created_at < now - dt.timedelta(days=ABANDONED_UPLOAD_DAYS),
+                    )
+                    .values(file_enc=None, status="failed")
+                )
             )
             late = [r for r in overdue(db) if r.tenant_id == tenant.id]
             counts["deletions_overdue"] = len(late)

@@ -125,7 +125,7 @@ def _trade(db: Db, customer: Customer, run_id: uuid.UUID | None) -> dict[str, ob
     site = customer.resolved_website if customer.website_status == "confirmed" else None
     if site and is_listing_host(urlsplit(site).hostname):
         site = None
-    jewelry = build_profile(db, customer, run_id).jewelry if run_id else None
+    jewelry = build_profile(db, customer, run_id, contact=False).jewelry if run_id else None
     if jewelry is None:
         return {"site": site, "labels": [], "stores": None, "price_tier": None}
     return {
@@ -282,7 +282,12 @@ def delete_call(
     if call.user_id != ctx.user_id and ctx.role != "admin":
         raise HTTPException(status_code=403)
     customer_id = call.customer_id
+    caller = call.user_id
     db.delete(call)
+    db.flush()
+    customer = db.get(Customer, customer_id)
+    if customer is not None and caller is not None:
+        owners.unclaim_after_undo(db, customer, caller, client_ip(request))
     audit.record(
         db, tenant_id=ctx.tenant_id, user_id=ctx.user_id, action="call.removed",
         target=str(customer_id), ip=client_ip(request),

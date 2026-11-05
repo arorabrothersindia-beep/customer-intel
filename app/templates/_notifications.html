@@ -5,11 +5,11 @@
 <div class="nc" data-nc>
   <div class="nc-head">
     <strong>Notifications</strong>
-    {% if c.new %}<span class="badge blue" data-nc-new>{{ c.new }} new</span>{% endif %}
-    {% if c.new %}<button type="button" class="nc-read" data-nc-read>Mark all read</button>{% endif %}
+    {% if c.new %}<span class="badge blue"{{ help_tip("notifications.new") }} data-nc-new>{{ c.new }} new</span>{% endif %}
+    {% if c.new %}<button type="button" class="nc-read"{{ help_tip("notifications.mark_read") }} data-nc-read>Mark all read</button>{% endif %}
   </div>
   {% if c.notes %}
-  <div class="nc-tabs" role="tablist" aria-label="Show">
+  <div class="nc-tabs"{{ help_tip("notifications.tabs") }} role="tablist" aria-label="Show">
     <button type="button" role="tab" aria-selected="true" data-nc-tab="all">All <span class="count">{{ c.notes|length }}</span></button>
     <button type="button" role="tab" aria-selected="false" data-nc-tab="task">Tasks <span class="count">{{ c.count("task") }}</span></button>
     <button type="button" role="tab" aria-selected="false" data-nc-tab="alert">Alerts <span class="count">{{ c.count("alert") }}</span></button>
@@ -24,9 +24,9 @@
         <span class="nc-when">{{ n.at|ago }}</span>
         {% if n.decide %}
         <div class="nc-actions">
-          <form method="post" action="/review/websites/{{ n.decide.customer_id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="confirm"><button class="btn small">Keep</button></form>
-          <form method="post" action="/review/websites/{{ n.decide.customer_id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><button class="btn small secondary">Not theirs</button></form>
-          {% if n.decide.url %}<a class="btn small quiet" href="{{ n.decide.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("external") }}Look</a>{% endif %}
+          <form method="post" action="/review/websites/{{ n.decide.customer_id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="confirm"><button class="btn small"{{ help_tip("notifications.keep") }}>Keep</button></form>
+          <form method="post" action="/review/websites/{{ n.decide.customer_id }}">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><button class="btn small secondary"{{ help_tip("notifications.not_theirs") }}>Not theirs</button></form>
+          {% if n.decide.url %}<a class="btn small quiet"{{ help_tip("notifications.look") }} href="{{ n.decide.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("external") }}Look</a>{% endif %}
         </div>
         {% endif %}
       </div>

@@ -154,6 +154,10 @@ def test_notification_centre_tasks_alerts_and_inline_decision() -> None:
         customer.resolved_website = "https://cobalt-finch.test/"
         customer.website_confidence = 0.72
         due = dt.date.today() - dt.timedelta(days=1)
+        # The admin's own customer: the rep's bell counts what the rep's queue shows (D86).
+        owned = db.get(Customer, second)
+        assert owned is not None
+        owned.owner_id = seed.admin_id
         db.add(CallLog(tenant_id=seed.tenant_id, customer_id=second, user_id=seed.admin_id,
                        outcome="call_back", follow_up_on=due))  # fmt: skip
         db.commit()

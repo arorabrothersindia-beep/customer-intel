@@ -93,7 +93,10 @@ def _review_counts(db: Db) -> dict[str, int]:
         .where(website_waiting(), Customer.status != "merged")
     )
     profiles = db.scalar(
-        select(func.count()).select_from(SocialAccount).where(SocialAccount.status == "review")
+        select(func.count())
+        .select_from(SocialAccount)
+        .join(Customer, Customer.id == SocialAccount.customer_id)
+        .where(SocialAccount.status == "review", Customer.status != "merged")
     )
     return {"websites": websites or 0, "profiles": profiles or 0}
 

@@ -7,10 +7,12 @@ customer with little evidence simply scores lower, and the parts say why.
 
 import datetime as dt
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.intake.normalize import is_listing_host
 from app.models import Claim, Customer, Report
 from app.reports.erp_facts import ERP_FIELD, recency
 from app.research.company_profile import build_profile
@@ -68,7 +70,7 @@ def score(
 
 def priority_step(ctx: StepContext) -> StepResult:
     customer, run = ctx.customer, ctx.run
-    profile = build_profile(ctx.db, customer, run.id)
+    profile = build_profile(ctx.db, customer, run.id, contact=False)
     jewelry = profile.jewelry
     trade = {key: bool(jewelry and getattr(jewelry, key)) for key, _, _ in _TRADE}
     web_facts = ctx.db.scalar(
@@ -79,7 +81,9 @@ def priority_step(ctx: StepContext) -> StepResult:
     customer.priority_score, parts = score(
         last_sale=customer.last_sale_on,
         segment_kind=customer.segment_kind,
-        website_confirmed=customer.website_status == "confirmed",
+        # A social page or directory listing is not their own website (D74, out-8).
+        website_confirmed=customer.website_status == "confirmed"
+        and not is_listing_host(urlsplit(customer.resolved_website or "").hostname),
         trade=trade,
         web_facts=web_facts or 0,
         today=dt.datetime.now(dt.UTC).date(),
@@ -106,7 +110,7 @@ def backfill_trade(db: Session) -> int:
     ).all()
     changed = 0
     for customer, run_id in rows:
-        topics = trade_topics(build_profile(db, customer, run_id).jewelry)
+        topics = trade_topics(build_profile(db, customer, run_id, contact=False).jewelry)
         parts = dict(customer.priority_parts or {})
         if parts.get("trade") == topics:
             continue

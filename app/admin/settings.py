@@ -23,6 +23,18 @@ PLATFORM_ADAPTERS: dict[str, tuple[str, ...]] = {
     "x": ("scraper_x",),
 }  # fmt: skip
 PLATFORMS = tuple(PLATFORM_ADAPTERS)
+# What each source is, for the settings page (ids like "noauth_youtube" meant nothing there).
+ADAPTER_LABELS: dict[str, str] = {
+    "instagram_official": "Instagram official API",
+    "facebook_official": "Facebook official API",
+    "scraper_instagram": "Scraper service",
+    "scraper_facebook": "Scraper service",
+    "scraper_x": "Scraper service",
+    "provider_primary": "Data provider (main)",
+    "provider_fallback": "Data provider (backup)",
+    "youtube_api": "YouTube Data API",
+    "noauth_youtube": "YouTube public pages (no key)",
+}
 
 
 class Retention(BaseModel):

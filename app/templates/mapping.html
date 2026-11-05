@@ -7,12 +7,12 @@
   <p class="eyebrow">{{ batch.file_name }}</p>
   <h1 class="display">Check the columns</h1>
   <p class="lede">We guessed what each column holds. Fix any that are wrong; columns set to "Ignore" are skipped. Each customer needs a company name, a website or a business email. Several columns can go into Address (they are joined in order) or Phone (the first one filled is used).</p>
-  <div class="actions"><button class="btn accent" form="mapping-form">Import {{ batch.row_count }} rows</button></div>
+  <div class="actions"><button class="btn accent" form="mapping-form"{{ help_tip("mapping.import") }}>Import {{ batch.row_count }} rows</button></div>
 </header>
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 
 {% if templates %}
-<form method="get" class="row u-mb-5">
+<form method="get" class="row u-mb-5"{{ help_tip("mapping.saved") }}>
   <label class="small" for="template">Use a saved mapping</label>
   <select id="template" name="template" class="small-input u-w-auto" data-autosubmit>
     <option value="">Suggested mapping</option>
@@ -28,7 +28,7 @@
     <table class="data">
       <thead><tr>
         {% for h in headers %}
-        <th style="min-width:170px">
+        <th style="min-width:170px"{{ help_tip("mapping.column") }}>
           <div class="small u-text-ink u-fw-600 u-mb-2">{{ h }}</div>
           <select name="col_{{ loop.index0 }}" class="small-input" aria-label="Field for column {{ h }}">
             <option value="">Ignore</option>
@@ -47,10 +47,10 @@
   <p class="small muted u-mt-3">First {{ preview|length }} of {{ batch.row_count }} rows.</p>
 
   <div class="tile compact u-mt-8" style="max-width:560px">
-    <label class="field u-m-0"><span>Save this mapping for next time</span>
+    <label class="field u-m-0"{{ help_tip("mapping.save_template") }}><span>Save this mapping for next time</span>
       <input id="template_name" name="template_name" maxlength="100" placeholder="Name it, for example CRM export">
       <span class="hint">Optional. Next upload from the same system, pick it from "Use a saved mapping".</span></label>
   </div>
-  <div class="form-actions"><button class="btn accent large">Import {{ batch.row_count }} rows</button></div>
+  <div class="form-actions"><button class="btn accent large"{{ help_tip("mapping.import") }}>Import {{ batch.row_count }} rows</button></div>
 </form>
 {% endblock %}

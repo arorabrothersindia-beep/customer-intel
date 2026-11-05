@@ -15,11 +15,11 @@
 {% set here = "/customers/" ~ c.id ~ "/brief" %}
 
 <header class="call-head intro">
-  <p class="crumbs u-mt-0 u-mb-2 u-mx-0"><a href="/customers/{{ c.id }}/report">{{ ui.icon("chevron-left") }}Full briefing</a>{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }} with reports{% endif %}</p>
+  <p class="crumbs u-mt-0 u-mb-2 u-mx-0"><a href="/customers/{{ c.id }}/report"{{ help_tip("brief.full_briefing") }}>{{ ui.icon("chevron-left") }}Full briefing</a>{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }} with reports{% endif %}</p>
   <div class="title-row">
     <h1 class="display">{{ c.company_name or "Customer" }}</h1>
-    {% if c.priority_score is not none %}{{ ui.badge("Fit " ~ c.priority_score, "blue") }}{% endif %}
-    {% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false)) }}{% elif c.segment %}{{ ui.badge("No order with us yet") }}{% endif %}
+    {% if c.priority_score is not none %}<span{{ help_tip("brief.fit") }}>{{ ui.badge("Fit " ~ c.priority_score, "blue") }}</span>{% endif %}
+    {% if c.last_sale_on %}<span{{ help_tip("brief.order_history") }}>{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false)) }}</span>{% elif c.segment %}<span{{ help_tip("brief.order_history") }}>{{ ui.badge("No order with us yet") }}</span>{% endif %}
   </div>
   <p class="small muted u-mt-2 u-mb-0 u-mx-0">
     {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a><span class="sep">, </span>{% endif %}
@@ -29,7 +29,7 @@
 
 <div class="with-side call">
   <section class="main" aria-labelledby="step-title">
-    <nav class="step-pill" aria-label="Steps of the call">
+    <nav class="step-pill"{{ help_tip("brief.steps") }} aria-label="Steps of the call">
       {% if step > 1 %}<a class="step-arrow" href="{{ here }}?step={{ step - 1 }}" data-key-prev aria-label="Back to {{ steps[step - 2]|lower }}" title="{{ steps[step - 2] }}">{{ ui.icon("chevron-left") }}</a>
       {% else %}<span class="step-arrow" aria-hidden="true">{{ ui.icon("chevron-left") }}</span>{% endif %}
       <ol>{% for s in steps %}
@@ -57,7 +57,7 @@
         {% else %}<p class="muted">This script has no questions. Ask how they source lab-grown diamonds today.</p>{% endif %}
       {% else %}
         {% if close %}<p class="say-text" data-copy-line="{{ close.text }}">“{{ close.text }}”</p>{% else %}<p class="muted">Agree a next step: send the stone list, or book a follow-up call.</p>{% endif %}
-        {% if v.opener or points %}<button type="button" class="btn quiet js-only u-mt-5" data-copy="email-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy a follow-up email</span></button>{% endif %}
+        {% if v.opener or points %}<button type="button" class="btn quiet js-only u-mt-5"{{ help_tip("brief.copy_email") }} data-copy="email-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy a follow-up email</span></button>{% endif %}
       {% endif %}
     </div>
 
@@ -77,7 +77,7 @@
       <form method="post" action="{{ here }}">
         {{ ui.csrf() }}<input type="hidden" name="step" value="{{ step }}">
         <p class="small muted u-mt-0 u-mb-3 u-mx-0">Contact details are encrypted. Showing them is logged.</p>
-        <button class="btn secondary block">{{ ui.icon("eye") }}Show contact</button>
+        <button class="btn secondary block"{{ help_tip("brief.show_contact") }}>{{ ui.icon("eye") }}Show contact</button>
       </form>
       {% endif %}
     </section>
@@ -88,14 +88,14 @@
       {% if call_error %}{{ ui.notice(call_error, "error") }}{% endif %}
       <form method="post" action="/customers/{{ c.id }}/calls" data-call-form>
         {{ ui.csrf() }}<input type="hidden" name="step" value="{{ step }}">
-        <fieldset class="outcomes">
+        <fieldset class="outcomes"{{ help_tip("brief.outcome") }}>
           <legend class="visually-hidden">Outcome</legend>
           {% for key, o in outcomes.items() %}
           <label class="outcome"><input type="radio" name="outcome" value="{{ key }}" required {% if call_form.get("outcome") == key %}checked{% endif %}><span>{{ o.label }}</span></label>
           {% endfor %}
         </fieldset>
         <div class="after-pick">
-        <div class="field follow-up u-mt-3 u-mb-2 u-mx-0">
+        <div class="field follow-up u-mt-3 u-mb-2 u-mx-0"{{ help_tip("brief.follow_up") }}>
           <label for="follow_up_on">Follow up on <span class="muted u-fw-400">(needed for "Call back later")</span></label>
           <div class="date-presets js-only" role="group" aria-label="Quick follow-up dates">
             {% for label, d in presets %}<button type="button" class="chip" data-date="{{ d.isoformat() }}" aria-pressed="{{ 'true' if call_form.get('follow_up_on') == d.isoformat() else 'false' }}">{{ label }}</button>{% endfor %}
@@ -103,24 +103,24 @@
           <input id="follow_up_on" type="date" name="follow_up_on" min="{{ today.isoformat() }}" value="{{ call_form.get('follow_up_on', '') }}" aria-describedby="follow-up-said">
           <p class="tiny muted u-mt-2 u-mb-0 u-mx-0" id="follow-up-said" data-follow-up-said aria-live="polite"></p>
         </div>
-        <label class="field u-mb-3"><span>Note <span class="muted u-fw-400">(optional)</span></span>
+        <label class="field u-mb-3"{{ help_tip("brief.note") }}><span>Note <span class="muted u-fw-400">(optional)</span></span>
           <textarea id="call_note" name="note" maxlength="1000" rows="3" placeholder="What did they say? What should the next call cover?">{{ call_form.get("note", "") }}</textarea></label>
         </div>
-        <button class="btn accent block">Save call</button>
+        <button class="btn accent block"{{ help_tip("brief.save_call") }}>Save call</button>
         <p class="tiny muted js-only kbd-line">Keys: 1 to 6 pick how it went, S saves, N and P change step.</p>
       </form>
     </section>
 
     {% if v.personal_points %}
     <section class="card compact" aria-labelledby="mine-title">
-      <h2 id="mine-title" class="subtitle u-mb-2">Only for them</h2>
+      <h2 id="mine-title" class="subtitle u-mb-2"{{ help_tip("brief.only_for_them") }}>Only for them</h2>
       <ol class="points">{% for p in v.personal_points[:3] %}<li data-copy-line="{{ p.text }}"><span>{{ p.text }}</span></li>{% endfor %}</ol>
     </section>
     {% endif %}
 
     {% if v.objections %}
     <section class="card compact" aria-labelledby="obj-title">
-      <h2 id="obj-title" class="subtitle u-mb-1">If they say</h2>
+      <h2 id="obj-title" class="subtitle u-mb-1"{{ help_tip("brief.objections") }}>If they say</h2>
       {% for o in v.objections %}
       <details class="answer">
         <summary>“{{ o.objection }}”</summary>
@@ -132,7 +132,7 @@
 
     {% if opp %}
     <section class="card compact" aria-labelledby="opp-title">
-      <h2 id="opp-title" class="subtitle u-mb-1">Best product to offer</h2>
+      <h2 id="opp-title" class="subtitle u-mb-1"{{ help_tip("brief.best_product") }}>Best product to offer</h2>
       <p class="small muted u-mt-0 u-mb-2 u-mx-0">{{ opp.product_ref }}<span class="sep">, </span>{{ opp.product_name }}{% if opp.inferred %}<span class="sep">, </span>{{ ui.badge("Inferred", "orange") }}{% endif %}</p>
       <p class="u-mt-0 u-mb-1 u-mx-0 u-fw-600">{{ opp.title }}</p>
       <p class="small u-m-0">{{ opp.rationale }}</p>
@@ -142,7 +142,7 @@
     {% if post %}
     {% set lp, platform = post %}
     <section class="card compact" aria-labelledby="post-title">
-      <h2 id="post-title" class="subtitle u-mb-1">Latest post</h2>
+      <h2 id="post-title" class="subtitle u-mb-1"{{ help_tip("brief.latest_post") }}>Latest post</h2>
       <p class="small muted u-mt-0 u-mb-2 u-mx-0">{{ platform_name(platform) }}<span class="sep">, </span>{{ ui.when(lp.posted_at, time=false) }}</p>
       <p class="small u-mt-0 u-mb-2 u-mx-0">{{ lp.caption_excerpt|truncate(240) }}</p>
       <a class="textlink small" href="{{ lp.permalink }}" target="_blank" rel="noopener noreferrer nofollow">Open the post{{ ui.icon("external") }}</a>
@@ -170,7 +170,7 @@ Would a short call this week work?
 <nav class="brief-nav" aria-label="Other customers in this list">
   {% if around.previous %}<a class="btn quiet" href="/customers/{{ around.previous }}/brief" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% else %}<span></span>{% endif %}
   <span class="small muted num">{{ around.position }} / {{ around.total }}</span>
-  {% if around.next %}<a class="btn secondary" href="/customers/{{ around.next }}/brief" rel="next">Next customer{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
+  {% if around.next %}<a class="btn secondary"{{ help_tip("brief.next_customer") }} href="/customers/{{ around.next }}/brief" rel="next">Next customer{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}
