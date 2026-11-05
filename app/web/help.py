@@ -20,8 +20,8 @@ HELP: dict[str, tuple[str, str]] = {
     # shell
     "shell.account": (
         "Your account",
-        "Shows the email you are signed in with and your role. Change your password, set up "
-        "two-step sign-in, turn help tips off or sign out from here.",
+        "Shows the email you are signed in with and your role. Change your password, turn "
+        "help tips off or sign out from here.",
     ),
     "shell.go_to": (
         "Go to anything",
@@ -100,7 +100,7 @@ HELP: dict[str, tuple[str, str]] = {
     "shell.nav_users": (
         "Users",
         "Add team members and choose each one's role: sales rep, sales lead or admin. "
-        "Deactivate someone, or reset their password or two-step sign-in.",
+        "Deactivate someone, or reset their password.",
     ),
     "shell.notifications": (
         "Notifications",
@@ -125,37 +125,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Upload list",
         "Add an Excel or CSV customer export on the Lists page. Nothing is spent until you "
         "set the list's spending limit and press Start. Leads and admins only.",
-    ),
-    # account_2fa
-    "account_2fa.code": (
-        "Code",
-        "Type the 6-digit code your app shows now to prove it is set up. If it is refused, "
-        "wait for the next code and try again.",
-    ),
-    "account_2fa.copy_codes": (
-        "Copy codes",
-        "Copies all your recovery codes so you can paste them into your password manager. "
-        "They are not shown again once you leave this page.",
-    ),
-    "account_2fa.recovery_left": (
-        "Recovery codes left",
-        "Codes you can still use to sign in without your phone; each works once. When they "
-        "run out, ask an admin to reset your two-step sign-in.",
-    ),
-    "account_2fa.scan": (
-        "Scan the code",
-        "Scan the square with your authenticator app to add this account. If you can't scan, "
-        "type the key shown below into the app instead.",
-    ),
-    "account_2fa.status": (
-        "Two-step sign-in on",
-        "Signing in asks for a code from your authenticator app after your password. For a "
-        "new phone, ask another admin to reset it from Users, then set it up again here.",
-    ),
-    "account_2fa.turn_on": (
-        "Turn on two-step sign-in",
-        "From then on, signing in asks for a code from your phone after your password. You "
-        "get 10 single-use recovery codes to save.",
     ),
     # account_password
     "account_password.current": (
@@ -975,16 +944,6 @@ HELP: dict[str, tuple[str, str]] = {
         "You stay signed in on this device for up to 24 hours, and are signed out after 8 "
         "hours without use.",
     ),
-    # login_2fa
-    "login_2fa.code": (
-        "Code",
-        "The 6-digit code your authenticator app shows now, or one of your recovery codes; "
-        "each recovery code works once. Enter it within 5 minutes of your password.",
-    ),
-    "login_2fa.different_account": (
-        "Use a different account",
-        "Cancels this sign-in so you can sign in with another email.",
-    ),
     # mapping
     "mapping.column": (
         "Column",
@@ -1737,13 +1696,12 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "users.make_admin": (
         "Make admin",
-        "Gives full control, including users, roles, settings, the budget and erasure. They "
-        "must set up two-step sign-in before they can open any page.",
+        "Gives full control, including users, roles, settings, the budget and erasure.",
     ),
     "users.manage": (
         "Manage user",
-        "Rename this person, change their role, deactivate them, or reset their password or "
-        "two-step sign-in. Only renaming is offered for your own account.",
+        "Rename this person, change their role, deactivate them, or reset their password. "
+        "Only renaming is offered for your own account.",
     ),
     "users.name": (
         "Name",
@@ -1754,11 +1712,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Reset password",
         "Signs them out everywhere and shows you a one-time temporary password to pass on. "
         "They must choose their own password at next sign-in.",
-    ),
-    "users.reset_two_step": (
-        "Reset two-step",
-        "For a lost phone or authenticator app. Removes their codes and recovery codes and "
-        "signs them out; they set it up again at next sign-in.",
     ),
     "users.role": (
         "Role",
@@ -1774,11 +1727,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Temporary password",
         "At least 12 characters. Give it to them privately; they must replace it with their "
         "own password the first time they sign in.",
-    ),
-    "users.two_step": (
-        "Two-step sign-in",
-        "Whether this person enters a code from an authenticator app after their password. "
-        "Admins must have it on; for reps and leads it is optional.",
     ),
 }
 

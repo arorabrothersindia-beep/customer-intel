@@ -68,7 +68,6 @@ DONE_MESSAGES: dict[str, str] = {
     "user_added": "User added. Share the temporary password privately.",
     "user_updated": "User updated.",
     "role_changed": "Role changed. It applies from their next page.",
-    "twostep_reset": "Two-step sign-in reset. They set it up again at next sign-in.",
     "password_changed": "Password changed. Other devices were signed out.",
     "queued": "{n} customer(s) queued for research. Progress shows on each list.",
     "retry_queued": "{n} failed customer(s) queued to try again.",
@@ -224,10 +223,6 @@ class PasswordChangeRequiredError(Exception):
     """Raised when the password was set by someone else; handled by redirecting to change it."""
 
 
-class TwoFactorRequiredError(Exception):
-    """Raised when an admin without 2FA asks for any page; handled by redirecting to setup."""
-
-
 def get_cipher() -> PiiCipher:
     return cipher_for(get_settings())
 
@@ -239,7 +234,7 @@ def client_ip(request: Request) -> str | None:
 def get_session_auth(
     request: Request, settings: Annotated[Settings, Depends(get_settings)]
 ) -> AuthContext:
-    """A signed-in user, without the 2FA enrollment rule. Only for the enrollment pages."""
+    """A signed-in user, before the must-change-password rule. Only for the password pages."""
     token = request.cookies.get(SESSION_COOKIE)
     if not token:
         raise LoginRequiredError
@@ -253,11 +248,9 @@ def get_session_auth(
 SessionAuth = Annotated[AuthContext, Depends(get_session_auth)]
 
 
-def get_auth(ctx: SessionAuth, settings: Annotated[Settings, Depends(get_settings)]) -> AuthContext:
+def get_auth(ctx: SessionAuth) -> AuthContext:
     if ctx.must_change_password:
         raise PasswordChangeRequiredError
-    if settings.require_admin_2fa and ctx.role == "admin" and not ctx.mfa_enrolled:
-        raise TwoFactorRequiredError
     return ctx
 
 
@@ -362,8 +355,8 @@ def pinned_views(ctx: AuthContext) -> list[tuple[str, str]]:
 
 
 def render(request: Request, name: str, ctx: AuthContext | None, **context: Any) -> Any:
-    staff = ctx is not None and not ctx.mfa_pending and ctx.role in ("admin", "lead")
-    signed_in = ctx is not None and not ctx.mfa_pending
+    staff = ctx is not None and ctx.role in ("admin", "lead")
+    signed_in = ctx is not None
     extras: dict[str, Any] = {
         "review_waiting": review_waiting(ctx.tenant_id) if ctx and staff else 0,
         "budget_alert": budget_warning(ctx.tenant_id) if ctx and staff else None,

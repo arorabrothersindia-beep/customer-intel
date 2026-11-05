@@ -26,7 +26,6 @@ from app.web.deps import (
     STATIC_DIR,
     LoginRequiredError,
     PasswordChangeRequiredError,
-    TwoFactorRequiredError,
     client_ip,
 )
 from app.web.ratelimit import SlidingWindowLimiter
@@ -80,12 +79,6 @@ def create_app() -> FastAPI:
         request: Request, exc: PasswordChangeRequiredError
     ) -> Response:
         return RedirectResponse("/account/password", status_code=303)
-
-    @app.exception_handler(TwoFactorRequiredError)
-    async def _two_factor_required(  # pyright: ignore[reportUnusedFunction]
-        request: Request, exc: TwoFactorRequiredError
-    ) -> Response:
-        return RedirectResponse("/account/2fa", status_code=303)
 
     @app.middleware("http")
     async def _rate_limit(  # pyright: ignore[reportUnusedFunction]

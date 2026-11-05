@@ -10,11 +10,9 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.auth import mfa
 from app.auth.passwords import WeakPasswordError, hash_password, needs_rehash, verify_password
 from app.config import Settings
 from app.models import Customer, LoginAttempt, Role, User, UserSession
-from app.pii.crypto import PiiCipher
 
 
 class RateLimitedError(Exception):
@@ -32,8 +30,6 @@ class AuthContext:
     email: str
     role: Role
     csrf_token: str
-    mfa_enrolled: bool = False
-    mfa_pending: bool = False  # password checked, second factor still owed
     must_change_password: bool = False  # someone else set it; change before anything else
 
 
@@ -88,12 +84,7 @@ def sign_in(
 
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
-    pending = user.totp_enabled_at is not None
-    token, session_row = _new_session(db, settings, user, ip=ip, pending=pending)
-    if pending:
-        audit.record(
-            db, tenant_id=user.tenant_id, user_id=user.id, action="auth.password_ok", ip=ip
-        )
+    token, session_row = _new_session(db, settings, user, ip=ip)
     db.commit()
     return token, _context(user, session_row)
 
@@ -112,22 +103,16 @@ def _context(user: User, row: UserSession) -> AuthContext:
         user.email,
         user.role,
         row.csrf_token,
-        mfa_enrolled=user.totp_enabled_at is not None,
-        mfa_pending=row.mfa_pending,
         must_change_password=user.must_change_password,
     )
 
 
 def _new_session(
-    db: Session, settings: Settings, user: User, *, ip: str | None, pending: bool
+    db: Session, settings: Settings, user: User, *, ip: str | None
 ) -> tuple[str, UserSession]:
-    """Create a session. A pending one only lets the user enter a second factor, briefly."""
+    """Create a signed-in session."""
     now = _now()
-    lifetime = (
-        dt.timedelta(minutes=settings.mfa_pending_minutes)
-        if pending
-        else dt.timedelta(hours=settings.session_absolute_hours)
-    )
+    lifetime = dt.timedelta(hours=settings.session_absolute_hours)
     token = secrets.token_urlsafe(32)
     row = UserSession(
         token_hash=_token_hash(token),
@@ -137,54 +122,11 @@ def _new_session(
         expires_at=now + lifetime,
         last_seen_at=now,
         ip=ip,
-        mfa_pending=pending,
     )
     db.add(row)
-    if not pending:
-        user.last_login_at = now
-        audit.record(db, tenant_id=user.tenant_id, user_id=user.id, action="auth.signed_in", ip=ip)
+    user.last_login_at = now
+    audit.record(db, tenant_id=user.tenant_id, user_id=user.id, action="auth.signed_in", ip=ip)
     return token, row
-
-
-def resolve_pending(db: Session, token: str) -> User | None:
-    """The user behind a live pending (password-only) session, or None."""
-    row = db.get(UserSession, _token_hash(token))
-    if row is None or not row.mfa_pending:
-        return None
-    user = db.get(User, row.user_id)
-    if _now() >= row.expires_at or user is None or not user.active:
-        db.delete(row)
-        db.commit()
-        return None
-    return user
-
-
-def complete_second_factor(
-    db: Session,
-    settings: Settings,
-    cipher: PiiCipher,
-    *,
-    token: str,
-    code: str,
-    ip: str | None,
-) -> tuple[str, AuthContext] | None:
-    """Swap a pending session for a full one when the code is right. Raises RateLimitedError."""
-    user = resolve_pending(db, token)
-    if user is None:
-        return None
-    _one_attempt_at_a_time(db, user.email)
-    if _recent_failures(db, settings, email=user.email, ip=ip):
-        raise RateLimitedError
-    ok = mfa.verify_factor(db, cipher, user, code)
-    db.add(LoginAttempt(email=user.email, ip=ip, succeeded=ok))
-    if not ok:
-        audit.record(db, tenant_id=user.tenant_id, user_id=user.id, action="auth.2fa_failed", ip=ip)
-        db.commit()
-        return None
-    db.execute(delete(UserSession).where(UserSession.token_hash == _token_hash(token)))
-    new_token, row = _new_session(db, settings, user, ip=ip, pending=False)
-    db.commit()
-    return new_token, _context(user, row)
 
 
 def resolve_session(db: Session, settings: Settings, token: str) -> AuthContext | None:
@@ -194,8 +136,6 @@ def resolve_session(db: Session, settings: Settings, token: str) -> AuthContext 
         return None
     now = _now()
     idle_limit = row.last_seen_at + dt.timedelta(minutes=settings.session_idle_minutes)
-    if row.mfa_pending:
-        return None  # grants nothing until the second factor is in
     user = db.get(User, row.user_id)
     if now >= row.expires_at or now >= idle_limit or user is None or not user.active:
         db.delete(row)

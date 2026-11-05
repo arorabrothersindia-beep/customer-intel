@@ -82,10 +82,7 @@ def for_user(db: Session, ctx: AuthContext, cookies: Mapping[str, str]) -> Check
                  "/queue", called),
         )  # fmt: skip
     else:
-        me = db.get(User, ctx.user_id)
         steps = (
-            Step("Turn on two-step sign-in", "A code from your phone keeps customer details safe.",
-                 "/account/2fa", bool(me and me.totp_enabled_at)),
             Step("Log your first call", "Start at the top of your queue; press 1 to 6 to log it.",
                  "/queue", called),
             Step("Mark a fact useful or wrong", "On a briefing's Evidence tab; it helps research.",

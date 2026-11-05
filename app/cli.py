@@ -14,7 +14,6 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.auth import mfa
 from app.auth.passwords import WeakPasswordError
 from app.auth.service import UserExistsError, create_user, normalize_email, reset_password
 from app.db.session import system_session
@@ -43,19 +42,6 @@ def bootstrap(tenant_name: str, email: str, budget_inr: Decimal) -> int:
             return 1
         db.commit()
         print(f"Tenant {tenant.name} ({tenant.id}) with admin {email.strip().casefold()} ready.")
-    return 0
-
-
-def reset_two_factor(email: str) -> int:
-    """Break-glass for a sole admin who lost both phone and recovery codes."""
-    with system_session() as db:
-        user = db.scalar(select(User).where(User.email == normalize_email(email)))
-        if user is None:
-            print("error: no such user", file=sys.stderr)
-            return 1
-        mfa.reset(db, user, changed_by=None, ip=None)
-        db.commit()
-    print(f"Two-step sign-in removed for {normalize_email(email)}; they set it up at next sign-in.")
     return 0
 
 
@@ -99,8 +85,6 @@ def main(argv: list[str] | None = None) -> int:
     boot.add_argument("--monthly-budget-inr", type=Decimal, default=Decimal(5000))
     pw = commands.add_parser("reset-password", help="Give a user a temporary password")
     pw.add_argument("--email", required=True)
-    reset = commands.add_parser("reset-2fa", help="Remove a user's two-step sign-in")
-    reset.add_argument("--email", required=True)
     commands.add_parser("integrity", help="Run the source integrity checks now (SI-4, SI-5)")
     commands.add_parser("retention", help="Apply retention periods now (the worker runs it daily)")
     commands.add_parser(
@@ -118,8 +102,6 @@ def main(argv: list[str] | None = None) -> int:
         return bootstrap(args.tenant, args.email, args.monthly_budget_inr)
     if args.command == "reset-password":
         return reset_user_password(args.email)
-    if args.command == "reset-2fa":
-        return reset_two_factor(args.email)
     if args.command == "integrity":
         return run_integrity()
     if args.command == "retention":

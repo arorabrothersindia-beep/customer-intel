@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
-from app.auth import mfa
 from app.auth.passwords import WeakPasswordError
 from app.auth.service import (
     AuthContext,
@@ -148,24 +147,6 @@ def reset_user_password(request: Request, db: Db, ctx: Admin, user_id: uuid.UUID
     return render(
         request, "users.html", ctx, users=users, error=None, reset=(user.email, temporary)
     )
-
-
-@router.post("/users/{user_id}/reset-2fa", dependencies=[Csrf])
-def reset_two_factor(
-    request: Request,
-    db: Db,
-    ctx: Admin,
-    user_id: uuid.UUID,
-    confirm: Annotated[str, Form()],
-) -> Response:
-    user = db.get(User, user_id)
-    if user is None or confirm != "yes":
-        raise HTTPException(status_code=404)
-    if user.id == ctx.user_id:
-        return _users_page(request, db, ctx, "Ask another admin to reset your own two-step.")
-    mfa.reset(db, user, changed_by=ctx.user_id, ip=client_ip(request))
-    db.commit()
-    return RedirectResponse("/admin/users?done=twostep_reset", status_code=303)
 
 
 @router.get("/product-profile")

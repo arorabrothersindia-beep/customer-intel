@@ -16,7 +16,7 @@
 <body>
 {% include "_icons.html" %}
 <a class="skip-link" href="#main">Skip to content</a>
-{% set shell = auth and not auth.mfa_pending %}
+{% set shell = auth %}
 {% if shell %}
 {% set path = request.url.path %}
 {% set sidebar_collapsed = request.cookies.get("ui_sidebar") == "collapsed" %}
@@ -68,7 +68,6 @@
         <div class="menu-head"><strong class="truncate">{{ auth.email }}</strong><span class="tiny muted">{{ ui.role_name(auth.role) }}</span></div>
         <hr>
         <a href="/account/password">{{ ui.icon("lock") }}Change password</a>
-        <a href="/account/2fa">{{ ui.icon("shield") }}Two-step sign-in</a>
         <button type="button" data-help-toggle hidden>{{ ui.icon("info") }}<span data-help-toggle-label>Turn off help tips</span></button>
         <form method="post" action="/logout">
           <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">

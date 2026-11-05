@@ -1,18 +1,14 @@
 import hmac
 from typing import Annotated
-from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.auth import mfa, totp
 from app.auth.passwords import WeakPasswordError
 from app.auth.service import (
     RateLimitedError,
     WrongPasswordError,
     change_password,
-    complete_second_factor,
-    resolve_pending,
     resolve_session,
     sign_in,
     sign_out,
@@ -23,7 +19,6 @@ from app.models import User
 from app.web.deps import (
     SESSION_COOKIE,
     AppSettings,
-    Cipher,
     LoginRequiredError,
     SessionAuth,
     SessionCsrf,
@@ -93,127 +88,8 @@ def login(
         response.status_code = 401
         return response
     token, ctx = result
-    if ctx.mfa_pending:
-        target = "/login/2fa" + (f"?{urlencode({'next': back})}" if back else "")
-    else:
-        target = back or home_for(ctx.role)
-    return _with_session_cookie(RedirectResponse(target, status_code=303), settings, token)
-
-
-@router.get("/login/2fa")
-def second_factor_page(
-    request: Request, next: Annotated[str, Query(max_length=2000)] = ""
-) -> Response:
-    token = request.cookies.get(SESSION_COOKIE)
-    with system_session() as db:
-        user = resolve_pending(db, token) if token else None
-    if user is None:
-        return RedirectResponse("/login", status_code=303)
-    return render(request, "login_2fa.html", None, error=None, next=_next(next))
-
-
-@router.post("/login/2fa")
-def second_factor(
-    request: Request,
-    settings: AppSettings,
-    cipher: Cipher,
-    code: Annotated[str, Form(max_length=64)],
-    next: Annotated[str, Form(max_length=2000)] = "",
-) -> Response:
-    back = _next(next)
-    token = request.cookies.get(SESSION_COOKIE)
-    if not token:
-        return RedirectResponse("/login", status_code=303)
-    try:
-        with system_session() as db:
-            result = complete_second_factor(
-                db, settings, cipher, token=token, code=code, ip=client_ip(request)
-            )
-            still_pending = result is None and resolve_pending(db, token) is not None
-    except RateLimitedError:
-        return _rate_limited(request, settings, "login_2fa.html")
-    if result is None:
-        if not still_pending:
-            return RedirectResponse("/login", status_code=303)
-        response = render(
-            request, "login_2fa.html", None, error="That code did not work.", next=back
-        )
-        response.status_code = 401
-        return response
-    new_token, ctx = result
     target = back or home_for(ctx.role)
-    return _with_session_cookie(RedirectResponse(target, status_code=303), settings, new_token)
-
-
-def _enrollment_page(
-    request: Request,
-    ctx: SessionAuth,
-    settings: Settings,
-    user: User,
-    secret: str | None,
-    *,
-    error: str | None = None,
-    recovery_codes: list[str] | None = None,
-) -> Response:
-    uri = totp.otpauth_uri(secret, user.email, settings.mfa_issuer) if secret else None
-    return render(
-        request,
-        "account_2fa.html",
-        ctx,
-        user=user,
-        secret=secret,
-        qr=mfa.qr_data_uri(uri) if uri else None,
-        error=error,
-        recovery_codes=recovery_codes,
-        required=settings.require_admin_2fa and ctx.role == "admin",
-    )
-
-
-@router.get("/account/2fa")
-def enrollment_page(
-    request: Request, ctx: SessionAuth, settings: AppSettings, cipher: Cipher
-) -> Response:
-    with tenant_session(ctx.tenant_id) as db:
-        user = db.get(User, ctx.user_id)
-        if user is None:
-            raise LoginRequiredError
-        secret = None
-        if user.totp_enabled_at is None:
-            secret = mfa.pending_secret(cipher, user) or mfa.start_enrollment(db, cipher, user)
-            db.commit()
-        return _enrollment_page(request, ctx, settings, user, secret)
-
-
-@router.post("/account/2fa", dependencies=[SessionCsrf])
-def confirm_enrollment(
-    request: Request,
-    ctx: SessionAuth,
-    settings: AppSettings,
-    cipher: Cipher,
-    code: Annotated[str, Form(max_length=64)],
-) -> Response:
-    with tenant_session(ctx.tenant_id) as db:
-        user = db.get(User, ctx.user_id)
-        if user is None:
-            raise LoginRequiredError
-        if user.totp_enabled_at is not None:
-            return RedirectResponse("/account/2fa", status_code=303)
-        codes = mfa.confirm_enrollment(db, cipher, user, code, ip=client_ip(request))
-        if codes is None:
-            secret = mfa.pending_secret(cipher, user) or mfa.start_enrollment(db, cipher, user)
-            db.commit()
-            response = _enrollment_page(
-                request,
-                ctx,
-                settings,
-                user,
-                secret,
-                error="That code did not work. Try the next one.",
-            )
-            response.status_code = 400
-            return response
-        db.commit()
-        return _enrollment_page(request, ctx, settings, user, None, recovery_codes=codes)
+    return _with_session_cookie(RedirectResponse(target, status_code=303), settings, token)
 
 
 @router.get("/account/password")

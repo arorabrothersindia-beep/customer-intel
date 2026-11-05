@@ -20,7 +20,6 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("PII_ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
 os.environ.setdefault("PII_INDEX_KEY", TEST_INDEX_KEY)
 # Most tests sign admins in with a password only; test_two_factor turns enforcement on.
-os.environ["REQUIRE_ADMIN_2FA"] = "false"
 # Router tests script the routes as written; test_llm_local covers the local-model switch.
 os.environ["LLM_LOCAL_MODEL"] = "off"
 # Never a live (possibly paid) search from tests, whatever .env holds: a closed local port

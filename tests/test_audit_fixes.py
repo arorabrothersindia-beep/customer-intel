@@ -14,7 +14,6 @@ from openpyxl import Workbook
 from sqlalchemy import func, select, text
 
 from app.admin.retention import ABANDONED_UPLOAD_DAYS, run_retention
-from app.auth import mfa
 from app.auth.service import set_active
 from app.calls import log_call, today
 from app.config import get_settings
@@ -34,7 +33,6 @@ from app.models import (
     ResearchRun,
     Source,
     User,
-    UserSession,
 )
 from app.ops.quality import _gap_kind  # pyright: ignore[reportPrivateUsage]
 from app.pii.crypto import PiiCipher
@@ -426,18 +424,6 @@ def test_feat7_hidden_count_is_only_what_show_them_brings_back() -> None:
 
 
 # --- security ------------------------------------------------------------------------------
-
-
-def test_sec5_resetting_two_step_signs_the_user_out() -> None:
-    seed = seed_tenant("A", "a@a.test")
-    add_user(seed, "lead@a.test", "lead")
-    signed_in("lead@a.test")
-    with system_session() as db:
-        user = db.scalars(select(User).where(User.email == "lead@a.test")).one()
-        assert db.scalar(select(func.count()).where(UserSession.user_id == user.id))
-        mfa.reset(db, user, changed_by=seed.admin_id, ip=None)
-        db.commit()
-        assert db.scalar(select(func.count()).where(UserSession.user_id == user.id)) == 0
 
 
 # --- briefing output -----------------------------------------------------------------------

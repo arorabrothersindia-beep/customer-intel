@@ -25,7 +25,6 @@ here first.
 | **Fix details** | Correct a customer's name, website, city or country in the app | edit record, repair |
 | **Erase / erasure** | Permanently remove a customer and everything held about them | delete, deletion |
 | **Products** | What the seller offers, matched against each customer | product profile (internal) |
-| **Two-step sign-in** | A code from an authenticator app on top of the password | 2FA, MFA (in UI copy) |
 | **Sales rep / Sales lead / Admin** | The three roles | user types |
 
 Money is written `Rs 1,234` (no decimals unless under Rs 100). Counts use digit grouping

@@ -57,8 +57,7 @@ alias dc='docker compose -p customer-intel -f compose.prod.yml'
    ```bash
    dc run --rm app python -m app.cli bootstrap --tenant "LGD USA LLC" --email you@example.com
    ```
-7. Sign in at `https://intel.example.com/login`; you are taken to two-step sign-in setup.
-   Save the recovery codes.
+7. Sign in at `https://intel.example.com/login` with the admin email and password.
 8. Admin → Settings: set the monthly budget (the 80% alert needs one) and the per-customer cap.
 9. Take a first backup and prove the restore: `dc exec backup backup.sh && dc exec backup verify-restore.sh`
 10. Set up monitoring (next section).
@@ -149,7 +148,7 @@ Tick each step in order. Nothing here touches the laptop's data until step 13.
    Then delete `laptop.dump` on the laptop too: it holds customer data. Users, lists and
    reports come across, so skip the next step.
 9. *Fresh start only*: *First install* step 6 (bootstrap the tenant and admin).
-10. Sign in, set up two-step sign-in, then Admin → Settings: monthly budget and per-customer cap.
+10. Sign in, then Admin → Settings: monthly budget and per-customer cap.
 11. Monitoring: all three layers in *Monitoring*. Check that a test alert reaches Slack
     (Kuma: *Test* on the notification).
 12. Backups and the restore drill below. Do not upload real lists until both pass.
@@ -278,7 +277,6 @@ On a Windows PC with Smart App Control, add `ANTHROPIC_API_KEY` and then run the
 | Someone forgot their password | An admin: Users → ⋯ → Reset password (shows a one-time temporary password). Sole admin: `dc run --rm app python -m app.cli reset-password --email <admin>` |
 | Wrong role, or no admin left to change it | Another admin: Users → ⋯ → Role. The app refuses to demote the last active admin; if one was deactivated, reactivate them first |
 | Opt-out added by mistake | Privacy → the opt-out's ⋯ → Remove, with a reason (logged). Customers it held back can be researched again |
-| Admin locked out of 2FA | Another admin: Users → Reset two-step. Sole admin: `dc run --rm app python -m app.cli reset-2fa --email <admin>` |
 | Certificate not issued | DNS must point at the server and ports 80/443 be open: `dc logs caddy` |
 | Disk filling | `df -h`, `docker system df`; logs rotate at 5 × 10 MB per service |
 
