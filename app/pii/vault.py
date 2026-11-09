@@ -112,6 +112,12 @@ def matching_hints(
     return MatchHints(digits, postcode_of(address, country))
 
 
+def read_address(cipher: PiiCipher, row: CustomerPii) -> str | None:
+    """The stored address, for matching on this server (Ask Culet, D91). The caller audits the
+    lookup once; addresses are compared here and never shown or sent anywhere."""
+    return _decrypt(cipher, row, "address")
+
+
 def _decrypt(cipher: PiiCipher, row: CustomerPii, field: str) -> str | None:
     token: bytes | None = getattr(row, f"{field}_enc")
     if token is None:

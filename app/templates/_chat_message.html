@@ -13,6 +13,7 @@
     {% if b.website %}{% set _ = given.append(b.website) %}{% endif %}
     {% if b.mobile %}{% set _ = given.append("mobile number") %}{% endif %}
     {% if b.email %}{% set _ = given.append("email address") %}{% endif %}
+    {% if b.address %}{% set _ = given.append("address") %}{% endif %}
     {% if b.country %}{% set _ = given.append(b.country) %}{% endif %}
     {{ given|join(", ") }}
     {% else %}{{ b.text }}{% endif %}
@@ -110,6 +111,7 @@
     <span class="typing" aria-label="Writing an answer"><i></i><i></i><i></i></span>
     {% elif m.status == "failed" %}
     <p class="u-m-0 small">{{ ui.icon("alert") }} {{ b.error or "I couldn't answer that." }}</p>
+    {% if b.question %}<form method="post" action="/assistant/{{ thread.id }}/ask" data-chat-post class="u-mt-2">{{ ui.csrf() }}<input type="hidden" name="question" value="{{ b.question }}"><button class="btn small secondary">{{ ui.icon("refresh") }}Ask again</button></form>{% endif %}
     {% else %}
     {% for p in b.parts or [] %}
     <p class="answer-part{% if p.source == 'general' %} is-general{% endif %}">{{ p.text }}{% for r in p.refs %}<span class="src" title="{{ (b.sources or {}).get(r, '') }}">{{ r[1:] }}</span>{% endfor %}{% if p.source == "general" %} <span class="general-tag"{{ help_tip("assistant.general") if loop.first else "" }}>General knowledge, not checked for this customer</span>{% endif %}</p>

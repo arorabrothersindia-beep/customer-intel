@@ -1748,6 +1748,11 @@ HELP: dict[str, tuple[str, str]] = {
         "Their web address, with or without www. Matches customers with the same website, and "
         "gives research a head start for someone new.",
     ),
+    "assistant.address": (
+        "Address",
+        "Finds a customer at the same street number and postcode. For someone new it is kept, "
+        "encrypted, to confirm their website. Never sent to the AI or search engines.",
+    ),
     "assistant.email": (
         "Email address",
         "Finds a customer with this email. A business address also matches their website's "

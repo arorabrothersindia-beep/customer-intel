@@ -22,6 +22,8 @@
           <input name="website" inputmode="url" maxlength="2048" autocomplete="off" value="{{ form.get('website', '') }}" placeholder="example.com"></label>
         <label class="field"{{ help_tip("assistant.email") }}><span>Email address</span>
           <input name="email" type="email" maxlength="320" autocomplete="off" placeholder="name@theirstore.com"></label>
+        <label class="field"{{ help_tip("assistant.address") }}><span>Address</span>
+          <textarea name="address" rows="2" maxlength="500" autocomplete="off" placeholder="580 5th Ave, New York, NY 10036"></textarea></label>
         <details class="disclosure"{% if form.get('country') %} open{% endif %}>
           <summary class="small">{{ ui.icon("chevron-right") }}More details</summary>
           <label class="field u-mt-2"{{ help_tip("assistant.country") }}><span>Country</span>
@@ -30,7 +32,7 @@
         </details>
         <button class="btn accent block u-mt-3"{{ help_tip("assistant.find") }}>{{ ui.icon("search") }}Find customer</button>
       </form>
-      <p class="tiny muted u-mt-3 u-mb-0">Mobile numbers and emails are only used to find the customer. They are never sent to the AI or to search engines.</p>
+      <p class="tiny muted u-mt-3 u-mb-0">Mobile numbers, emails and addresses are only used to find the customer. They are never sent to the AI or to search engines.</p>
     </section>
     {% if recent %}
     <section class="card recent-card" aria-labelledby="recent-title">

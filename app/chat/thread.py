@@ -93,14 +93,16 @@ def _context(thread: ChatThread) -> bytes:
 
 
 def _keep_details(cipher: PiiCipher, thread: ChatThread, details: Details) -> None:
-    if details.phone or details.email:
-        payload = json.dumps({"phone": details.phone, "email": details.email})
+    if details.phone or details.email or details.address:
+        payload = json.dumps(
+            {"phone": details.phone, "email": details.email, "address": details.address}
+        )
         thread.details_enc = cipher.encrypt(payload, context=_context(thread))
 
 
 def _typed(cipher: PiiCipher, thread: ChatThread) -> dict[str, str | None]:
     if thread.details_enc is None:
-        return {"phone": None, "email": None}
+        return {"phone": None, "email": None, "address": None}
     return json.loads(cipher.decrypt(thread.details_enc, context=_context(thread)))
 
 
@@ -146,10 +148,12 @@ def start(
     _say(db, thread, "lookup", {
         "company": details.company, "website": details.website, "city": None,
         "country": details.country, "mobile": bool(details.phone), "email": bool(details.email),
+        "address": bool(details.address),
     }, role="user")  # fmt: skip
     audit.record(db, tenant_id=tenant_id, user_id=user_id, action="chat.lookup",
                  target=str(thread.id), ip=ip,
-                 details={"fields": [k for k in ("company", "phone", "website", "email")
+                 details={"fields": [k for k in ("company", "phone", "website", "email",
+                                                 "address")
                                      if getattr(details, k)]})  # fmt: skip
     matches = find_customers(db, cipher, details)
     if matches:
@@ -211,7 +215,8 @@ def _add_new(
     values: dict[str, str] = {
         k: v.strip()
         for k, v in {"company_name": details.company, "website": details.website,
-                     "email": details.email, "phone": phone, "country": details.country}.items()
+                     "email": details.email, "phone": phone, "country": details.country,
+                     "address": details.address}.items()
         if v and v.strip()
     }  # fmt: skip
     row = MappedRow(row_number=batch.row_count + 1,
@@ -237,7 +242,7 @@ def pick(
         body = last.body if last else {}
         details = Details(company=body.get("company"), website=body.get("website"),
                           country=body.get("country"), phone=typed["phone"],
-                          email=typed["email"])  # fmt: skip
+                          email=typed["email"], address=typed.get("address"))  # fmt: skip
         if not _addable(details):
             raise ChatError("I need a company name or website to research a new customer.")
         _say(db, thread, "text", {"text": "None of these: research as new"}, role="user")

@@ -1569,6 +1569,7 @@ table.customers.compact .sub { display: none; }
 @media (min-width: 960px) { .assistant-side { position: sticky; top: calc(var(--nav-h) + var(--s4)); } }
 @media (max-width: 959px) { .assistant[data-thread] .assistant-side { order: 2; } }
 .find-form .field { margin-bottom: var(--s3); }
+.find-form textarea { min-height: 64px; height: 64px; resize: vertical; }
 .find-form .disclosure > summary { display: inline-flex; align-items: center; gap: 4px; }
 .recent-chats { list-style: none; margin: 0; padding: 0; }
 .recent-chats a { display: flex; justify-content: space-between; gap: var(--s3); padding: 8px 10px; margin: 0 -10px;

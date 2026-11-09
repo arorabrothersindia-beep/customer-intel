@@ -15,6 +15,7 @@ from rapidfuzz import fuzz
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.intake.normalize import (
     company_key,
     is_free_mail,
@@ -23,15 +24,19 @@ from app.intake.normalize import (
     normalize_phone,
     normalize_website,
 )
+from app.intake.quality import postcode_of
 from app.models import Customer, CustomerPii
 from app.pii.crypto import PiiCipher
+from app.pii.vault import read_address
 
 # Match strengths: an exact contact or domain match beats any name similarity.
-STRENGTH = {"email": 100, "phone": 100, "website": 90, "email_domain": 80, "name": 70}
+STRENGTH = {"email": 100, "phone": 100, "website": 90, "address": 90, "email_domain": 80,
+            "name": 70}  # fmt: skip
 REASONS = {
     "email": "Same email",
     "phone": "Same mobile number",
     "website": "Same website",
+    "address": "Same address",
     "email_domain": "Email on their website's domain",
     "name": "Same company name",
     "similar_name": "Similar company name",
@@ -54,10 +59,11 @@ class Details:
     website: str | None = None
     email: str | None = None
     country: str | None = None
+    address: str | None = None  # a contact detail too: matched on this server only
 
     @property
     def empty(self) -> bool:
-        return not any((self.company, self.phone, self.website, self.email))
+        return not any((self.company, self.phone, self.website, self.email, self.address))
 
 
 @dataclass(slots=True)
@@ -174,6 +180,10 @@ def find_customers(db: Session, cipher: PiiCipher, details: Details) -> list[Mat
         for customer in _by_host(db, host):
             hit(customer, "website")
 
+    if details.address:
+        for customer in _by_address(db, cipher, details.address, country):
+            hit(customer, "address")
+
     if details.company:
         for customer, reason in _by_name(db, details.company):
             hit(customer, reason)
@@ -201,6 +211,49 @@ def _by_host(db: Session, host: str) -> list[Customer]:
             )
         )
     )
+
+
+def _house(address: str) -> str | None:
+    """The first number in an address that is not the postcode: the street or unit number."""
+    match = re.search(r"\b\d+[a-z]?\b", address.casefold())
+    return match.group(0) if match else None
+
+
+def _address_key(address: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", address.casefold()).split())
+
+
+def _by_address(
+    db: Session, cipher: PiiCipher, address: str, country: str | None
+) -> list[Customer]:
+    """Customers whose address on file is this one: the same postcode and street number (many
+    dealers share a postcode, e.g. New York's 10036), or, with no postcode to read, the same
+    address word for word. Addresses are decrypted here, on this server, and never leave it."""
+    code = postcode_of(address, country)
+    house = _house(address.replace(code, "") if code else address)
+    typed = _address_key(address)
+    rows = db.execute(
+        select(Customer, CustomerPii)
+        .join(CustomerPii, CustomerPii.customer_id == Customer.id)
+        .where(Customer.status != "merged", CustomerPii.address_enc.is_not(None))
+    ).all()
+    found: list[Customer] = []
+    for customer, pii in rows:
+        stored = read_address(cipher, pii)
+        if not stored:
+            continue
+        if code:
+            theirs = postcode_of(stored, customer.country)
+            if theirs == code and house and _house(stored.replace(code, "")) == house:
+                found.append(customer)
+        elif _address_key(stored) == typed:
+            found.append(customer)
+    if rows:
+        audit.record(db, tenant_id=rows[0][0].tenant_id, user_id=None,
+                     action="pii.used_for_matching",
+                     details={"purpose": "Ask Culet lookup", "fields": ["address"],
+                              "rows": len(rows)})  # fmt: skip
+    return found
 
 
 def _tokens(name: str) -> list[str]:

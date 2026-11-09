@@ -400,3 +400,102 @@ def test_chats_are_private_erased_with_the_customer_and_unfinished_details_expir
 def test_scrubbing_takes_out_emails_and_numbers_but_keeps_sizes() -> None:
     text = chat.scrub_contacts("Call +1 (415) 555-2671 or mail a.b@shop.co.uk about 1.5 ct stones")
     assert text == "Call [number removed] or mail [email removed] about 1.5 ct stones"
+
+
+def test_asked_for_something_to_say_the_answer_is_lines_to_use_not_general_knowledge() -> None:
+    from app.chat.answer import AnswerPart, ChatAnswer, validate
+
+    line = "Hello, it's Sam from LGD USA. How do you source lab-grown diamonds today?"
+    out = ChatAnswer(parts=[AnswerPart(text=line, source="general")])
+    shown = validate(out, {}, "Acme", set(), question="Make the opener shorter")
+    assert shown["parts"] == []
+    assert shown["pitch_lines"] == [line]
+    # A question, not a writing request: the same text stays general knowledge.
+    asked = validate(out, {}, "Acme", set(), question="What do they sell most?")
+    assert asked["parts"][0]["source"] == "general"
+    assert asked["pitch_lines"] == []
+
+
+def test_an_empty_answer_is_a_failure_you_can_ask_again(cipher: PiiCipher) -> None:
+    from app.chat.answer import ChatAnswer
+
+    seed = seed_tenant("A", "a@a.test")
+    customer_id = _researched(seed, cipher)
+    with system_session() as db:
+        thread = ChatThread(tenant_id=seed.tenant_id, user_id=seed.admin_id,
+                            customer_id=customer_id, title="Acme", state="ready")  # fmt: skip
+        db.add(thread)
+        db.flush()
+        chat.ask(db, thread, "What do they sell most?")
+        thread_id = thread.id
+        db.commit()
+
+    class Empty(ChatModel):
+        def complete(self, **kw: Any) -> Completion:
+            if kw["system"].startswith("You help a salesperson"):
+                return Completion(ChatAnswer(parts=[]).model_dump_json(), "end_turn", 900, 10)
+            return super().complete(**kw)
+
+    settings = get_settings()
+    drain_answers(Router(Empty(), settings), settings)  # pyright: ignore[reportArgumentType]
+    _, messages = _thread(thread_id)
+    assert messages[-1].status == "failed"
+    assert "Ask again" in messages[-1].body["error"]
+    html = _client(seed.admin_email).get(f"/assistant/{thread_id}").text
+    assert "General knowledge" not in html.split('id="m-' + str(messages[-1].id))[1]
+    assert 'name="question" value="What do they sell most?"' in html
+
+
+def test_an_address_finds_the_customer_at_that_street_number_and_is_kept_for_someone_new(
+    cipher: PiiCipher,
+) -> None:
+    from app.intake.records import CleanRecord
+    from app.pii.vault import build_pii_row, read_address
+
+    seed = seed_tenant("A", "a@a.test")
+    with system_session() as db:
+        batch = ImportBatch(tenant_id=seed.tenant_id, uploaded_by=seed.admin_id, file_name="f.csv",
+                            row_count=2, status="imported")  # fmt: skip
+        db.add(batch)
+        db.flush()
+        ids: list[uuid.UUID] = []
+        for row, (name, address) in enumerate(
+            [("Gem Tower Co", "580 5th Ave, Suite 1201, New York, NY 10036"),
+             ("Next Door Gems", "576 5th Ave, New York, NY 10036")], start=2):  # fmt: skip
+            customer = Customer(tenant_id=seed.tenant_id, batch_id=batch.id, source_row=row,
+                                kind="company", company_name=name, country="US",
+                                quality_score=80, status="ready")  # fmt: skip
+            db.add(customer)
+            db.flush()
+            db.add(build_pii_row(cipher, tenant_id=seed.tenant_id, customer_id=customer.id,
+                                 record=CleanRecord(row, "company", address=address),
+                                 source="test"))  # fmt: skip
+            ids.append(customer.id)
+        db.commit()
+
+    def found(**details: str) -> list[tuple[uuid.UUID, list[str]]]:
+        with tenant_session(seed.tenant_id) as db:
+            return [
+                (m.customer.id, m.reasons) for m in find_customers(db, cipher, Details(**details))
+            ]
+
+    # Same postcode and street number: only that building, not its neighbour on 10036.
+    assert found(address="580 Fifth Avenue, NYC, NY 10036", country="US") == [
+        (ids[0], ["Same address"])
+    ]
+    assert found(address="590 5th Ave, New York, NY 10036", country="US") == []
+
+    client = _client(seed.admin_email)
+    thread_id = _lookup(
+        client, company="Brand New Gems", address="12 Hatton Garden, London EC1N 8AN"
+    )
+    thread, messages = _thread(thread_id)
+    assert messages[0].body["address"] is True
+    assert "Hatton" not in json.dumps([m.body for m in messages])  # never in a message
+    page = f"/assistant/{thread_id}"
+    _post(client, f"{page}/pick", page, choice="new")
+    thread, _ = _thread(thread_id)
+    with system_session() as db:
+        pii = db.get(CustomerPii, thread.customer_id)
+        assert pii is not None
+        assert read_address(cipher, pii) == "12 Hatton Garden, London EC1N 8AN"

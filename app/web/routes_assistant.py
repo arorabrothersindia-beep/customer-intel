@@ -163,11 +163,12 @@ def lookup(
     website: Annotated[str, Form(max_length=2048)] = "",
     email: Annotated[str, Form(max_length=320)] = "",
     country: Annotated[str, Form(max_length=60)] = "",
+    address: Annotated[str, Form(max_length=500)] = "",
 ) -> Response:
     details = Details(
         company=company.strip() or None, phone=phone.strip() or None,
         website=website.strip() or None, email=email.strip() or None,
-        country=country.strip() or None,
+        country=country.strip() or None, address=address.strip() or None,
     )  # fmt: skip
     # The form comes back with what was typed, minus contact details, if something is wrong.
     keep = {"company": company, "website": website, "country": country}
