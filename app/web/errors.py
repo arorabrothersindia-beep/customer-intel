@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
+from sqlalchemy.exc import DBAPIError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth.service import AuthContext, resolve_session
@@ -64,14 +65,18 @@ def _viewer(request: Request) -> AuthContext | None:
         return None
 
 
-def error_page(request: Request, status: int, detail: Any = None) -> Response:
+def error_page(
+    request: Request, status: int, detail: Any = None, *, hint: str | None = None,
+    look_up_viewer: bool = True,
+) -> Response:  # fmt: skip
     if wants_json(request):
         return JSONResponse(
             {"detail": detail or _COPY.get(status, _COPY[500])[0]}, status_code=status
         )
-    title, hint = _COPY.get(status, _COPY[500] if status >= 500 else _COPY[400])
+    title, default_hint = _COPY.get(status, _COPY[500] if status >= 500 else _COPY[400])
+    hint = hint or default_hint
     message = _DETAIL.get(str(detail), str(detail)) if detail else ""
-    auth = _viewer(request)
+    auth = _viewer(request) if look_up_viewer else None
     try:
         return templates.TemplateResponse(
             request,
@@ -95,6 +100,25 @@ async def http_error(request: Request, exc: Exception) -> Response:
     return response
 
 
+def database_down(exc: Exception) -> bool:
+    """The database could not be reached (stopped, restarting, unreachable): not a bug in a page,
+    so people get a plain 503 that says so instead of "something went wrong"."""
+    return isinstance(exc, OperationalError) or (
+        isinstance(exc, DBAPIError) and exc.connection_invalidated
+    )
+
+
 async def server_error(request: Request, exc: Exception) -> Response:
+    if database_down(exc):
+        log.error("database unreachable on %s %s: %s", request.method, request.url.path, exc)
+        hint = (
+            "It usually comes back within a minute. If it doesn't, tell your admin."
+            if get_settings().app_env == "prod"
+            else "On this computer, run start.bat (or the Culet desktop shortcut) to start it, "
+            "then try again."
+        )
+        # No viewer lookup: it would wait on the same database before drawing the page.
+        return error_page(request, 503, "Culet can't reach its database right now.", hint=hint,
+                          look_up_viewer=False)  # fmt: skip
     log.exception("unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
     return error_page(request, 500)

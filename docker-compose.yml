@@ -1,6 +1,8 @@
 services:
   db:
     image: postgres:17
+    # Comes back by itself whenever Docker Desktop starts (after a restart, sleep or update).
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
