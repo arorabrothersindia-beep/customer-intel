@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app import audit
 from app.admin import suppression
 from app.models import (
+    ChatThread,
     Claim,
     Customer,
     DeletionRequest,
@@ -117,6 +118,7 @@ def erase(
     run("social_posts", delete(SocialPost).where(SocialPost.account_id.in_(account_ids)))
     run("social_accounts", delete(SocialAccount).where(SocialAccount.customer_id == cid))
     run("pages", delete(Source).where(Source.customer_id == cid))
+    run("chats", delete(ChatThread).where(ChatThread.customer_id == cid))  # messages: CASCADE
     db.execute(update(Customer).where(Customer.merged_into_id == cid).values(merged_into_id=None))
     # Contact vault, quality issues, duplicates, feedback and call logs go with the customer
     # (CASCADE).

@@ -14,7 +14,18 @@ from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select, ty
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
-from app.models import Customer, DataQualityIssue, ImportBatch, Report, ResearchRun, SocialAccount
+from app.chat.lookup import contact_index
+from app.config import get_settings
+from app.models import (
+    Customer,
+    CustomerPii,
+    DataQualityIssue,
+    ImportBatch,
+    Report,
+    ResearchRun,
+    SocialAccount,
+)
+from app.pii.crypto import cipher_for
 from app.research.jewelry import TRADE_TOPICS
 from app.web.owners import names as owner_names
 from app.web.owners import owner_filter, people
@@ -85,16 +96,32 @@ def status_filter(name: str) -> ColumnElement[bool] | None:
     }.get(name)
 
 
-def search_filter(q: str) -> ColumnElement[bool]:
+def search_filter(q: str, db: Session | None = None) -> ColumnElement[bool]:
+    """Company, place, website or A/c ID contains the text. With a session, an exact email or
+    mobile number also finds the customer, through the vault's blind indexes (D91); the typed
+    value itself is never stored or compared in plain text."""
     like = f"%{q.strip()}%"
-    return or_(
+    found = [
         Customer.company_name.ilike(like),
         Customer.city.ilike(like),
         Customer.country.ilike(like),
         Customer.business_domain.ilike(like),
         Customer.resolved_website.ilike(like),
         Customer.external_ref.ilike(like),
-    )
+    ]
+    if db is not None:
+        indexes = contact_index(cipher_for(get_settings()), db, q)
+        if indexes:
+            found.append(
+                Customer.id.in_(
+                    select(CustomerPii.customer_id).where(
+                        or_(
+                            CustomerPii.email_bidx.in_(indexes), CustomerPii.phone_bidx.in_(indexes)
+                        )
+                    )
+                )
+            )
+    return or_(*found)
 
 
 def trade_filter(keys: Sequence[str]) -> ColumnElement[bool]:
@@ -169,7 +196,7 @@ def load_page(
     show = show if show in FILTERS else "all"
     sort = sort if sort in SORTS else "priority"
     trade = tuple(key for key in TRADE_TOPICS if key in trade)  # known keys, one order
-    searched = [*scope, *([search_filter(q)] if q.strip() else [])]
+    searched = [*scope, *([search_filter(q, db)] if q.strip() else [])]
     if issue:
         searched.append(issue_filter(issue))
     owned = owner_filter(owner, me)
@@ -298,7 +325,7 @@ def matching_ids(
 ) -> list[uuid.UUID]:
     """Every customer the table's filters match, best fit first: what "Export" downloads
     (D80), not just the page on screen."""
-    where = [*scope, *([search_filter(q)] if q.strip() else [])]
+    where = [*scope, *([search_filter(q, db)] if q.strip() else [])]
     if issue:
         where.append(issue_filter(issue))
     keys = tuple(key for key in TRADE_TOPICS if key in trade)

@@ -16,6 +16,7 @@ from collections.abc import Callable, Sequence
 from types import FrameType
 
 from app.admin.retention import run_retention
+from app.chat.answer import answer_one, claim_next_answer
 from app.config import Settings, get_settings
 from app.crawl.fetcher import Fetcher, PageFetcher
 from app.db.session import system_session
@@ -131,6 +132,11 @@ def _loop(
 ) -> None:
     while not stop.is_set():
         try:
+            # Ask Culet questions first (D91): someone is waiting on the page for each one.
+            message_id = claim_next_answer()
+            if message_id is not None:
+                answer_one(message_id, llm, settings)
+                continue
             run_id = claim_next(worker_id, settings)
             if run_id is None:
                 stop.wait(IDLE_SLEEP_SECONDS)

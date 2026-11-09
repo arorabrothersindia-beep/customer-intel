@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}{% if thread %}{{ thread.title }} · {% endif %}Ask Culet · Culet{% endblock %}
+{% block head %}
+<script src="{{ static_url('assistant.js') }}" defer></script>
+{% if thread and live.waiting %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}
+{% endblock %}
+{% block content %}
+<div class="assistant" data-assistant{% if thread %} data-thread="{{ thread.id }}" data-state="{{ thread.state }}" data-waiting="{{ 'true' if live.waiting else 'false' }}" data-stage="{{ live.stage or '' }}"{% endif %}>
+  <aside class="assistant-side">
+    <section class="card find-card" aria-labelledby="find-title">
+      <h1 class="title u-mt-0" id="find-title">Ask Culet</h1>
+      <p class="small muted">Type anything you know about a customer. I'll find them, research them if they're new, and write your cold-call pitch.</p>
+      {% if error %}{{ ui.notice(error, "error") }}{% endif %}
+      <form method="post" action="/assistant/lookup" class="find-form" data-busy="Looking them up…">
+        {{ ui.csrf() }}
+        <label class="field"{{ help_tip("assistant.company") }}><span>Company name</span>
+          <input name="company" maxlength="300" autocomplete="organization" value="{{ form.get('company', '') }}" placeholder="e.g. Shree Ganesh Jewellers"></label>
+        <label class="field"{{ help_tip("assistant.mobile") }}><span>Mobile number</span>
+          <input name="phone" type="tel" inputmode="tel" maxlength="40" autocomplete="off" placeholder="+1 212 555 0100"></label>
+        <label class="field"{{ help_tip("assistant.website") }}><span>Website</span>
+          <input name="website" inputmode="url" maxlength="2048" autocomplete="off" value="{{ form.get('website', '') }}" placeholder="example.com"></label>
+        <label class="field"{{ help_tip("assistant.email") }}><span>Email address</span>
+          <input name="email" type="email" maxlength="320" autocomplete="off" placeholder="name@theirstore.com"></label>
+        <details class="disclosure"{% if form.get('country') %} open{% endif %}>
+          <summary class="small">{{ ui.icon("chevron-right") }}More details</summary>
+          <label class="field u-mt-2"{{ help_tip("assistant.country") }}><span>Country</span>
+            <input name="country" maxlength="60" value="{{ form.get('country', '') }}" placeholder="e.g. US or India">
+            <span class="hint">Only needed for a mobile number without the + code.</span></label>
+        </details>
+        <button class="btn accent block u-mt-3"{{ help_tip("assistant.find") }}>{{ ui.icon("search") }}Find customer</button>
+      </form>
+      <p class="tiny muted u-mt-3 u-mb-0">Mobile numbers and emails are only used to find the customer. They are never sent to the AI or to search engines.</p>
+    </section>
+    {% if recent %}
+    <section class="card recent-card" aria-labelledby="recent-title">
+      <h2 class="subtitle u-mt-0" id="recent-title"{{ help_tip("assistant.recent") }}>Recent chats</h2>
+      <ul class="recent-chats">
+        {% for t in recent %}
+        <li><a href="/assistant/{{ t.id }}"{% if thread and t.id == thread.id %} aria-current="page"{% endif %}><span class="truncate">{{ t.title }}</span><span class="tiny muted">{{ t.updated_at|ago }}</span></a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </aside>
+
+  <section class="card assistant-main" aria-label="Conversation">
+    {% if thread %}
+    <header class="chat-head">
+      <h2 class="title u-m-0 truncate">{{ thread.title }}</h2>
+      {% if thread.customer_id %}<a class="btn small quiet"{{ help_tip("assistant.open_briefing") }} href="/customers/{{ thread.customer_id }}/report">{{ ui.icon("doc") }}Open briefing</a>{% endif %}
+    </header>
+    <ol class="chat" data-chat aria-live="polite">
+      {% for m in messages %}{% include "_chat_message.html" %}{% endfor %}
+    </ol>
+    <div id="end"></div>
+    {% set can_ask = thread.customer_id is not none %}
+    <div class="suggestions js-only"{% if not can_ask %} hidden{% endif %} data-suggestions{{ help_tip("assistant.suggestions") }}>
+      {% for s in ("What do they sell most?", "Make the opener shorter", "What objections should I expect?", "Write a short follow-up email") %}
+      <button type="button" class="chip" data-suggest="{{ s }}">{{ s }}</button>
+      {% endfor %}
+    </div>
+    <form class="composer" method="post" action="/assistant/{{ thread.id }}/ask" data-chat-post data-composer{{ help_tip("assistant.question") }}>
+      {{ ui.csrf() }}
+      <label class="visually-hidden" for="question">Ask about this customer</label>
+      <textarea id="question" name="question" rows="1" maxlength="1000" placeholder="{{ 'Ask about them, or how to pitch them…' if can_ask else 'Pick a customer above first…' }}"{% if not can_ask %} disabled{% endif %}></textarea>
+      <button class="btn accent"{% if not can_ask %} disabled{% endif %}>{{ ui.icon("arrow-up-right") }}<span>Ask</span></button>
+    </form>
+    {% else %}
+    <div class="chat-empty">
+      {{ ui.icon("message") }}
+      <h2 class="title">Find a customer to start</h2>
+      <p class="muted">Enter their company name, mobile, website or email. I'll show you who matches, research anyone new, then give you their business at a glance and a pitch you can use.</p>
+      <ol class="how-steps">
+        <li><b>Find</b><span>Matches on any detail, even just a mobile number.</span></li>
+        <li><b>Research</b><span>New customers are researched in a few minutes.</span></li>
+        <li><b>Pitch</b><span>Ask follow-ups: “make it shorter”, “what do they sell?”.</span></li>
+      </ol>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

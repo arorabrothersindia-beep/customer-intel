@@ -20,12 +20,12 @@
 {% if shell %}
 {% set path = request.url.path %}
 {% set sidebar_collapsed = request.cookies.get("ui_sidebar") == "collapsed" %}
-{% set sections = [("/dashboard", "Dashboard"), ("/queue", "Call queue"), ("/batches", "Lists"), ("/customers", "Customers"),
+{% set sections = [("/dashboard", "Dashboard"), ("/queue", "Call queue"), ("/assistant", "Ask Culet"), ("/batches", "Lists"), ("/customers", "Customers"),
    ("/review", "Review"), ("/admin/product-profile", "Products"), ("/admin/users", "Users"), ("/admin/settings", "Settings and spend"),
    ("/admin/privacy", "Privacy"), ("/admin/feedback", "Rep feedback"), ("/admin/health", "System health"),
    ("/admin/quality", "Research quality"), ("/admin/costs", "Costs and failures"), ("/admin/runs", "Costs and failures"),
    ("/account", "Account"), ("/features", "Features"), ("/reports", "Reports")] %}
-{% set section_icons = {"Dashboard": "dashboard", "Call queue": "phone", "Lists": "list", "Customers": "building",
+{% set section_icons = {"Dashboard": "dashboard", "Call queue": "phone", "Ask Culet": "message", "Lists": "list", "Customers": "building",
    "Review": "inbox", "Products": "box", "Users": "users", "Settings and spend": "gear", "Privacy": "shield",
    "Rep feedback": "message", "System health": "pulse", "Research quality": "check-circle",
    "Costs and failures": "chart", "Account": "lock", "Features": "info", "Reports": "doc"} %}

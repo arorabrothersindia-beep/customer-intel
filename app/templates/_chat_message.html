@@ -1,0 +1,135 @@
+{# One Ask Culet message (D91). Rendered on the page and, by /updates, for the script. Needs
+   m (the message), thread and auth. #}
+{% import "_ui.html" as ui with context %}
+{% set b = m.body or {} %}
+{% set chosen = thread.customer_id is not none %}
+<li class="msg msg-{{ m.role }} msg-{{ m.kind }}{% if m.status in ('pending', 'working') %} is-pending{% endif %}" id="m-{{ m.id }}" data-msg="{{ m.id }}" data-status="{{ m.status }}">
+{% if m.role == "user" %}
+  <div class="bubble">
+    {% if m.kind == "lookup" %}
+    <span class="tiny muted u-block">Look up</span>
+    {% set given = [] %}
+    {% if b.company %}{% set _ = given.append(b.company) %}{% endif %}
+    {% if b.website %}{% set _ = given.append(b.website) %}{% endif %}
+    {% if b.mobile %}{% set _ = given.append("mobile number") %}{% endif %}
+    {% if b.email %}{% set _ = given.append("email address") %}{% endif %}
+    {% if b.country %}{% set _ = given.append(b.country) %}{% endif %}
+    {{ given|join(", ") }}
+    {% else %}{{ b.text }}{% endif %}
+  </div>
+{% elif m.kind == "matches" %}
+  <div class="card chat-card">
+    {% if not b.matches %}
+    <p class="u-mt-0">No customer on file matches these details.{% if not chosen %} Shall I add them and research them? It takes a few minutes and uses a little of this month's research budget.{% endif %}</p>
+    {% else %}
+    <p class="u-mt-0">{% if b.matches|length == 1 %}I found one customer that may be them.{% else %}I found {{ b.matches|length }} customers that may be them.{% endif %}{% if not chosen %} Which one?{% endif %}</p>
+    {% endif %}
+    {% if b.matches %}<ul class="match-list">
+      {% for x in b.matches %}
+      <li{% if chosen and thread.customer_id|string == x.id %} class="is-chosen"{% endif %}>
+        <span class="grow">
+          <b class="u-block">{{ x.name }}</b>
+          <span class="small muted">{{ x.place or "Location unknown" }}{% if x.website %}<span class="sep">, </span>{{ x.website.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}{% endif %}</span>
+          <span class="chips u-mt-1"{{ help_tip("assistant.match_reasons") if loop.first else "" }}>{% for r in x.reasons %}{{ ui.badge(r, "blue") }}{% endfor %}{% if x.researched %}{{ ui.badge("Briefing ready", "green") }}{% else %}{{ ui.badge("Not researched yet") }}{% endif %}</span>
+        </span>
+        {% if x.fit is not none %}<span class="fit-chip num" title="Fit {{ x.fit }} of 100">{{ x.fit }}</span>{% endif %}
+        {% if not chosen %}
+        <form method="post" action="/assistant/{{ thread.id }}/pick" data-chat-post>{{ ui.csrf() }}<input type="hidden" name="choice" value="{{ x.id }}"><button class="btn small"{{ help_tip("assistant.pick") if loop.first else "" }}>This one</button></form>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>{% endif %}
+    {% if b.can_add and not chosen %}
+    <form method="post" action="/assistant/{{ thread.id }}/pick" data-chat-post class="u-mt-3">{{ ui.csrf() }}<input type="hidden" name="choice" value="new"><button class="btn small {{ 'accent' if not b.matches else 'secondary' }}"{{ help_tip("assistant.research_new") }}>{{ ui.icon("plus") }}{% if b.matches %}None of these: research as new{% else %}Research them as a new customer{% endif %}</button></form>
+    {% endif %}
+  </div>
+{% elif m.kind == "progress" %}
+  {% set live = thread.state == "researching" %}
+  <div class="card chat-card progress-card{% if live %} is-live{% endif %}"{{ help_tip("assistant.progress") }}>
+    {% if live %}<span class="spinner" aria-hidden="true"></span>{% else %}{{ ui.icon("check-circle") }}{% endif %}
+    <span><b>{% if live %}Researching {{ b.name or "this customer" }}{% else %}Research step finished{% endif %}</b>
+      {% if live %}<span class="small muted u-block" data-stage>Waiting its turn</span>{% endif %}
+      {% if live %}<span class="tiny muted u-block">Usually a few minutes. You can leave this page; the chat keeps going.</span>{% endif %}</span>
+  </div>
+{% elif m.kind == "website_confirm" %}
+  {% set open = thread.state == "confirm_website" %}
+  <div class="card chat-card">
+    <p class="u-mt-0">{% if b.url %}I'm not sure this is {{ b.name or "their" }}'s website:{% else %}I couldn't find {{ b.name or "their" }}'s website.{% endif %}</p>
+    {% if b.url %}<p><a href="{{ b.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ b.url.replace("https://", "").replace("http://", "").rstrip("/") }}{{ ui.icon("external") }}</a></p>{% endif %}
+    {% if open %}
+    <div class="row u-gap-2 u-wrap"{{ help_tip("assistant.website_check") }}>
+      {% if b.url %}
+      <form method="post" action="/assistant/{{ thread.id }}/website" data-chat-post>{{ ui.csrf() }}<input type="hidden" name="action" value="yes"><button class="btn small">Yes, it's theirs</button></form>
+      <form method="post" action="/assistant/{{ thread.id }}/website" data-chat-post>{{ ui.csrf() }}<input type="hidden" name="action" value="no"><button class="btn small secondary">No</button></form>
+      {% endif %}
+      <form method="post" action="/assistant/{{ thread.id }}/website" class="row u-gap-2" data-chat-post>{{ ui.csrf() }}<input type="hidden" name="action" value="url">
+        <label class="visually-hidden" for="site-{{ m.id }}">Their website</label>
+        <input id="site-{{ m.id }}" name="url" placeholder="Paste their website" inputmode="url" class="input-small">
+        <button class="btn small secondary">Use this</button></form>
+    </div>
+    {% endif %}
+  </div>
+{% elif m.kind == "profile" %}
+  <div class="card chat-card profile-chat"{{ help_tip("assistant.profile") }}>
+    <div class="row u-justify-between u-items-start u-gap-3">
+      <span><b class="u-block">{{ b.name }}</b><span class="small muted">{{ b.place or "Location unknown" }}{% if b.segment %}<span class="sep">, </span>{{ b.segment }}{% endif %}</span></span>
+      {% if b.fit is not none %}<span class="fit-chip num" title="Fit {{ b.fit }} of 100">Fit {{ b.fit }}</span>{% endif %}
+    </div>
+    {% if b.summary %}<p class="small">{{ b.summary }}</p>{% endif %}
+    <dl class="profile-rows">
+      <div><dt>{{ ui.icon("external") }}Website</dt><dd>{% if b.website %}<a href="{{ b.website }}" target="_blank" rel="noopener noreferrer nofollow">{{ b.website.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</a>{% else %}<span class="muted">Not found</span>{% endif %}</dd></div>
+      <div><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for t in b.trade %}{{ ui.badge(t, "blue") }}{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
+      {% if b.stores %}<div><dt>{{ ui.icon("building") }}Stores</dt><dd>{{ b.stores }}</dd></div>{% endif %}
+      {% if b.price %}<div><dt>{{ ui.icon("target") }}Price</dt><dd>{{ b.price }}</dd></div>{% endif %}
+      <div><dt>{{ ui.icon("box") }}With us</dt><dd>{{ b.with_us }}</dd></div>
+      {% if b.social %}<div><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in b.social %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}
+    </dl>
+    {% if b.fit_parts %}
+    <details class="disclosure u-mt-2"><summary class="small">{{ ui.icon("chevron-right") }}Why fit {{ b.fit }}</summary>
+      <ul class="fit-parts disclosure-body">{% for p in b.fit_parts %}<li><span>{{ p.reason|readable|capitalize }}</span><b>+{{ p.points }}</b></li>{% endfor %}</ul></details>
+    {% endif %}
+    <a class="textlink small chat-link" href="{{ b.report_url }}">Open full briefing{{ ui.icon("chevron-right") }}</a>
+  </div>
+{% elif m.kind == "pitch" %}
+  <div class="card chat-card pitch-chat"{{ help_tip("assistant.pitch") }}>
+    <p class="eyebrow">Your cold-call pitch</p>
+    {% if b.opener %}<p class="pitch-opener" data-copy-line="{{ b.opener }}">“{{ b.opener }}”</p>{% endif %}
+    {% if b.personal_points %}<p class="eyebrow u-mt-4">Only for them</p>
+    <ul class="glance-points">{% for p in b.personal_points %}<li data-copy-line="{{ p }}">{{ p }}</li>{% endfor %}</ul>{% endif %}
+    {% if b.talking_points %}<p class="eyebrow u-mt-4">Talking points</p>
+    <ol class="points">{% for p in b.talking_points %}<li data-copy-line="{{ p }}"><span>{{ p }}</span></li>{% endfor %}</ol>{% endif %}
+    {% if b.call_script %}<details class="disclosure u-mt-3"><summary class="small">{{ ui.icon("chevron-right") }}Call script</summary>
+      <ol class="timeline disclosure-body">{% for p in b.call_script %}<li data-copy-line="{{ p.text }}"><span class="label">{{ p.label }}</span>{{ p.text }}</li>{% endfor %}</ol></details>{% endif %}
+    {% if b.objections %}<details class="disclosure u-mt-2"><summary class="small">{{ ui.icon("chevron-right") }}If they say</summary>
+      <dl class="u-m-0 disclosure-body">{% for o in b.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd data-copy-line="{{ o.response }}">{{ o.response }}</dd></div>{% endfor %}</dl></details>{% endif %}
+    <a class="textlink small chat-link" href="{{ b.report_url }}">Open full briefing{{ ui.icon("chevron-right") }}</a>
+  </div>
+{% elif m.kind == "answer" %}
+  <div class="card chat-card answer">
+    {% if m.status in ("pending", "working") %}
+    <span class="typing" aria-label="Writing an answer"><i></i><i></i><i></i></span>
+    {% elif m.status == "failed" %}
+    <p class="u-m-0 small">{{ ui.icon("alert") }} {{ b.error or "I couldn't answer that." }}</p>
+    {% else %}
+    {% for p in b.parts or [] %}
+    <p class="answer-part{% if p.source == 'general' %} is-general{% endif %}">{{ p.text }}{% for r in p.refs %}<span class="src" title="{{ (b.sources or {}).get(r, '') }}">{{ r[1:] }}</span>{% endfor %}{% if p.source == "general" %} <span class="general-tag"{{ help_tip("assistant.general") if loop.first else "" }}>General knowledge, not checked for this customer</span>{% endif %}</p>
+    {% endfor %}
+    {% if b.pitch_lines %}
+    <p class="eyebrow u-mt-3">Lines you can use</p>
+    <ul class="glance-points">{% for line in b.pitch_lines %}<li data-copy-line="{{ line }}">{{ line }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if b.sources %}
+    <details class="disclosure u-mt-2"><summary class="tiny muted">{{ ui.icon("chevron-right") }}Sources</summary>
+      <ul class="small disclosure-body sources-list">{% for k, v in b.sources.items() %}<li><span class="src">{{ k[1:] }}</span> {{ v }}</li>{% endfor %}</ul></details>
+    {% endif %}
+    {% endif %}
+  </div>
+{% elif m.kind == "error" %}
+  <div class="card chat-card is-error">
+    <p class="u-m-0">{{ ui.icon("alert") }} {{ b.text }}</p>
+    {% if b.retry and thread.state == "ready" %}<form method="post" action="/assistant/{{ thread.id }}/retry" data-chat-post class="u-mt-2">{{ ui.csrf() }}<button class="btn small secondary">{{ ui.icon("refresh") }}Try again</button></form>{% endif %}
+  </div>
+{% else %}
+  <div class="bubble bubble-bot tone-{{ b.tone or 'info' }}">{{ b.text }}</div>
+{% endif %}
+</li>

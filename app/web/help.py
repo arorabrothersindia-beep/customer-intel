@@ -1728,6 +1728,105 @@ HELP: dict[str, tuple[str, str]] = {
         "At least 12 characters. Give it to them privately; they must replace it with their "
         "own password the first time they sign in.",
     ),
+    "shell.nav_assistant": (
+        "Ask Culet",
+        "Look up any customer by company name, mobile, website or email, get their business "
+        "at a glance and a cold-call pitch, then ask follow-up questions.",
+    ),
+    "assistant.company": (
+        "Company name",
+        "The business name, as you know it. Close spellings still match, and a new customer "
+        "needs a name or a website to be researched.",
+    ),
+    "assistant.mobile": (
+        "Mobile number",
+        "Finds a customer whose file has this number. It is only compared with your records, "
+        "never stored in the chat or sent to the AI or search engines.",
+    ),
+    "assistant.website": (
+        "Website",
+        "Their web address, with or without www. Matches customers with the same website, and "
+        "gives research a head start for someone new.",
+    ),
+    "assistant.email": (
+        "Email address",
+        "Finds a customer with this email. A business address also matches their website's "
+        "domain. Never sent to the AI or search engines.",
+    ),
+    "assistant.country": (
+        "Country",
+        "Helps read a mobile number typed without the + country code. Without it, Culet tries "
+        "the countries most of your customers are in.",
+    ),
+    "assistant.find": (
+        "Find customer",
+        "Looks for matching customers first. If none match, Culet offers to add them to the "
+        "Chat lookups list and research them, which takes a few minutes.",
+    ),
+    "assistant.recent": (
+        "Recent chats",
+        "Your own recent conversations, newest first. Open one to carry on where you left "
+        "off; nobody else sees them.",
+    ),
+    "assistant.open_briefing": (
+        "Open briefing",
+        "The full briefing for this customer: every checked fact with its source, products to "
+        "offer, calls and research notes.",
+    ),
+    "assistant.suggestions": (
+        "Quick questions",
+        "Common things to ask. Press one to send it, or type your own question below.",
+    ),
+    "assistant.question": (
+        "Ask a question",
+        "Ask about the customer or how to pitch them. Press Enter to send and Shift+Enter for "
+        "a new line. Answers take a few seconds.",
+    ),
+    "assistant.match_reasons": (
+        "Why it matched",
+        "What this customer has in common with what you typed: the same mobile, email or "
+        "website, or a similar company name.",
+    ),
+    "assistant.pick": (
+        "This one",
+        "Choose this customer. If they already have a briefing you get it straight away; if "
+        "not, research starts now.",
+    ),
+    "assistant.research_new": (
+        "Research as new",
+        "Adds them to the Chat lookups list and researches them from what you typed. It takes "
+        "a few minutes and uses a little of this month's research budget.",
+    ),
+    "assistant.progress": (
+        "Research progress",
+        "Culet is finding their website, reading their pages and posts, checking facts and "
+        "writing the pitch. This usually takes a few minutes.",
+    ),
+    "assistant.website_check": (
+        "Is this their website?",
+        "Research wasn't sure. Yes uses it, No researches without it, or paste their real "
+        "website. Your answer is saved for everyone.",
+    ),
+    "assistant.profile": (
+        "Business at a glance",
+        "What research found about them: website, what they sell, price level, social pages, "
+        "your history with them and their fit score.",
+    ),
+    "assistant.pitch": (
+        "Your cold-call pitch",
+        "An opener, the points only true of them, talking points, a call script and replies "
+        "to objections, each built from checked facts.",
+    ),
+    "assistant.general": (
+        "General knowledge",
+        "This part comes from general trade knowledge, not from facts checked for this "
+        "customer. Confirm it with them before relying on it.",
+    ),
+    "report.ask": (
+        "Ask Culet",
+        "Open a chat about this customer: ask questions about their business or have the "
+        "pitch reworded, for example made shorter.",
+    ),
 }
 
 PLACES = {"right", "top", "bottom"}

@@ -2,6 +2,8 @@
 
 Turns an existing customer list (XLSX/CSV) into evidence-backed intelligence reports: verified website and business social profiles, a business profile where every claim cites its source, ranked opportunities and a pitch.
 
+**Ask Culet** (`/assistant`) looks up any one customer by company name, mobile, website or email, researches them if they are new, and answers follow-up questions about them and the pitch in a chat.
+
 - Product spec: [docs/PRD.md](docs/PRD.md)
 - Phase 0 decisions: [docs/DECISIONS.md](docs/DECISIONS.md)
 - Milestones and acceptance criteria: [docs/PLAN.md](docs/PLAN.md)

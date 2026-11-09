@@ -220,6 +220,9 @@ class ImportBatch(UUIDPk, Timestamped, TenantScoped, Base):
     )
     # Why the run is paused or stopped, e.g. "Budget cap reached"; shown to leads.
     research_note: Mapped[str | None] = mapped_column(String(300))
+    # The tenant's one "Chat lookups" list (D91): customers found or added from Ask Culet.
+    # Always researched live, one customer at a time, never through the batch API.
+    is_chat: Mapped[bool] = mapped_column(default=False, server_default="false")
 
 
 class Customer(UUIDPk, Timestamped, TenantScoped, Base):
@@ -757,3 +760,44 @@ class IntegrityCheck(UUIDPk, TenantScoped, Base):
         )
     )  # fmt: skip
     details: Mapped[dict[str, Any]] = mapped_column(default=dict)
+
+
+ChatState = Literal["matching", "researching", "confirm_website", "ready", "needs_details"]
+
+
+class ChatThread(UUIDPk, Timestamped, TenantScoped, Base):
+    """One Ask Culet conversation about one customer (D91). Private to the person who started
+    it; erased with the customer (CASCADE). Typed phones and emails are never stored here:
+    they are used once, through the blind indexes, to find the customer."""
+
+    __tablename__ = "chat_threads"
+    __table_args__ = (Index("ix_chat_threads_tenant_user", "tenant_id", "user_id", "updated_at"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="CASCADE")
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    state: Mapped[str] = mapped_column(String(20), default="matching")
+    # The typed mobile and email, encrypted with the vault key, kept only until a customer is
+    # chosen (a new one gets them in its contact vault), then cleared.
+    details_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    updated_at: Mapped[dt.datetime] = mapped_column(server_default=func.now())
+
+
+class ChatMessage(UUIDPk, Timestamped, TenantScoped, Base):
+    """A turn in a chat. Assistant answers start "pending"; the worker writes them (D91)."""
+
+    __tablename__ = "chat_messages"
+    __table_args__ = (
+        Index("ix_chat_messages_thread_created", "thread_id", "created_at"),
+        Index("ix_chat_messages_status_created", "status", "created_at"),
+    )
+
+    thread_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("chat_threads.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(10))  # user | assistant
+    # lookup | matches | progress | profile | pitch | website_confirm | text | answer | error
+    kind: Mapped[str] = mapped_column(String(20))
+    body: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    status: Mapped[str] = mapped_column(String(10), default="done")  # done | pending | failed
+    cost_inr: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=Decimal(0))

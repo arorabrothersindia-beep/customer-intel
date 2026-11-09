@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 from app.models import (
     AuditLog,
     CallLog,
+    ChatMessage,
+    ChatThread,
     Claim,
     Customer,
     DataQualityIssue,
@@ -127,6 +129,21 @@ def export(
                 .where(CallLog.customer_id == customer.id)
                 .order_by(CallLog.created_at)
             )
+        ],
+        # Ask Culet conversations about them (D91): what was asked and answered.
+        "chats": [
+            {
+                **_row(t, ("title", "created_at")),
+                "messages": [
+                    {"role": m.role, "kind": m.kind, "body": m.body, "created_at": m.created_at}
+                    for m in db.scalars(
+                        select(ChatMessage)
+                        .where(ChatMessage.thread_id == t.id)
+                        .order_by(ChatMessage.created_at)
+                    )
+                ],
+            }
+            for t in db.scalars(select(ChatThread).where(ChatThread.customer_id == customer.id))
         ],
         "feedback": [
             _row(f, ("verdict", "subject_text", "note", "created_at"))

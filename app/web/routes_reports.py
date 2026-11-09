@@ -114,11 +114,11 @@ def _report_page(
         calls=(history := calls.history(db, customer.id)),
         callers=calls.caller_names(db, history),
         outcomes=calls.OUTCOMES,
-        trade=_trade(db, customer, view.run.id),
+        trade=trade_card(db, customer, view.run.id),
     )  # fmt: skip
 
 
-def _trade(db: Db, customer: Customer, run_id: uuid.UUID | None) -> dict[str, object]:
+def trade_card(db: Db, customer: Customer, run_id: uuid.UUID | None) -> dict[str, object]:
     """The company profile card (D74): their own confirmed website (a social page or directory
     listing confirmed before D73 does not count), and trade chips, store count and price tier
     from this run's checked facts."""
@@ -159,7 +159,7 @@ def customer_preview(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID
         request, "_customer_preview.html", ctx, customer=customer, report=report, run=run,
         summary=report.summary if report else None,
         parts=(customer.priority_parts or {}).get("parts", [])[:4],
-        trade=_trade(db, customer, report.run_id if report else None),
+        trade=trade_card(db, customer, report.run_id if report else None),
         accounts=accounts, last_call=last[0] if last else None, outcomes=calls.OUTCOMES,
         can_assign=(lead := ctx.role in ("admin", "lead")),
         people=owners.people(db) if lead else [],

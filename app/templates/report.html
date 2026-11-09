@@ -69,6 +69,7 @@
         </div>
         <div class="actions">
           {% if v.opener or v.talking_points %}<button type="button" class="btn quiet js-only"{{ help_tip("report.copy_pitch") }} data-copy="pitch-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy pitch</span></button>{% endif %}
+          <form class="inline" method="post" action="/assistant/customer/{{ c.id }}">{{ ui.csrf() }}<button class="btn quiet"{{ help_tip("report.ask") }}>{{ ui.icon("message") }}Ask Culet</button></form>
           <details class="menu">
             <summary class="btn quiet"{{ help_tip("report.download") }}>{{ ui.icon("download") }}Download</summary>
             <div class="menu-panel">

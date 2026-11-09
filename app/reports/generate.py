@@ -154,10 +154,23 @@ _RECORD_TALK = re.compile(
 _TERMS = re.compile(
     r"\b(?:memo|consignment|volume (?:pricing|discounts?)|bulk (?:pricing|discounts?)|"
     r"payment terms|credit terms|net ?(?:15|30|45|60|90)|duties|export paperwork|financing|"
-    r"free shipping|drop[- ]?ship\w*)\b",
+    r"free shipping|drop[- ]?ship\w*|warrant(?:y|ies)|guarantee[sd]?|lifetime|exclusiv\w*|"
+    r"free returns|return policy|price match\w*)\b",
     re.I,
 )
 _WE = re.compile(r"\b(?:we|we're|we'll|our|us)\b", re.I)
+
+
+def promises_unoffered(text: str, offer: str) -> bool:
+    """A "we"-sentence (not a question) naming buying terms the product profile (`offer`, its
+    own words) does not offer: memo, credit terms, warranties and the like (out-2, D91)."""
+    offer = offer.casefold()
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if sentence.rstrip().endswith("?") or not _WE.search(sentence):
+            continue
+        if any(m.group(0).casefold() not in offer for m in _TERMS.finditer(sentence)):
+            return True
+    return False
 
 
 class Cited(BaseModel):
@@ -218,6 +231,17 @@ def _roots(text: str, skip: set[str]) -> set[str]:
     }
 
 
+def shares_content(text: str, facts: list[str], company_name: str | None) -> bool:
+    """Does the text share a content word with the facts it cites? Every sentence counts, in
+    any person: Ask Culet answers say "they sell...", not "you sell..." (D91)."""
+    if not facts:
+        return True
+    skip = set(re.findall(r"[a-z0-9]+", (company_name or "").casefold()))
+    own = _roots(text, skip)
+    backing = set[str]().union(*(_roots(f, skip) for f in facts))
+    return not own or bool(own & backing)
+
+
 def citation_supported(text: str, web_facts: list[str], company_name: str | None) -> bool:
     """Does a cited website or social fact back this line (D73)?
 
@@ -261,13 +285,7 @@ class _Validator:
         return _NO_CALLER.sub("I'm calling from", uncode(text, self.refs))
 
     def promises_unoffered(self, text: str) -> bool:
-        """A "we"-sentence (not a question) naming buying terms the profile does not offer."""
-        for sentence in re.split(r"(?<=[.!?])\s+", text):
-            if sentence.rstrip().endswith("?") or not _WE.search(sentence):
-                continue
-            if any(m.group(0).casefold() not in self.offer for m in _TERMS.finditer(sentence)):
-                return True
-        return False
+        return promises_unoffered(text, self.offer)
 
     def drop(self, part: str, reason: str) -> None:
         self.dropped.setdefault(part, []).append(reason)

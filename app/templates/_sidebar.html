@@ -12,6 +12,7 @@
     <li>{{ item("/dashboard", "dashboard", "Dashboard", path.startswith("/dashboard"), "shell.nav_dashboard") }}</li>
     {% endif %}
     <li>{{ item("/queue", "phone", "Call queue", path.startswith("/queue"), "shell.nav_queue") }}</li>
+    <li>{{ item("/assistant", "message", "Ask Culet", path.startswith("/assistant"), "shell.nav_assistant") }}</li>
     <li>{{ item("/batches", "list", "Lists", path.startswith("/batches"), "shell.nav_lists") }}</li>
     <li>{{ item("/customers", "building", "Customers", path.startswith("/customers"), "shell.nav_customers") }}</li>
     {% if auth.role in ("admin", "lead") %}

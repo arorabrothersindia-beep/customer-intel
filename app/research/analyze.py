@@ -598,7 +598,7 @@ def batch_key_for(ctx: StepContext) -> BatchKey | None:
     if not ctx.settings.llm_batch_mode:
         return None
     batch = ctx.db.get(ImportBatch, ctx.run.batch_id)
-    if batch is None or batch.row_count <= 1:
+    if batch is None or batch.row_count <= 1 or batch.is_chat:  # Ask Culet waits for no one
         return None
     return BatchKey(ctx.customer.tenant_id, ctx.run.id, ctx.customer.id)
 

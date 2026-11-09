@@ -13,6 +13,7 @@ from app.web import (
     errors,
     routes_admin,
     routes_api,
+    routes_assistant,
     routes_auth,
     routes_batches,
     routes_customers,
@@ -138,6 +139,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_privacy.router, include_in_schema=False)
     app.include_router(routes_ops.router, include_in_schema=False)
     app.include_router(routes_api.router, include_in_schema=False)
+    app.include_router(routes_assistant.router, include_in_schema=False)
     app.include_router(routes_pipeline.router, include_in_schema=False)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     return app

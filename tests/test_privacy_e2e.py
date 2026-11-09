@@ -443,6 +443,8 @@ def test_retention_strips_old_data_and_flags_overdue_requests(cipher: PiiCipher)
         "reports_deleted": 1,
         "claims_deleted": 4,
         "uploads_cleared": 0,
+        "chats_deleted": 0,
+        "chat_details_cleared": 0,
         "deletions_overdue": 1,
     }
     with system_session() as db:

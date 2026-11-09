@@ -852,7 +852,9 @@
     svg.append(use);
     return svg;
   };
-  document.querySelectorAll("[data-copy-line]").forEach((line) => {
+  // Also run on content added later (Ask Culet's messages, D91): window.culetCopyLines(root).
+  const copyLines = (root) => root.querySelectorAll("[data-copy-line]:not([data-copy-ready])").forEach((line) => {
+    line.setAttribute("data-copy-ready", "");
     const button = document.createElement("button");
     button.type = "button";
     button.className = "copy-line";
@@ -876,6 +878,8 @@
     });
     line.append(button);
   });
+  copyLines(document);
+  window.culetCopyLines = copyLines;
   // Getting started (D77): Hide keeps it away in this browser for a year.
   document.querySelectorAll("[data-gs-hide]").forEach((button) => {
     button.addEventListener("click", () => {

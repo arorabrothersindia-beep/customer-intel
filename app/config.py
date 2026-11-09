@@ -207,7 +207,11 @@ class Settings(BaseSettings):
         # the stronger tier back.
         "pitch": LLMRoute(model="claude-haiku-5-5", effort="medium", max_tokens=12000,
                           fallback_model=None),
+        # Ask Culet answers (D91): same model choice as the pitch, shorter answers.
+        "chat": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=4000,
+                         fallback_model=None),
     }  # fmt: skip
+    chat_cap_inr: Decimal = Decimal(5)  # most one Ask Culet conversation may spend on answers
     # USD per million tokens (Anthropic price page, 2026-10). Long-context price applies
     # above the threshold; cache writes cost 1.25x input, cache reads 0.1x input.
     llm_prices_usd: dict[str, ModelPrice] = {
@@ -257,7 +261,7 @@ class Settings(BaseSettings):
             return route.model_copy(
                 update={"model": self.llm_local_vision_model, "fallback_model": None}
             )
-        if task == "pitch":
+        if task in ("pitch", "chat"):  # the chat writes pitch lines too
             model = self.llm_pitch_model or route.model
             fallback = local if local and local != model else route.fallback_model
             return route.model_copy(update={"model": model, "fallback_model": fallback})

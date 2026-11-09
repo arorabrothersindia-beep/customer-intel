@@ -16,7 +16,7 @@ from app.intake.mapping import apply_mapping
 from app.intake.normalize import city_key
 from app.intake.parse import Table, read_table
 from app.intake.quality import clean_row, quality_score
-from app.intake.records import CanonicalField, CleanRecord
+from app.intake.records import CanonicalField, CleanRecord, MappedRow
 from app.models import (
     CallLog,
     Customer,
@@ -172,6 +172,133 @@ def _apply_record(customer: Customer, record: CleanRecord, batch: ImportBatch) -
     customer.status = "ready" if record.is_researchable else "needs_fix"
 
 
+def _import_record(
+    db: Session,
+    cipher: PiiCipher,
+    *,
+    batch: ImportBatch,
+    record: CleanRecord,
+    existing: Customer | None,
+    raw_row: dict[str, str] | None,
+    source: str,
+    opted_out: set[str],
+) -> Customer:
+    """One cleaned row onto a new or existing customer: business fields, the contact vault
+    (with its blind indexes), data-quality issues and opt-outs. Shared by list imports and
+    Ask Culet (D91), so both follow the same rules."""
+    if existing is None:
+        customer = Customer(id=uuid.uuid4(), tenant_id=batch.tenant_id)
+        db.add(customer)
+    else:
+        customer = existing
+    _apply_record(customer, record, batch)
+    pii = db.get(CustomerPii, customer.id) if existing is not None else None
+    if pii is None:
+        db.add(
+            build_pii_row(
+                cipher,
+                tenant_id=batch.tenant_id,
+                customer_id=customer.id,
+                record=record,
+                source=source,
+                raw_row=raw_row,
+            )
+        )
+    else:
+        fill_pii_row(cipher, pii, record=record, source=source, raw_row=raw_row)
+    if existing is not None:
+        for old_issue in db.scalars(
+            select(DataQualityIssue).where(
+                DataQualityIssue.customer_id == customer.id,
+                DataQualityIssue.resolved.is_(False),
+            )
+        ):
+            old_issue.resolved = True  # superseded by this import's findings
+    db.add_all(
+        DataQualityIssue(
+            tenant_id=batch.tenant_id,
+            customer_id=customer.id,
+            code=issue.code,
+            field=issue.field,
+            severity=issue.severity,
+            suggestion=issue.suggestion,
+        )
+        for issue in record.issues
+    )
+    if opted_out and _suppression_hashes(cipher, record) & opted_out:
+        customer.suppressed = True  # FR-24: opted out earlier; never researched
+    return customer
+
+
+def add_one(
+    db: Session,
+    cipher: PiiCipher,
+    *,
+    batch: ImportBatch,
+    row: MappedRow,
+    user_id: uuid.UUID,
+    ip: str | None,
+) -> Customer:
+    """Add a single customer to an existing list, as if it were one more row of its file
+    (D91: Ask Culet's "Chat lookups" list). Same cleaning, vault, issues, opt-outs and duplicate
+    candidates as an upload; the caller looks for an existing customer first."""
+    record = clean_row(row)
+    opted_out = set(db.scalars(select(SuppressionEntry.value_hash)))
+    customer = _import_record(
+        db, cipher, batch=batch, record=record, existing=None, raw_row=None,
+        source=f"chat:{batch.id}", opted_out=opted_out,
+    )  # fmt: skip
+    batch.row_count += 1
+    db.flush()
+    known = {
+        frozenset((a, b))
+        for a, b in db.execute(select(DuplicateCandidate.customer_a_id,
+                                      DuplicateCandidate.customer_b_id))
+    }  # fmt: skip
+    keys = [keys_for_record(record, cipher, ref=str(customer.id))]
+    others = [
+        k
+        for k in [*_existing_keys(db, batch.id), *_batch_keys(db, batch.id)]
+        if k.ref != str(customer.id)
+    ]
+    for candidate in find_duplicates(keys, others):
+        pair = (uuid.UUID(candidate.a), uuid.UUID(candidate.b))
+        if frozenset(pair) not in known:
+            db.add(
+                DuplicateCandidate(
+                    tenant_id=batch.tenant_id, batch_id=batch.id, customer_a_id=pair[0],
+                    customer_b_id=pair[1], reasons=",".join(candidate.reasons),
+                )
+            )  # fmt: skip
+    audit.record(
+        db, tenant_id=batch.tenant_id, user_id=user_id, action="customer.added",
+        target=str(customer.id), ip=ip, details={"batch": str(batch.id), "via": "chat"},
+    )  # fmt: skip
+    return customer
+
+
+def _batch_keys(db: Session, batch_id: uuid.UUID) -> list[MatchKeys]:
+    """Match keys of the customers already in this list (the chat list grows one at a time)."""
+    rows = db.execute(
+        select(Customer, CustomerPii)
+        .outerjoin(CustomerPii, CustomerPii.customer_id == Customer.id)
+        .where(Customer.batch_id == batch_id, Customer.status != "merged")
+    ).all()
+    return [
+        MatchKeys(
+            ref=str(customer.id),
+            is_existing=True,
+            email_bidx=pii.email_bidx if pii else None,
+            phone_bidx=pii.phone_bidx if pii else None,
+            domain=customer.business_domain,
+            company_key=customer.company_key,
+            city_key=city_key(customer.city),
+            country=customer.country,
+        )
+        for customer, pii in rows
+    ]
+
+
 def import_batch(
     db: Session,
     cipher: PiiCipher,
@@ -207,51 +334,13 @@ def import_batch(
             seen_refs[ref] = nth + 1
             matches = on_file.get(ref, [])
             existing = matches[nth] if nth < len(matches) else None
-        if existing is None:
-            customer = Customer(id=uuid.uuid4(), tenant_id=batch.tenant_id)
-            db.add(customer)
-        else:
-            customer = existing  # FR: re-upload by customer ID updates, never duplicates
-            updated += 1
-        _apply_record(customer, record, batch)
+        updated += existing is not None  # FR: re-upload by customer ID updates, never duplicates
+        customer = _import_record(
+            db, cipher, batch=batch, record=record, existing=existing,
+            raw_row=raw_rows.get(record.row_number), source=source, opted_out=opted_out,
+        )  # fmt: skip
         needs_fix += customer.status == "needs_fix"
-        raw_row = raw_rows.get(record.row_number)
-        pii = db.get(CustomerPii, customer.id) if existing is not None else None
-        if pii is None:
-            db.add(
-                build_pii_row(
-                    cipher,
-                    tenant_id=batch.tenant_id,
-                    customer_id=customer.id,
-                    record=record,
-                    source=source,
-                    raw_row=raw_row,
-                )
-            )
-        else:
-            fill_pii_row(cipher, pii, record=record, source=source, raw_row=raw_row)
-        if existing is not None:
-            for old_issue in db.scalars(
-                select(DataQualityIssue).where(
-                    DataQualityIssue.customer_id == customer.id,
-                    DataQualityIssue.resolved.is_(False),
-                )
-            ):
-                old_issue.resolved = True  # superseded by this import's findings
-        db.add_all(
-            DataQualityIssue(
-                tenant_id=batch.tenant_id,
-                customer_id=customer.id,
-                code=issue.code,
-                field=issue.field,
-                severity=issue.severity,
-                suggestion=issue.suggestion,
-            )
-            for issue in record.issues
-        )
-        if opted_out and _suppression_hashes(cipher, record) & opted_out:
-            customer.suppressed = True  # FR-24: opted out earlier; never researched
-            suppressed += 1
+        suppressed += bool(customer.suppressed)
         new_keys.append(keys_for_record(record, cipher, ref=str(customer.id)))
 
     db.flush()

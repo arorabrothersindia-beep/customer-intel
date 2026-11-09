@@ -18,6 +18,7 @@ from app.admin import settings as tenant_settings
 from app.admin.deletion import overdue
 from app.db.session import system_session
 from app.models import (
+    ChatThread,
     Claim,
     ImportBatch,
     LoginAttempt,
@@ -103,6 +104,27 @@ def run_retention(now: dt.datetime | None = None) -> dict[str, dict[str, int]]:
                         ImportBatch.created_at < now - dt.timedelta(days=ABANDONED_UPLOAD_DAYS),
                     )
                     .values(file_enc=None, status="failed")
+                )
+            )
+            # Ask Culet chats follow the report period (D91), and with them any contact details
+            # still waiting, encrypted, for a customer to be chosen.
+            counts["chats_deleted"] = _rows(
+                db.execute(
+                    delete(ChatThread).where(
+                        ChatThread.tenant_id == tenant.id, ChatThread.updated_at < report_cutoff
+                    )
+                )
+            )
+            # A lookup nobody finished keeps the typed mobile and email no longer than a day.
+            counts["chat_details_cleared"] = _rows(
+                db.execute(
+                    update(ChatThread)
+                    .where(
+                        ChatThread.tenant_id == tenant.id,
+                        ChatThread.details_enc.is_not(None),
+                        ChatThread.created_at < now - dt.timedelta(days=1),
+                    )
+                    .values(details_enc=None)
                 )
             )
             late = [r for r in overdue(db) if r.tenant_id == tenant.id]
