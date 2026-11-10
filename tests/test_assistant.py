@@ -505,3 +505,15 @@ def test_an_address_finds_the_customer_at_that_street_number_and_is_kept_for_som
         pii = db.get(CustomerPii, thread.customer_id)
         assert pii is not None
         assert read_address(cipher, pii) == "12 Hatton Garden, London EC1N 8AN"
+
+
+def test_chat_forms_post_to_their_own_address() -> None:
+    """The website check's forms carry a field named "action", so form.action returns that
+    field, not the URL, and the post fails with 405. Scripts read getAttribute("action")."""
+    from pathlib import Path
+
+    for script in Path("app/static").glob("*.js"):
+        text = script.read_text(encoding="utf-8")
+        assert not re.search(r"\bform\.action\b(?!\s*=)", text), script.name
+    chat_page = Path("app/templates/_chat_message.html").read_text(encoding="utf-8")
+    assert 'name="action"' in chat_page  # the reason for the rule above still exists

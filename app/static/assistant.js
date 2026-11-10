@@ -111,7 +111,9 @@
     buttons.forEach((b) => { b.disabled = true; });
     form.querySelector(".chat-error")?.remove();
     try {
-      const res = await fetch(form.action, {
+      // Read the attribute, not the property: these forms carry a field named "action",
+      // and the property then returns that field instead of the URL.
+      const res = await fetch(form.getAttribute("action") || location.href, {
         method: "POST", body, credentials: "same-origin",
         headers: { "X-Requested-With": "fetch", Accept: "application/json" },
       });
