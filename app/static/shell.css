@@ -28,6 +28,8 @@
 .sb-item[aria-current="page"] { background: var(--surface); font-weight: 500;
                                 box-shadow: inset 2px 0 0 var(--accent), var(--shadow-tab); }
 .sb-item[aria-current="page"] .icon { color: var(--accent); }
+/* Each main section keeps its gemstone (D94); the current page's edge stays sapphire. */
+.sb-item[class*="tone-"] .icon, .sb-item[class*="tone-"][aria-current="page"] .icon { color: var(--tone); }
 .sb-item .navcount { margin-left: auto; }
 .sb-label { overflow: hidden; text-overflow: ellipsis; }
 .sb-group > summary {

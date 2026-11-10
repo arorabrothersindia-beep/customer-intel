@@ -406,8 +406,8 @@ def test_briefing_company_profile_card() -> None:
     card = page[page.index('class="card profile-card"') :]
     card = card[: card.index("</section>")]
     assert 'class="url-pill" href="https://acme-jewels.test"' in card
-    assert '<span class="badge blue">Lab-grown</span>' in card
-    assert '<span class="badge blue">Bridal</span>' in card
+    assert '<span class="badge tone-emerald">Lab-grown</span>' in card
+    assert '<span class="badge tone-ruby">Bridal</span>' in card
     assert "Has 500 employees" not in card  # unverified facts never reach the card
 
     # Scoring saved the same topics for the list filter, and the backfill rebuilds them.

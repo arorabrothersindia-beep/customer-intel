@@ -31,6 +31,16 @@ TRADE_TOPICS: dict[str, str] = {
     "retail": "Retail",
     "b2b_terms": "Trade terms",
 }
+# Their colour on screen (D94): what a customer sells has a gemstone; how they sell (wholesale,
+# retail, trade terms) has none, so the product chips stand out.
+TRADE_TONES: dict[str, str] = {
+    "lab_grown": "emerald",
+    "natural_diamonds": "sapphire",
+    "loose_diamonds": "aqua",
+    "bridal": "ruby",
+    "fine_jewelry": "amethyst",
+    "watches": "topaz",
+}
 
 _TOPICS: dict[str, re.Pattern[str]] = {
     "bridal": re.compile(

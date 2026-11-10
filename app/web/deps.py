@@ -21,6 +21,7 @@ from app.fmt import inr, local
 from app.localtime import local_time, opens_for_team
 from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
+from app.research.jewelry import TRADE_TONES, TRADE_TOPICS
 from app.social.urls import platform_name
 from app.web.customer_table import website_waiting
 from app.web.help import help_tip
@@ -198,7 +199,18 @@ def day(value: str | dt.datetime | None) -> str:
     return f"{value.day} {value:%b %Y}"
 
 
+_TONE_BY_LABEL = {TRADE_TOPICS[k]: tone for k, tone in TRADE_TONES.items()}
+
+
+def jewel(topic: str | None) -> str:
+    """A trade topic's gemstone (D94), by its key ("bridal") or label ("Bridal"); "" for none."""
+    if not topic:
+        return ""
+    return TRADE_TONES.get(topic) or _TONE_BY_LABEL.get(topic, "")
+
+
 templates.env.filters["ago"] = ago
+templates.env.filters["jewel"] = jewel
 templates.env.filters["readable"] = readable
 templates.env.filters["day"] = day
 templates.env.filters["inr"] = inr

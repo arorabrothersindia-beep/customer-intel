@@ -79,7 +79,7 @@
     {% if b.summary %}<p class="small">{{ b.summary }}</p>{% endif %}
     <dl class="profile-rows">
       <div><dt>{{ ui.icon("external") }}Website</dt><dd>{% if b.website %}<a href="{{ b.website }}" target="_blank" rel="noopener noreferrer nofollow">{{ b.website.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</a>{% else %}<span class="muted">Not found</span>{% endif %}</dd></div>
-      <div><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for t in b.trade %}{{ ui.badge(t, "blue") }}{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
+      <div><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for t in b.trade %}{{ ui.badge(t, ('tone-' ~ (t|jewel)) if t|jewel else "") }}{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
       {% if b.stores %}<div><dt>{{ ui.icon("building") }}Stores</dt><dd>{{ b.stores }}</dd></div>{% endif %}
       {% if b.price %}<div><dt>{{ ui.icon("target") }}Price</dt><dd>{{ b.price }}</dd></div>{% endif %}
       <div><dt>{{ ui.icon("box") }}With us</dt><dd>{{ b.with_us }}</dd></div>

@@ -15,7 +15,7 @@
     <dl class="profile-rows">
       <div><dt>{{ ui.icon("external") }}Website</dt><dd>{% if trade.site %}<a class="url-pill" href="{{ trade.site }}" target="_blank" rel="noopener noreferrer nofollow"><span>{{ trade.site.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</span></a>{% else %}<span class="muted">Not found</span>{% endif %}</dd></div>
       <div><dt>{{ ui.icon("pin") }}Location</dt><dd>{{ place(c) or "Unknown" }}</dd></div>
-      <div{{ help_tip("report.trade") }}><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for label in trade.labels %}<span class="badge blue">{{ label }}</span>{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
+      <div{{ help_tip("report.trade") }}><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for label in trade.labels %}<span class="badge {{ 'tone-' ~ (label|jewel) if label|jewel }}">{{ label }}</span>{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
       {% if trade.stores %}<div><dt>{{ ui.icon("building") }}Stores</dt><dd>{{ trade.stores }}</dd></div>{% endif %}
       {% if trade.price_tier %}<div><dt>{{ ui.icon("target") }}Price</dt><dd>{{ {"budget": "Budget", "mid": "Mid-range", "luxury": "Luxury"}[trade.price_tier] }}</dd></div>{% endif %}
       <div{{ help_tip("report.with_us") }}><dt>{{ ui.icon("box") }}With us</dt><dd>{% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false), "green") }}{% elif c.segment %}No order yet{% else %}<span class="muted">Not in your records</span>{% endif %}{% if c.segment %}<span class="tiny muted u-block u-mt-1">{{ c.segment }}</span>{% endif %}</dd></div>

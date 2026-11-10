@@ -2,25 +2,25 @@
    same as the old top bar's: Dashboard and Review for leads and admins, Products and the Admin
    group for admins only. #}
 {% import "_ui.html" as ui with context %}
-{% macro item(href, icon_name, label, current, tip=none) -%}
-<a class="sb-item" href="{{ href }}" {% if current %}aria-current="page"{% endif %}{% if tip %}{{ help_tip(tip, place="right") }}{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
+{% macro item(href, icon_name, label, current, tip=none, tone="") -%}
+<a class="sb-item{{ ' tone-' ~ tone if tone }}" href="{{ href }}" {% if current %}aria-current="page"{% endif %}{% if tip %}{{ help_tip(tip, place="right") }}{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
 {%- endmacro %}
 <nav class="sidebar" id="sidebar" aria-label="Main">
   <a class="brand" href="{{ home_for(auth.role) }}">{{ ui.mark() }}<span class="sb-label">Culet</span></a>
   <ul class="sb-list">
     {% if auth.role in ("admin", "lead") %}
-    <li>{{ item("/dashboard", "dashboard", "Dashboard", path.startswith("/dashboard"), "shell.nav_dashboard") }}</li>
+    <li>{{ item("/dashboard", "dashboard", "Dashboard", path.startswith("/dashboard"), "shell.nav_dashboard", "sapphire") }}</li>
     {% endif %}
-    <li>{{ item("/queue", "phone", "Call queue", path.startswith("/queue"), "shell.nav_queue") }}</li>
-    <li>{{ item("/assistant", "message", "Ask Culet", path.startswith("/assistant"), "shell.nav_assistant") }}</li>
-    <li>{{ item("/batches", "list", "Lists", path.startswith("/batches"), "shell.nav_lists") }}</li>
-    <li>{{ item("/customers", "building", "Customers", path.startswith("/customers"), "shell.nav_customers") }}</li>
+    <li>{{ item("/queue", "phone", "Call queue", path.startswith("/queue"), "shell.nav_queue", "emerald") }}</li>
+    <li>{{ item("/assistant", "message", "Ask Culet", path.startswith("/assistant"), "shell.nav_assistant", "amethyst") }}</li>
+    <li>{{ item("/batches", "list", "Lists", path.startswith("/batches"), "shell.nav_lists", "topaz") }}</li>
+    <li>{{ item("/customers", "building", "Customers", path.startswith("/customers"), "shell.nav_customers", "aqua") }}</li>
     {% if auth.role in ("admin", "lead") %}
-    <li>{{ item("/reports", "doc", "Reports", path.startswith("/reports"), "shell.nav_reports") }}</li>
-    <li>{% call item("/review/websites", "inbox", "Review", path.startswith("/review"), "shell.nav_review") %}{% if review_waiting %} <span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span><span class="visually-hidden">, {{ review_waiting }} waiting</span>{% endif %}{% endcall %}</li>
+    <li>{{ item("/reports", "doc", "Reports", path.startswith("/reports"), "shell.nav_reports", "ruby") }}</li>
+    <li>{% call item("/review/websites", "inbox", "Review", path.startswith("/review"), "shell.nav_review", "sapphire") %}{% if review_waiting %} <span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span><span class="visually-hidden">, {{ review_waiting }} waiting</span>{% endif %}{% endcall %}</li>
     {% endif %}
     {% if auth.role == "admin" %}
-    <li>{{ item("/admin/product-profile", "box", "Products", path.startswith("/admin/product-profile"), "shell.nav_products") }}</li>
+    <li>{{ item("/admin/product-profile", "box", "Products", path.startswith("/admin/product-profile"), "shell.nav_products", "emerald") }}</li>
     {% endif %}
   </ul>
   {% if pinned_views %}

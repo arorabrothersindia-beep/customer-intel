@@ -33,29 +33,29 @@
 
 <section class="kpis" aria-label="Key figures">
   <div class="kpi"{{ help_tip("dashboard.kpi_customers") }}>
-    <span class="kpi-label">Customers</span>
+    <span class="kpi-head"><span class="kpi-icon tone-aqua" aria-hidden="true">{{ ui.icon("building") }}</span><span class="kpi-label">Customers</span></span>
     <b class="kpi-value">{{ "{:,}".format(d.customers) }}</b>
     <span class="kpi-note">{% if d.websites.get("confirmed") %}{{ d.websites.get("confirmed") }} with a confirmed website{% else %}In your lists{% endif %}</span>
   </div>
   <div class="kpi"{{ help_tip("dashboard.kpi_ready") }}>
-    <span class="kpi-label">Ready to call</span>
+    <span class="kpi-head"><span class="kpi-icon tone-emerald" aria-hidden="true">{{ ui.icon("phone") }}</span><span class="kpi-label">Ready to call</span></span>
     <b class="kpi-value">{{ "{:,}".format(d.ready) }}</b>
     {% if d.briefings_recent %}<span class="kpi-note up">{{ ui.icon("arrow-up-right") }}{{ d.briefings_recent }} briefing{{ "s" if d.briefings_recent != 1 }} {{ when }}</span>
     {% else %}<span class="kpi-note">Briefings written</span>{% endif %}
   </div>
   {% set cw = d.calls_recent %}{% set calls_n = cw.values()|sum %}
   <a class="kpi"{{ help_tip("dashboard.kpi_calls") }} href="/queue">
-    <span class="kpi-label">Calls {{ when }}</span>
+    <span class="kpi-head"><span class="kpi-icon tone-amethyst" aria-hidden="true">{{ ui.icon("check-circle") }}</span><span class="kpi-label">Calls {{ when }}</span></span>
     <b class="kpi-value">{{ calls_n }}</b>
     <span class="kpi-note">{% if calls_n %}{{ cw.get("reached", 0) + cw.get("meeting", 0) }} spoke with them<span class="sep">, </span>{{ cw.get("meeting", 0) }} meeting{{ "s" if cw.get("meeting", 0) != 1 }}{% else %}Log outcomes in call mode{% endif %}</span>
   </a>
   <a class="kpi"{{ help_tip("dashboard.kpi_waiting") }} href="/review/websites">
-    <span class="kpi-label">Waiting on you</span>
+    <span class="kpi-head"><span class="kpi-icon tone-sapphire" aria-hidden="true">{{ ui.icon("inbox") }}</span><span class="kpi-label">Waiting on you</span></span>
     <b class="kpi-value">{{ d.waiting }}</b>
     <span class="kpi-note">{{ "Websites and profiles to check" if d.waiting else "All websites and profiles decided" }}</span>
   </a>
   <div class="kpi"{{ help_tip("dashboard.kpi_spend") }}>
-    <span class="kpi-label">Spent this month</span>
+    <span class="kpi-head"><span class="kpi-icon tone-topaz" aria-hidden="true">{{ ui.icon("chart") }}</span><span class="kpi-label">Spent this month</span></span>
     <b class="kpi-value">{{ (d.spent)|inr(2) }}</b>
     {% if d.budget > 0 %}
     <span class="meter {{ 'warning' if d.budget_pct >= 80 }}" role="img" aria-label="{{ '%.1f'|format(d.budget_pct) }}% of the budget used"><i style="width: {{ [d.budget_pct, 100]|min|round(1) }}%"></i></span>

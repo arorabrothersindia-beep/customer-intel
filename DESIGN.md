@@ -11,6 +11,12 @@ screens share it. Change it on purpose; this file is the rule.
 - Signature: the fit score is a cut stone (`ui.gem`): an octagon with a darker girdle and a
   lighter table, sapphire for 70 and up, platinum for 40 to 69, pale below. The one bold
   element; everything around it stays quiet.
+- Jewel accents (D94): six gemstones carry meaning, never decoration. Sections: Dashboard and
+  Review sapphire, Call queue and Products emerald, Ask Culet amethyst, Lists topaz, Customers
+  aqua, Reports ruby (sidebar icons and the matching dashboard figure tiles). Trade topics a
+  customer sells: Lab-grown emerald, Natural diamonds sapphire, Loose diamonds aqua, Bridal
+  ruby, Fine jewellery amethyst, Watches topaz (`TRADE_TONES`, the `jewel` filter); how they
+  sell (Wholesale, Retail, Trade terms) stays plain. Status keeps green, amber and red.
 
 ## Tokens
 `app/static/app.css` `:root` is the source of truth. No colour, font or radius is written
@@ -30,6 +36,8 @@ anywhere else: not in rules, not in inline styles, not in scripts. The roles:
   cards; pills fully round; 1px borders; panels carry the faint `--shadow-card` that sets them
   on the canvas, menus, dialogs and the palette `--shadow-overlay`.
 - Gems: `--gem-{hi,mid,lo}` (table), `-edge` (girdle) and `-ink` (the number).
+- Jewels: `--{sapphire,emerald,amethyst,aqua,ruby,topaz}` (icons), `-tint` (tiles, chips) and
+  `-ink` (text on the tint); a `.tone-<gem>` class sets `--tone`, `--tone-tint`, `--tone-ink`.
 
 ## Controls
 - Primary: `.btn` (blue fill), one per screen. Dialogs count as their own screen.

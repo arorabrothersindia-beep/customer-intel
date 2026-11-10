@@ -78,7 +78,7 @@
   <span class="small muted">Trade</span>
   {% for key, label in cp.trade_topics.items() %}{% set on = key in cp.trade %}{% set n = cp.trade_counts[key] %}
   {% if on or n %}{% set toggled = (cp.trade|reject("equalto", key)|list) if on else ((cp.trade|list) + [key]) %}
-  <a class="trade-chip" href="{{ cp.link(trade=toggled, page=1) }}"{% if on %} aria-current="true"{% endif %}>{% if on %}{{ ui.icon("check") }}{% endif %}{{ label }} <span class="count">{{ "{:,}".format(n) }}</span>{% if on %}<span class="visually-hidden"> (on, select to remove)</span>{% endif %}</a>
+  <a class="trade-chip{{ ' tone-' ~ (key|jewel) if key|jewel }}" href="{{ cp.link(trade=toggled, page=1) }}"{% if on %} aria-current="true"{% endif %}>{% if on %}{{ ui.icon("check") }}{% endif %}{{ label }} <span class="count">{{ "{:,}".format(n) }}</span>{% if on %}<span class="visually-hidden"> (on, select to remove)</span>{% endif %}</a>
   {% endif %}{% endfor %}
   {% if cp.trade %}<a class="chip-link trade-clear" href="{{ cp.link(trade=[], page=1) }}">{{ cp.trade|length }} selected<span class="sep">, </span>Clear</a>{% endif %}
 </div>

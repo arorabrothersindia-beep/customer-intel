@@ -6,8 +6,9 @@ import datetime as dt
 import pytest
 
 from app.fmt import inr, local
+from app.research.jewelry import TRADE_TONES, TRADE_TOPICS
 from app.social.urls import platform_name
-from app.web.deps import day, place, readable
+from app.web.deps import day, jewel, place, readable
 
 
 @pytest.mark.parametrize(
@@ -74,3 +75,13 @@ def test_place_tidies_erp_capitals() -> None:
     assert place(Row("LONDON", None, "GB")) == "London, GB"
     assert place(Row("McAllen", "TX", "US")) == "McAllen, TX"
     assert place(Row(None, None, "US")) == "US"
+
+
+def test_trade_topics_get_a_gemstone_by_key_or_label_and_how_they_sell_gets_none() -> None:
+    assert jewel("bridal") == jewel("Bridal") == "ruby"
+    assert jewel("Lab-grown") == "emerald"
+    for plain in ("wholesale", "Retail", "Trade terms", "", None, "Something else"):
+        assert jewel(plain) == "", plain
+    assert set(TRADE_TONES) <= set(TRADE_TOPICS)
+    # Each product topic has its own colour, so two chips side by side never match.
+    assert len(set(TRADE_TONES.values())) == len(TRADE_TONES)

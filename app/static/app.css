@@ -41,6 +41,14 @@
   --blue: var(--accent);
   --blue-hover: var(--accent-hover);
   --blue-tint: #e8edfb;
+  /* Jewel accents (D94): one gemstone per meaning. The solid marks icons, the tint fills a
+     tile or chip, the ink is text on that tint (AA). Status colours stay green, amber, red. */
+  --sapphire: #2340b0;  --sapphire-tint: #e4eafc; --sapphire-ink: #1b3290;
+  --emerald: #11865f;   --emerald-tint: #dff3ea;  --emerald-ink: #0b6046;
+  --amethyst: #7b45c8;  --amethyst-tint: #eee6fb; --amethyst-ink: #5b2e9e;
+  --aqua: #1a8a96;      --aqua-tint: #ddf3f5;     --aqua-ink: #0e5f69;
+  --ruby: #b8235a;      --ruby-tint: #fbe4ee;     --ruby-ink: #9a1b4a;
+  --topaz: #b07709;     --topaz-tint: #fcefd6;    --topaz-ink: #7a4e05;
   /* Fit score gems (D93): a cut stone per band, the strongest fits in sapphire. */
   /* edge = the girdle, table = the flat top facet. */
   --gem-hi-edge: #b9c7f3; --gem-hi: #e4eafc; --gem-hi-ink: #1b3290;
@@ -695,6 +703,20 @@ kbd { font: 12px/1 var(--mono); padding: 2px 4px; border: 1px solid var(--hairli
 .gem.lo { background: var(--gem-lo-edge); color: var(--gem-lo-ink); }
 .gem.lo::before { background: var(--gem-lo); }
 .gem.sm { width: 28px; height: 28px; font-size: 12px; }
+
+/* Jewel tones (D94): a class sets the three shades; the rules below decide where they show. */
+.tone-sapphire { --tone: var(--sapphire); --tone-tint: var(--sapphire-tint); --tone-ink: var(--sapphire-ink); }
+.tone-emerald { --tone: var(--emerald); --tone-tint: var(--emerald-tint); --tone-ink: var(--emerald-ink); }
+.tone-amethyst { --tone: var(--amethyst); --tone-tint: var(--amethyst-tint); --tone-ink: var(--amethyst-ink); }
+.tone-aqua { --tone: var(--aqua); --tone-tint: var(--aqua-tint); --tone-ink: var(--aqua-ink); }
+.tone-ruby { --tone: var(--ruby); --tone-tint: var(--ruby-tint); --tone-ink: var(--ruby-ink); }
+.tone-topaz { --tone: var(--topaz); --tone-tint: var(--topaz-tint); --tone-ink: var(--topaz-ink); }
+.badge[class*="tone-"] { background: var(--tone-tint); color: var(--tone-ink); }
+/* A figure's icon tile on the dashboard. */
+.kpi-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px;
+            background: var(--tone-tint, var(--selected)); color: var(--tone-ink, var(--ink-2)); }
+.kpi-icon .icon { font-size: 17px; }
+.kpi-head { display: flex; align-items: center; gap: 10px; }
 .gem.sm::before { inset: 2.5px; }
 /* Source tag: a small numbered link to the fact a line rests on. */
 .src { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; margin-left: 8px;
@@ -1068,7 +1090,8 @@ details.answer p { margin: 8px 0 0; color: var(--ink-2); }
                           grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 }
 .kpi { display: flex; flex-direction: column; gap: 8px; padding: var(--s5); background: var(--surface);
-       border: 1px solid var(--border); border-radius: var(--radius); color: var(--ink); min-width: 0; }
+       border: 1px solid var(--border); border-radius: var(--radius-panel); color: var(--ink); min-width: 0;
+       box-shadow: var(--shadow-card); }
 a.kpi { transition: border-color var(--dur) var(--ease); }
 a.kpi:hover { border-color: var(--border-strong); color: var(--ink); text-decoration: none; }
 .kpi-label { font-size: 13px; color: var(--ink-2); }
@@ -1255,6 +1278,11 @@ a.kpi:hover { border-color: var(--border-strong); color: var(--ink); text-decora
 .trade-chip .icon { font-size: 14px; }
 .trade-chip[aria-current] { background: var(--blue-tint); border-color: var(--accent); color: var(--accent-ink); }
 .trade-chip[aria-current] .count { color: var(--accent-ink); }
+/* What a customer sells has its gemstone; how they sell (wholesale, retail, terms) stays plain. */
+.trade-chip[class*="tone-"] { background: var(--tone-tint); border-color: transparent; color: var(--tone-ink); }
+.trade-chip[class*="tone-"] .count { color: var(--tone-ink); opacity: 1; }
+.trade-chip[class*="tone-"]:hover { border-color: var(--tone); color: var(--tone-ink); }
+.trade-chip[class*="tone-"][aria-current] { border-color: var(--tone); box-shadow: inset 0 0 0 1px var(--tone); }
 .trade-clear { min-height: 32px; }
 @media (prefers-reduced-motion: reduce) { .trade-chip { transition: none; } .trade-chip:active { transform: none; } }
 
