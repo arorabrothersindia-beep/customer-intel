@@ -71,10 +71,15 @@
 <span class="quality" title="Data quality {{ score }} of 100"><span class="meter {{ 'green' if score >= 70 else '' }}"><i style="width: {{ score }}%"></i></span><span class="small">{{ score }}</span></span>
 {%- endmacro %}
 
-{# Fit score (priority, 0-100) as a number and a bar; "Not scored" before it is scored. #}
+{# A fit score cut as a gem (D93): sapphire for 70 and up, platinum for 40 to 69, pale below. #}
+{% macro gem(score, size="") -%}
+<span class="gem {{ 'hi' if score >= 70 else ('lo' if score < 40 else 'mid') }}{{ ' ' ~ size if size }}">{{ score }}</span>
+{%- endmacro %}
+
+{# Fit score (priority, 0-100) as a gem; "Not scored" before it is scored. #}
 {% macro fit(score) -%}
 {% if score is none %}<span class="fit none"><span class="small muted">Not scored</span></span>
-{% else %}<span class="fit" title="Fit {{ score }} of 100"><b>{{ score }}</b><span class="bar" aria-hidden="true"><i style="width: {{ score }}%"></i></span></span>{% endif %}
+{% else %}<span class="fit" title="Fit {{ score }} of 100">{{ gem(score) }}</span>{% endif %}
 {%- endmacro %}
 
 {# The reasons behind a fit score, strongest first, as a short sentence. "Has never ordered"

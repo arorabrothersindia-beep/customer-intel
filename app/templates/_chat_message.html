@@ -33,7 +33,7 @@
           <span class="small muted">{{ x.place or "Location unknown" }}{% if x.website %}<span class="sep">, </span>{{ x.website.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}{% endif %}</span>
           <span class="chips u-mt-1"{{ help_tip("assistant.match_reasons") if loop.first else "" }}>{% for r in x.reasons %}{{ ui.badge(r, "blue") }}{% endfor %}{% if x.researched %}{{ ui.badge("Briefing ready", "green") }}{% else %}{{ ui.badge("Not researched yet") }}{% endif %}</span>
         </span>
-        {% if x.fit is not none %}<span class="fit-chip num" title="Fit {{ x.fit }} of 100">{{ x.fit }}</span>{% endif %}
+        {% if x.fit is not none %}<span title="Fit {{ x.fit }} of 100">{{ ui.gem(x.fit, "sm") }}</span>{% endif %}
         {% if not chosen %}
         <form method="post" action="/assistant/{{ thread.id }}/pick" data-chat-post>{{ ui.csrf() }}<input type="hidden" name="choice" value="{{ x.id }}"><button class="btn small"{{ help_tip("assistant.pick") if loop.first else "" }}>This one</button></form>
         {% endif %}
@@ -74,7 +74,7 @@
   <div class="card chat-card profile-chat"{{ help_tip("assistant.profile") }}>
     <div class="row u-justify-between u-items-start u-gap-3">
       <span><b class="u-block">{{ b.name }}</b><span class="small muted">{{ b.place or "Location unknown" }}{% if b.segment %}<span class="sep">, </span>{{ b.segment }}{% endif %}</span></span>
-      {% if b.fit is not none %}<span class="fit-chip num" title="Fit {{ b.fit }} of 100">Fit {{ b.fit }}</span>{% endif %}
+      {% if b.fit is not none %}<span class="fit-with" title="Fit {{ b.fit }} of 100"><span class="tiny muted">Fit</span>{{ ui.gem(b.fit) }}</span>{% endif %}
     </div>
     {% if b.summary %}<p class="small">{{ b.summary }}</p>{% endif %}
     <dl class="profile-rows">

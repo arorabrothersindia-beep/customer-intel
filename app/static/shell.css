@@ -10,7 +10,7 @@
 .sidebar {
   position: sticky; top: 0; height: 100vh; overflow-y: auto; overflow-x: hidden;
   display: flex; flex-direction: column; gap: 2px; padding: 12px 12px;
-  background: var(--surface); border-right: 1px solid var(--border); scrollbar-width: thin;
+  background: var(--bg); border-right: 1px solid var(--border); scrollbar-width: thin;
 }
 .sidebar .brand { height: 40px; margin: 0 0 12px; padding: 0 8px; gap: 12px; font-size: 14px; white-space: nowrap;
                   color: var(--ink); }
@@ -23,9 +23,11 @@
   transition: background-color var(--dur) var(--ease);
 }
 .sb-item .icon { font-size: 18px; color: var(--ink-2); }
-.sb-item:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
-.sb-item[aria-current="page"] { background: var(--selected); font-weight: 500; }
-.sb-item[aria-current="page"] .icon { color: var(--ink); }
+.sb-item:hover { background: var(--hover-canvas); color: var(--ink); text-decoration: none; }
+/* The current page: a white tab lifted off the canvas, with a sapphire edge and icon (D93). */
+.sb-item[aria-current="page"] { background: var(--surface); font-weight: 500;
+                                box-shadow: inset 2px 0 0 var(--accent), var(--shadow-tab); }
+.sb-item[aria-current="page"] .icon { color: var(--accent); }
 .sb-item .navcount { margin-left: auto; }
 .sb-label { overflow: hidden; text-overflow: ellipsis; }
 .sb-group > summary {
@@ -59,7 +61,7 @@
 .topbar {
   position: sticky; top: 0; z-index: 50; height: var(--nav-h);
   display: flex; align-items: center; gap: 12px; padding: 0 var(--s7);
-  background: var(--surface); border-bottom: 1px solid var(--border);
+  background: var(--bg); border-bottom: 1px solid var(--border);
 }
 /* Breadcrumb (D76): an icon per place, chevrons between, the current page darker. Links
    shrink before the current page does; every label ends in "…" rather than wrapping. */

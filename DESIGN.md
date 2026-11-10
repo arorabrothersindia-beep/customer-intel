@@ -1,17 +1,22 @@
 # Design: Culet
 
-The locked system (D68, D72). Every new screen and every Hallmark run reads this first, and
+The locked system (D68, D72; platinum and sapphire since D93). Every new screen and every Hallmark run reads this first, and
 screens share it. Change it on purpose; this file is the rule.
 
 ## System
 - Genre: modern-minimal, app screens only (no marketing pages, no hero).
 - Shell: left sidebar (collapses to icons, a drawer below 900px) and a 56px top bar.
-- Look: white first, charcoal type, grey hairlines, one restrained blue for the main action.
+- Look: platinum and sapphire. White panels rest on a cool platinum canvas (the sidebar and
+  top bar sit on the canvas too), navy ink, cool hairlines, one sapphire for the main action.
+- Signature: the fit score is a cut stone (`ui.gem`): an octagon with a darker girdle and a
+  lighter table, sapphire for 70 and up, platinum for 40 to 69, pale below. The one bold
+  element; everything around it stays quiet.
 
 ## Tokens
 `app/static/app.css` `:root` is the source of truth. No colour, font or radius is written
 anywhere else: not in rules, not in inline styles, not in scripts. The roles:
-- Surfaces: `--bg`, `--surface` (white), `--hover`, `--selected`; lines `--border`,
+- Surfaces: `--bg` (platinum canvas), `--surface` (white panels), `--hover`, `--selected`,
+  `--hover-canvas` (hover on the canvas); lines `--border`,
   `--border-subtle`, `--border-strong` (hover).
 - Text: `--ink` (primary), `--ink-2` (secondary), `--ink-3` (muted, still read),
   `--ink-4` (placeholders and disabled only); `--on-ink` on any filled background.
@@ -21,8 +26,10 @@ anywhere else: not in rules, not in inline styles, not in scripts. The roles:
   shades (`--green`, `--orange`, `--red`) and the `-strong` / `-edge` pairs on notices.
 - Type: Geist (`--font`), Geist Mono for codes and IDs only; 14px body, 12.5px labels.
 - Space: 4px steps, `--s1` (4) to `--s10` (40). Paddings, margins and gaps stay on the scale.
-- Shape: `--radius` 10px; pills fully round; 1px borders; no shadow on cards, one soft
-  shadow (`--shadow-overlay`) on menus, dialogs and the palette.
+- Shape: `--radius` 8px for controls, `--radius-panel` 12px for panels, tables, lists and stat
+  cards; pills fully round; 1px borders; panels carry the faint `--shadow-card` that sets them
+  on the canvas, menus, dialogs and the palette `--shadow-overlay`.
+- Gems: `--gem-{hi,mid,lo}` (table), `-edge` (girdle) and `-ink` (the number).
 
 ## Controls
 - Primary: `.btn` (blue fill), one per screen. Dialogs count as their own screen.

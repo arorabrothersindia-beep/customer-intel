@@ -36,7 +36,7 @@
     <p class="rail-title">{{ batch.file_name if batch else "List" }}<span class="sep">, </span>{{ around.total }} ready</p>
     {% for r in around.rail %}
     <a href="/customers/{{ r.id }}/report" {% if r.id == c.id %}aria-current="page"{% endif %}>
-      <span class="n">{{ r.priority_score if r.priority_score is not none else "" }}</span>
+      {% if r.priority_score is not none %}<span title="Fit {{ r.priority_score }} of 100">{{ ui.gem(r.priority_score, "sm") }}</span>{% else %}<span class="n"></span>{% endif %}
       <span class="who"><b>{{ r.company_name or "(no company name)" }}</b><span>{{ place(r) or "Location unknown" }}</span></span>
     </a>
     {% endfor %}
