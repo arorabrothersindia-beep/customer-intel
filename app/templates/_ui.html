@@ -8,6 +8,14 @@
 <span class="mark-box"><svg aria-hidden="true"><use href="#i-gem"/></svg></span>
 {%- endmacro %}
 
+{# The signature stone (D95): a brilliant cut in CSS 3D, 8 crown facets, 8 pavilion facets and
+   the table. Decorative; it turns slowly and stops for reduced motion. #}
+{% macro stone() -%}
+<div class="stone-stage" aria-hidden="true"><span class="stone-glow"></span><div class="stone">
+{%- for _ in range(8) %}<i class="c"></i>{% endfor %}{% for _ in range(8) %}<i class="p"></i>{% endfor %}<i class="t"></i>
+</div></div>
+{%- endmacro %}
+
 {% macro csrf() -%}
 <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
 {%- endmacro %}

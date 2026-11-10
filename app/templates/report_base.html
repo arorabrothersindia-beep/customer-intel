@@ -4,21 +4,28 @@
   <meta charset="utf-8">
   <title>{% block title %}Report{% endblock %}</title>
   <style>
-    /* Print palette: the app's own tokens (D72), tuned for paper. */
-    :root { --ink: #171717; --ink-2: #555a63; --ink-3: #3b4352; --line: #dddddd; --line-soft: #e5e7eb; --accent: #3e6ae1;
-            --tint: #eef1f6; --warn-tint: #fff3dc; --warn: #8a5a00; --ok-tint: #e3f5ea; --ok: #1e7a50; --bad-tint: #fde8e6; --bad: #b33a3a; }
+    /* Print palette: platinum and sapphire with jewel accents (D93, D94), tuned for paper. The page
+       stays white; navy ink, cool hairlines, sapphire links and a sapphire rule under the header.
+       Products are emerald, as in the sidebar; verified, inferred and stale keep green, amber, red. */
+    :root { --ink: #0e1a2e; --ink-2: #546072; --ink-3: #3e4a5e; --line: #dfe4eb; --line-soft: #edf0f4;
+            --accent: #2340b0; --accent-ink: #1b3290; --tint: #eef1f5;
+            --emerald-tint: #dff3ea; --emerald-ink: #0b6046;
+            --warn-tint: #fbf3e4; --warn: #8a5a00; --ok-tint: #eaf6f0; --ok: #1e7a50; --bad-tint: #fbecec; --bad: #b33a3a; }
     @page { size: A4; margin: 18mm 16mm; @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt; } }
     body { font: 10pt/1.45 "DejaVu Sans", Arial, sans-serif; color: var(--ink); }
     h1 { font-size: 18pt; margin: 0 0 4pt; } h2 { font-size: 12.5pt; margin: 16pt 0 6pt; border-bottom: 1px solid var(--line); padding-bottom: 2pt; }
     h3 { font-size: 10.5pt; margin: 10pt 0 4pt; }
     a { color: var(--accent); text-decoration: none; }
     .muted { color: var(--ink-2); } .small { font-size: 8.5pt; }
-    .pill { display: inline-block; padding: 0 5pt; border-radius: 6pt; font-size: 8pt; background: var(--tint); }
+    .report-head { border-bottom: 2pt solid var(--accent); padding-bottom: 6pt; margin-bottom: 4pt; }
+    .pill { display: inline-block; padding: 0 5pt; border-radius: 6pt; font-size: 8pt; background: var(--tint); color: var(--ink-3); }
+    .pill.product { background: var(--emerald-tint); color: var(--emerald-ink); }
+    sup a, .num { color: var(--accent-ink); }
     .pill.warning { background: var(--warn-tint); color: var(--warn); } .pill.ready { background: var(--ok-tint); color: var(--ok); }
     .pill.blocker { background: var(--bad-tint); color: var(--bad); }
     table { width: 100%; border-collapse: collapse; font-size: 8.5pt; } th, td { text-align: left; padding: 3pt; border-bottom: 1px solid var(--line-soft); }
     .ev { font-size: 8.5pt; color: var(--ink-3); margin: 2pt 0 0 14pt; }
-    .num { color: var(--ink-2); } sup a { font-size: 7pt; }
+    sup a { font-size: 7pt; }
     .sep { display: inline-block; width: 1px; height: 8pt; margin: 0 5pt; font-size: 0; background: var(--line); }
     li { margin-bottom: 4pt; } dt { font-weight: bold; margin-top: 6pt; } dd { margin: 2pt 0 0 12pt; }
     section { page-break-inside: auto; } h2, h3 { page-break-after: avoid; }

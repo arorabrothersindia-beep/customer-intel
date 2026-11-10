@@ -54,6 +54,17 @@
   --gem-hi-edge: #b9c7f3; --gem-hi: #e4eafc; --gem-hi-ink: #1b3290;
   --gem-mid-edge: #cdd4df; --gem-mid: #eef1f5; --gem-mid-ink: #34405a;
   --gem-lo-edge: #e1e5eb; --gem-lo: #f6f7f9; --gem-lo-ink: #5f6b7d;
+  /* The signature stone (D95): pale crown, sapphire pavilion, a lit table. */
+  --stone-crown: linear-gradient(180deg, #f4f7ff, #aebdf0);
+  --stone-crown-lit: linear-gradient(180deg, #ffffff, #c9d4f7);
+  --stone-pavilion: linear-gradient(180deg, #4d66c9, #142a7e);
+  --stone-pavilion-lit: linear-gradient(180deg, #7b8fdc, #2340b0);
+  --stone-table: linear-gradient(135deg, #ffffff 10%, #dfe6fb 45%, #b9c7f3 90%);
+  --stone-shadow: rgba(35, 64, 176, 0.22);
+  /* Depth (D95): a figure card lifted toward the pointer, and the light that follows it. */
+  --shadow-lift: 0 14px 30px rgba(14, 26, 46, 0.10), 0 2px 6px rgba(14, 26, 46, 0.06);
+  --sheen: rgba(35, 64, 176, 0.07);  /* a faint sapphire glow under the pointer */
+  --glint: rgba(255, 255, 255, 0.7);
   --link: var(--accent);
   --success: #269b65;
   --warning: #d99a27;
@@ -585,6 +596,34 @@ details.disclosure[open] > .disclosure-body { animation: rise 260ms var(--ease);
 .auth-box .btn { width: 100%; margin-top: 8px; }
 .auth-box .alt { margin-top: 24px; font-size: 14px; }
 
+/* The signature stone (D95): a sapphire brilliant cut in CSS 3D, turning once every 16 s on the
+   sign-in page. Girdle radius 60px (apothem 55.43px, facet 46px wide); crown 24px high with a
+   55% table, pavilion 62px deep. Facets take their place from --k; the light is in the colours. */
+.auth-box .stone-stage + .brand { margin-top: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+.stone-stage { position: relative; width: 150px; height: 150px; margin: -12px auto 4px; display: grid; place-items: center;
+               perspective: 700px; }
+.stone { position: relative; width: 0; height: 0; transform-style: preserve-3d; transform: rotateX(-22deg);
+         animation: stone-turn 16s linear infinite; }
+@keyframes stone-turn { to { transform: rotateX(-22deg) rotateY(360deg); } }
+.stone i { position: absolute; left: 0; top: 0; display: block; backface-visibility: visible; }
+.stone i:nth-child(8n+1) { --k: 0; } .stone i:nth-child(8n+2) { --k: 1; } .stone i:nth-child(8n+3) { --k: 2; }
+.stone i:nth-child(8n+4) { --k: 3; } .stone i:nth-child(8n+5) { --k: 4; } .stone i:nth-child(8n+6) { --k: 5; }
+.stone i:nth-child(8n+7) { --k: 6; } .stone i:nth-child(8n+8) { --k: 7; }
+.stone .c { width: 46px; height: 35px; margin: -35px 0 0 -23px; transform-origin: 50% 100%; opacity: .92;
+            clip-path: polygon(0 100%, 100% 100%, 77.5% 0, 22.5% 0); background: var(--stone-crown);
+            transform: rotateY(calc(var(--k) * 45deg)) translateZ(55.43px) rotateX(46.1deg); }
+.stone .c:nth-child(odd) { background: var(--stone-crown-lit); }
+.stone .p { width: 46px; height: 83px; margin: 0 0 0 -23px; transform-origin: 50% 0; opacity: .94;
+            clip-path: polygon(0 0, 100% 0, 50% 100%); background: var(--stone-pavilion);
+            transform: rotateY(calc(var(--k) * 45deg)) translateZ(55.43px) rotateX(-41.8deg); }
+.stone .p:nth-child(even) { background: var(--stone-pavilion-lit); }
+.stone .t { width: 61px; height: 61px; margin: -30.5px 0 0 -30.5px; background: var(--stone-table);
+            clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%);
+            transform: translateY(-24px) rotateX(90deg); }
+.stone-glow { position: absolute; left: 15px; top: 128px; width: 120px; height: 18px; border-radius: 50%;
+              background: radial-gradient(closest-side, var(--stone-shadow), transparent); }
+@media (prefers-reduced-motion: reduce) { .stone { animation: none; } }
+
 /* ---------- Report ---------- */
 .report-hero { text-align: center; padding: 24px 0 8px; }
 .report-hero .meta { margin-top: 16px; color: var(--ink-2); font-size: 15px; }
@@ -703,6 +742,28 @@ kbd { font: 12px/1 var(--mono); padding: 2px 4px; border: 1px solid var(--hairli
 .gem.lo { background: var(--gem-lo-edge); color: var(--gem-lo-ink); }
 .gem.lo::before { background: var(--gem-lo); }
 .gem.sm { width: 28px; height: 28px; font-size: 12px; }
+/* Depth (D95): when its row is hovered, a fit gem turns once and a glint crosses it. Mouse only. */
+.gem::after { content: ""; position: absolute; inset: 0; transform: translateX(-120%); pointer-events: none;
+              background: linear-gradient(110deg, transparent 30%, var(--glint) 50%, transparent 70%); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .gem { transition: transform 600ms var(--ease); }
+  :is(tr, li, a):hover .gem { transform: perspective(200px) rotateY(180deg) rotateY(180deg) scale(1.06); }
+  :is(tr, li, a):hover .gem::after { animation: gem-glint 900ms var(--ease); }
+}
+@keyframes gem-glint { to { transform: translateX(120%); } }
+
+/* Depth (D95): figure cards (.kpi, .stat) tilt a few degrees toward the mouse and lift, with a
+   soft light under the pointer. app.js sets --rx, --ry, --mx, --my and .is-tilting. */
+.js :is(.kpi, .stat) { position: relative; isolation: isolate; overflow: hidden;
+                       transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+                       transition: transform 400ms var(--ease), box-shadow 400ms var(--ease), border-color var(--dur) var(--ease); }
+/* The light sits under the text (z-index -1 inside the card's own layer), so figures stay crisp. */
+.js :is(.kpi, .stat)::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0;
+                              transition: opacity 300ms var(--ease);
+                              background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), var(--sheen), transparent 60%); }
+.js :is(.kpi, .stat).is-tilting { box-shadow: var(--shadow-lift); transition: transform 80ms linear, box-shadow 200ms var(--ease); }
+.js :is(.kpi, .stat).is-tilting::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .js :is(.kpi, .stat) { transform: none; } .js :is(.kpi, .stat)::after { display: none; } }
 
 /* Jewel tones (D94): a class sets the three shades; the rules below decide where they show. */
 .tone-sapphire { --tone: var(--sapphire); --tone-tint: var(--sapphire-tint); --tone-ink: var(--sapphire-ink); }

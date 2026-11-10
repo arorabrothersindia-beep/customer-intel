@@ -54,8 +54,13 @@ anywhere else: not in rules, not in inline styles, not in scripts. The roles:
 - Never an invented number. A figure on screen comes from the database.
 
 ## Motion
-- Still. Colour and background changes take 150ms; nothing animates width, height, top,
-  left or margin; no entrance animations on page load. Reduced motion ends everything at once.
+- Still, with three deliberate exceptions for depth (D95). Colour and background changes take
+  150ms; nothing animates width, height, top, left or margin; no entrance animations on page
+  load. Reduced motion ends everything at once.
+- The exceptions: the signature stone (`ui.stone`, a CSS 3D brilliant cut) turns once every
+  16 s on the sign-in page only; figure cards (`.kpi`, `.stat`) tilt up to 3.5° toward the
+  mouse and lift, with a soft light under the pointer; a fit gem turns once and a glint crosses
+  it when its row is hovered. Mouse only. Tables, lists and reading panels never move.
 
 ## States
 Every region that loads data draws its empty state (what belongs here and the one action
@@ -64,3 +69,6 @@ undo.
 
 ## Exports
 The tokens in `app/static/app.css` (app) and `app/templates/report_base.html` (PDF palette).
+The PDF follows the app on white paper: navy ink, cool hairlines, sapphire links and citations,
+a sapphire rule under the header, emerald product tags; verified, inferred and stale keep
+green, amber and red.

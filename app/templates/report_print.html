@@ -48,7 +48,7 @@
   {% if v.opportunities %}
   <ol class="opps">
   {% for o in v.opportunities %}
-    <li><b>{{ o.title }}</b> <span class="pill">{{ o.product_name }} ({{ o.product_ref }})</span>
+    <li><b>{{ o.title }}</b> <span class="pill product">{{ o.product_name }} ({{ o.product_ref }})</span>
       {% if o.inferred %}<span class="pill warning">inferred</span>{% endif %}
       <p>{{ o.rationale }}{{ refs(o.refs) }}</p></li>
   {% endfor %}

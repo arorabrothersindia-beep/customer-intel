@@ -1037,4 +1037,32 @@
     });
     apply();
   });
+
+  // Depth (D95): figure cards tilt a few degrees toward the mouse, with a light under the pointer.
+  // Mouse only, and never for reduced motion; the CSS does the drawing.
+  const TILT = ".kpi, .stat";
+  const MAX_TILT = 3.5; // degrees at the card's edge
+  const stillness = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const settle = (card) => {
+    card.classList.remove("is-tilting");
+    card.style.setProperty("--rx", "0deg");
+    card.style.setProperty("--ry", "0deg");
+  };
+  document.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || stillness.matches) return;
+    const card = event.target instanceof Element ? event.target.closest(TILT) : null;
+    if (!card) return;
+    const box = card.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width;
+    const y = (event.clientY - box.top) / box.height;
+    card.classList.add("is-tilting");
+    card.style.setProperty("--ry", ((x - 0.5) * 2 * MAX_TILT).toFixed(2) + "deg");
+    card.style.setProperty("--rx", ((0.5 - y) * 2 * MAX_TILT).toFixed(2) + "deg");
+    card.style.setProperty("--mx", (x * 100).toFixed(1) + "%");
+    card.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+  }, { passive: true });
+  document.addEventListener("pointerout", (event) => {
+    const card = event.target instanceof Element ? event.target.closest(TILT) : null;
+    if (card && !card.contains(event.relatedTarget)) settle(card);
+  });
 })();
