@@ -337,7 +337,7 @@ def score_page(
         final_host == h or final_host.endswith("." + h) for h in PARKING_HOSTS
     )
     signals: dict[str, Any] = {"final_host": final_host, "source": source}
-    if page.redirects and _registrable(final_host) != _registrable(_host(page.url)):
+    if page.redirects and registrable(final_host) != registrable(_host(page.url)):
         signals["redirected_from"] = _host(page.url)
     if parked:
         signals["parked"] = True
@@ -369,7 +369,7 @@ def score_page(
         text_score = 1.0 if phrase_hit else token_share / len(words)
     else:
         text_score = 0.0
-    label = _compact(_registrable(final_host).split(".")[0])
+    label = _compact(registrable(final_host).split(".")[0])
     domain_score = (
         fuzz.partial_ratio(label, _compact(key)) / 100 if key and len(label) >= 4 else 0.0
     )
@@ -568,7 +568,8 @@ _TWO_PART_SUFFIXES = ("co.uk", "org.uk", "ltd.uk", "plc.uk", "me.uk", "co.in", "
                       "com.cy")  # fmt: skip
 
 
-def _registrable(host: str) -> str:
+def registrable(host: str) -> str:
+    """The part of a host a business registers: shop.acme.co.uk -> acme.co.uk."""
     parts = host.split(".")
     if len(parts) >= 3 and ".".join(parts[-2:]) in _TWO_PART_SUFFIXES:
         return ".".join(parts[-3:])

@@ -52,6 +52,8 @@ ignore = []
 # Tests use fixed fake passwords, query a fixed list of table names, and list 0.0.0.0 as
 # an address the crawler must block.
 "tests/**" = ["S101", "S104", "S105", "S106", "S608"]
+# The chat benchmark's labelled cases read best one case per line.
+"tests/eval/chat_eval.py" = ["E501"]
 
 # pyright instead of mypy: mypy 2.x needs a compiled runtime (librt) that Smart App Control
 # blocks on the dev machine; pyright runs on the signed node.exe.

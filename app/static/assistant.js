@@ -58,6 +58,8 @@
       if (suggestions) suggestions.hidden = false;
     }
     setStage(data.stage);
+    const notice = root.querySelector("[data-worker-notice]");
+    if (notice && "worker_down" in data) notice.hidden = !data.worker_down;
     if ((data.messages || []).length && follow) toBottom();
     if (data.waiting) schedule(); else stop();
   }
@@ -101,7 +103,7 @@
     if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-chat-post")) return;
     event.preventDefault();
     if (busy) return;
-    const body = new FormData(form);
+    const body = new FormData(form, event.submitter);  // keeps the pressed button's value
     body.set("after", lastId());
     if (form === composer && !String(body.get("question") || "").trim()) return;
     busy = true;

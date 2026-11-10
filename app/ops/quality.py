@@ -14,7 +14,16 @@ from typing import Any, cast
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import AuditLog, Claim, Customer, Evidence, Feedback, LLMCall, ResearchRun
+from app.models import (
+    AuditLog,
+    ChatMessage,
+    Claim,
+    Customer,
+    Evidence,
+    Feedback,
+    LLMCall,
+    ResearchRun,
+)
 
 PERIODS = (30, 90)
 
@@ -30,6 +39,34 @@ class TaskRate:
     @property
     def ok_rate(self) -> float:
         return self.ok / self.calls if self.calls else 0.0
+
+
+@dataclass
+class ChatQuality:
+    """Ask Culet answers (D92): how many failed, who wrote them, what the checks removed."""
+
+    answers: int = 0
+    failed: int = 0
+    by_model: dict[str, int] = field(default_factory=dict[str, int])
+    fact_parts: int = 0
+    general_parts: int = 0
+    dropped: dict[str, int] = field(default_factory=dict[str, int])
+    helpful: int = 0
+    wrong: int = 0
+
+    @property
+    def failed_rate(self) -> float | None:
+        return self.failed / self.answers if self.answers else None
+
+    @property
+    def fact_share(self) -> float | None:
+        parts = self.fact_parts + self.general_parts
+        return self.fact_parts / parts if parts else None
+
+    @property
+    def helpful_rate(self) -> float | None:
+        rated = self.helpful + self.wrong
+        return self.helpful / rated if rated else None
 
 
 @dataclass
@@ -51,6 +88,7 @@ class Quality:
     quotes: int = 0
     gaps: list[tuple[str, int]] = field(default_factory=list[tuple[str, int]])
     runs: int = 0
+    chat: ChatQuality = field(default_factory=ChatQuality)
 
     @property
     def website_decided(self) -> int:
@@ -173,4 +211,38 @@ def report(db: Session, *, days: int, now: dt.datetime | None = None) -> Quality
         for gap in listed:
             gaps[_gap_kind(str(gap))] += 1
     q.gaps = gaps.most_common(10)
+    q.chat = _chat(db, since)
     return q
+
+
+def _chat(db: Session, since: dt.datetime) -> ChatQuality:
+    c = ChatQuality()
+    models: Counter[str] = Counter()
+    dropped: Counter[str] = Counter()
+    for status, body in db.execute(
+        select(ChatMessage.status, ChatMessage.body).where(
+            ChatMessage.kind == "answer",
+            ChatMessage.status.in_(("done", "failed")),
+            ChatMessage.created_at >= since,
+        )
+    ).all():
+        b: dict[str, Any] = body or {}
+        c.answers += 1
+        if status == "failed":
+            c.failed += 1
+            continue
+        models[str(b.get("model") or "unknown")] += 1
+        for part in cast(list[dict[str, Any]], b.get("parts") or []):
+            if part.get("source") == "facts":
+                c.fact_parts += 1
+            else:
+                c.general_parts += 1
+        for reason, n in cast(dict[str, int], b.get("dropped") or {}).items():
+            dropped[reason] += int(n)
+        if b.get("feedback") == "helpful":
+            c.helpful += 1
+        elif b.get("feedback") == "wrong":
+            c.wrong += 1
+    c.by_model = dict(models.most_common())
+    c.dropped = dict(dropped.most_common())
+    return c

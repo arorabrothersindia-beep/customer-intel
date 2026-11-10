@@ -120,6 +120,11 @@
     <p class="eyebrow u-mt-3">Lines you can use</p>
     <ul class="glance-points">{% for line in b.pitch_lines %}<li data-copy-line="{{ line }}">{{ line }}</li>{% endfor %}</ul>
     {% endif %}
+    {% if (b.model or "").startswith("ollama/") %}<p class="tiny muted u-mt-2 u-mb-0"{{ help_tip("assistant.offline") }}>Answered offline by the local model, which is less precise. Ask again when the main model is back for a better answer.</p>{% endif %}
+    <form method="post" action="/assistant/{{ thread.id }}/feedback" class="answer-rate" data-chat-post{{ help_tip("assistant.feedback") }}>{{ ui.csrf() }}<input type="hidden" name="message" value="{{ m.id }}">
+      <button class="chip{% if b.feedback == 'helpful' %} is-on{% endif %}" name="verdict" value="helpful" aria-pressed="{{ 'true' if b.feedback == 'helpful' else 'false' }}">Helpful</button>
+      <button class="chip{% if b.feedback == 'wrong' %} is-on{% endif %}" name="verdict" value="wrong" aria-pressed="{{ 'true' if b.feedback == 'wrong' else 'false' }}">Not right</button>
+    </form>
     {% if b.sources %}
     <details class="disclosure u-mt-2"><summary class="tiny muted">{{ ui.icon("chevron-right") }}Sources</summary>
       <ul class="small disclosure-body sources-list">{% for k, v in b.sources.items() %}<li><span class="src">{{ k[1:] }}</span> {{ v }}</li>{% endfor %}</ul></details>

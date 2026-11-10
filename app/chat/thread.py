@@ -38,6 +38,7 @@ MAX_QUESTION = 1000
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"(?<![\w])\+?\d[\d\s().\-]{6,}\d")
+PHONE_DIGITS = 9  # fewer is a date, a postcode or a price, not a phone number
 
 
 class ChatError(ValueError):
@@ -61,7 +62,10 @@ def _tick() -> dt.datetime:
 def scrub_contacts(text: str) -> str:
     """Emails and phone numbers out of free text before it is stored or sent anywhere (D6)."""
     text = _EMAIL.sub("[email removed]", text)
-    return _PHONE.sub("[number removed]", text)
+    return _PHONE.sub(
+        lambda m: "[number removed]" if len(re.sub(r"\D", "", m.group(0))) >= PHONE_DIGITS
+        else m.group(0), text,
+    )  # fmt: skip
 
 
 def stage_of(step: str | None) -> str:
@@ -476,6 +480,20 @@ def ask(db: Session, thread: ChatThread, question: str) -> None:
         raise ChatError("I'm still answering your last question.")
     _say(db, thread, "text", {"text": text}, role="user")
     _say(db, thread, "answer", {"question": text}, status="pending")
+
+
+VERDICTS = ("helpful", "wrong")
+
+
+def rate(db: Session, thread: ChatThread, message_id: uuid.UUID, verdict: str) -> ChatMessage:
+    """Helpful or not right, on one answer: the Research quality page counts them (D92)."""
+    message = db.get(ChatMessage, message_id)
+    if message is None or message.thread_id != thread.id or message.kind != "answer":
+        raise ChatError("That answer is no longer here.")
+    if verdict not in VERDICTS:
+        raise ChatError("Choose Helpful or Not right.")
+    message.body = {**message.body, "feedback": verdict}
+    return message
 
 
 def messages(db: Session, thread: ChatThread, after: uuid.UUID | None = None) -> list[ChatMessage]:

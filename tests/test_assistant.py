@@ -320,9 +320,12 @@ def test_answers_cite_checked_facts_or_say_they_are_general(cipher: PiiCipher) -
     parts = answer.body["parts"]
     assert parts[0]["source"] == "facts"
     assert parts[0]["refs"]
-    assert parts[1] == {"text": "They run a chain of forty watch stores.", "source": "general",
-                        "refs": []}  # fmt: skip
-    assert parts[2]["source"] == "general"
+    # A figure the cited fact does not hold ("forty") is dropped, not passed off as general
+    # knowledge (D92).
+    assert not any("forty" in p["text"] for p in parts)
+    assert answer.body["dropped"]["number not in the facts"] == 1
+    assert parts[1] == {"text": "Jewellers often ask for certificates, so have yours ready.",
+                        "source": "general", "refs": []}  # fmt: skip
     assert not any("Muslim" in p["text"] for p in parts)
     assert answer.body["pitch_lines"] == [
         "Your engagement rings would suit our certified solitaires."
@@ -481,7 +484,10 @@ def test_an_address_finds_the_customer_at_that_street_number_and_is_kept_for_som
 
     # Same postcode and street number: only that building, not its neighbour on 10036.
     assert found(address="580 Fifth Avenue, NYC, NY 10036", country="US") == [
-        (ids[0], ["Same address"])
+        (ids[0], ["Same building"])  # same number and postcode, written differently
+    ]
+    assert found(address="580 5th Ave, Suite 1201, New York, NY 10036", country="US") == [
+        (ids[0], ["Same address"])  # word for word
     ]
     assert found(address="590 5th Ave, New York, NY 10036", country="US") == []
 

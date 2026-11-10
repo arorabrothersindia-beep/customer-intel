@@ -15,7 +15,9 @@ from sqlalchemy import select
 
 from app.chat import thread as chat
 from app.chat.lookup import Details, read_details
+from app.config import get_settings
 from app.models import ChatMessage, ChatThread, Customer
+from app.ops.health import live_workers
 from app.web.deps import Auth, Cipher, Csrf, Db, client_ip, render, templates
 
 router = APIRouter(prefix="/assistant")
@@ -48,7 +50,7 @@ def _page(request: Request, db: Db, ctx: Any, thread: ChatThread | None, *,
     response = render(
         request, "assistant.html", ctx, thread=thread, recent=_recent(db, ctx),
         messages=chat.messages(db, thread) if thread else [], live=live, error=error,
-        form=form or {},
+        form=form or {}, worker_down=live.waiting and not _worker_up(db),
     )  # fmt: skip
     response.status_code = status
     return response
@@ -85,6 +87,7 @@ def _updates(
     live = chat.sync(db, thread)
     db.commit()
     new = chat.messages(db, thread, anchor)
+    waiting = live.waiting or any(m.status in ("pending", "working") for m in new)
     part = templates.env.get_template("_chat_message.html")
     return JSONResponse(
         {
@@ -93,7 +96,9 @@ def _updates(
             ],
             "state": thread.state,
             "stage": live.stage,
-            "waiting": live.waiting or any(m.status in ("pending", "working") for m in new),
+            "waiting": waiting,
+            # Nothing moves without the research worker: say so instead of waiting forever.
+            "worker_down": waiting and not _worker_up(db),
             # Cards already shown that must be drawn again: answers written since, and cards
             # whose buttons depend on the state (matches, progress, the website question)
             # when the state changed since the page last asked.
@@ -145,6 +150,29 @@ def _settled_since(db: Db, thread: ChatThread, request: Request) -> list[ChatMes
             )
         )
     )
+
+
+def _worker_up(db: Db) -> bool:
+    return bool(live_workers(db, get_settings()))
+
+
+@router.post("/{thread_id}/feedback", dependencies=[Csrf])
+def feedback(
+    request: Request, db: Db, ctx: Auth, thread_id: uuid.UUID,
+    message: Annotated[str, Form(max_length=40)], verdict: Annotated[str, Form(max_length=10)],
+) -> Response:  # fmt: skip
+    thread = _thread(db, ctx, thread_id)
+    try:
+        rated = chat.rate(db, thread, uuid.UUID(message), verdict)
+    except (chat.ChatError, ValueError) as exc:
+        return _failed(request, db, ctx, thread, str(exc) or "That answer is no longer here.")
+    db.commit()
+    if _wants_json(request):
+        part = templates.env.get_template("_chat_message.html")
+        return JSONResponse({"messages": [], "refresh": [
+            {"id": str(rated.id), "html": part.render(m=rated, thread=thread, auth=ctx)}
+        ], "state": thread.state, "waiting": False})  # fmt: skip
+    return RedirectResponse(f"/assistant/{thread.id}#m-{rated.id}", status_code=303)
 
 
 @router.get("")

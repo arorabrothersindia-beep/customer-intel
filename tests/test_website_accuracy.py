@@ -12,11 +12,11 @@ from app.pii.vault import MatchHints
 from app.research.search import SearchError, SerperSearch
 from app.research.website import (
     _phone_on_page,  # pyright: ignore[reportPrivateUsage]
-    _registrable,  # pyright: ignore[reportPrivateUsage]
     candidates,
     distinctive,
     join_letters,
     plain,
+    registrable,
     resolve_website,
     score_page,
     second_query,
@@ -82,8 +82,8 @@ def test_a_city_inside_another_word_is_not_the_city() -> None:
 
 
 def test_two_part_domain_endings_keep_the_company_label() -> None:
-    assert _registrable("www.lojabrilho.com.br") == "lojabrilho.com.br"
-    assert _registrable("shop.tokyogems.co.jp") == "tokyogems.co.jp"
+    assert registrable("www.lojabrilho.com.br") == "lojabrilho.com.br"
+    assert registrable("shop.tokyogems.co.jp") == "tokyogems.co.jp"
 
 
 def test_a_phone_number_needs_real_separators() -> None:

@@ -155,7 +155,8 @@ _TERMS = re.compile(
     r"\b(?:memo|consignment|volume (?:pricing|discounts?)|bulk (?:pricing|discounts?)|"
     r"payment terms|credit terms|net ?(?:15|30|45|60|90)|duties|export paperwork|financing|"
     r"free shipping|drop[- ]?ship\w*|warrant(?:y|ies)|guarantee[sd]?|lifetime|exclusiv\w*|"
-    r"free returns|return policy|price match\w*)\b",
+    r"free returns|return policy|price match\w*|discount\w*|\d+ ?% off|percent off|"
+    r"free samples?|rebates?)\b",
     re.I,
 )
 _WE = re.compile(r"\b(?:we|we're|we'll|our|us)\b", re.I)

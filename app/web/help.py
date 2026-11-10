@@ -1118,6 +1118,26 @@ HELP: dict[str, tuple[str, str]] = {
         "Customers whose website research confirmed on its own, counted as of today rather "
         "than for the period. Sites people typed in are left out.",
     ),
+    "quality.chat": (
+        "Ask Culet answers",
+        "Answers the chat wrote in this period: how many it could not write, which AI model "
+        "wrote them, and how reps rated them.",
+    ),
+    "quality.chat_facts": (
+        "Backed by checked facts",
+        "Answer sentences that cite a checked fact from the briefing. The rest is general "
+        "sales advice, which the chat marks as such.",
+    ),
+    "quality.chat_rated": (
+        "Rated helpful",
+        "Share of rated answers that reps marked Helpful rather than Not right. Unrated "
+        "answers are left out.",
+    ),
+    "quality.chat_dropped": (
+        "What the checks removed",
+        "Sentences taken out before an answer was shown: figures not in the facts, promises "
+        "of terms you don't offer, invented past calls, or sensitive lines.",
+    ),
     "quality.feedback": (
         "Rep feedback",
         "How reps rated facts and flagged profiles on briefings in this period. Every flag is "
@@ -1777,6 +1797,16 @@ HELP: dict[str, tuple[str, str]] = {
         "Open briefing",
         "The full briefing for this customer: every checked fact with its source, products to "
         "offer, calls and research notes.",
+    ),
+    "assistant.offline": (
+        "Answered offline",
+        "The main AI model was unavailable, so the small model on this computer wrote this "
+        "answer. It follows the same checks but is less precise. Ask again later for a better one.",
+    ),
+    "assistant.feedback": (
+        "Rate this answer",
+        "Helpful or Not right. Your rating is counted on the Research quality page so the team "
+        "can see where answers go wrong. Press the other one to change it.",
     ),
     "assistant.suggestions": (
         "Quick questions",

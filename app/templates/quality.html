@@ -64,4 +64,25 @@
   <ul class="list">{% for verdict, n in q.feedback.items() %}<li><span class="grow">{{ {"useful": "Useful", "wrong": "Wrong", "outdated": "Outdated", "wrong_profile": "Wrong profile"}.get(verdict, ui.humanize(verdict)) }}</span><span class="num">{{ n }}</span></li>{% endfor %}</ul>
   {% else %}{{ ui.empty("message", "No feedback in this period", "Reps rate facts and flag wrong profiles from a briefing; those ratings show here.") }}{% endif %}
 </section>
+
+{% set c = q.chat %}
+<section class="section" aria-labelledby="chat-title">
+  <div class="section-head"><h2 id="chat-title" class="title"{{ help_tip("quality.chat") }}>Ask Culet answers</h2></div>
+  {% if c.answers %}
+  <ul class="list">
+    <li><span class="grow">Answers written</span><span class="num">{{ c.answers }}</span></li>
+    <li><span class="grow">Could not answer</span><span class="num">{{ c.failed }}{% if c.failed_rate is not none %} · {{ (c.failed_rate * 100)|round|int }}%{% endif %}</span></li>
+    {% if c.fact_share is not none %}<li><span class="grow"{{ help_tip("quality.chat_facts") }}>Sentences backed by checked facts</span><span class="num">{{ c.fact_parts }} of {{ c.fact_parts + c.general_parts }} · {{ (c.fact_share * 100)|round|int }}%</span></li>{% endif %}
+    <li><span class="grow"{{ help_tip("quality.chat_rated") }}>Rated helpful by reps</span><span class="num">{% if c.helpful_rate is not none %}{{ c.helpful }} of {{ c.helpful + c.wrong }} · {{ (c.helpful_rate * 100)|round|int }}%{% else %}No ratings yet{% endif %}</span></li>
+  </ul>
+  {% if c.by_model %}
+  <h3 class="subtitle u-mt-3">Who wrote them</h3>
+  <ul class="list">{% for model, n in c.by_model.items() %}<li><span class="grow">{{ "Not recorded (older answers)" if model == "unknown" else model }}{% if model.startswith("ollama/") %} <span class="tiny muted">(offline)</span>{% endif %}</span><span class="num">{{ n }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if c.dropped %}
+  <h3 class="subtitle u-mt-3"{{ help_tip("quality.chat_dropped") }}>What the checks removed</h3>
+  <ul class="list">{% for reason, n in c.dropped.items() %}<li><span class="grow">{{ reason|capitalize }}</span><span class="num">{{ n }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% else %}{{ ui.empty("message", "No chat answers in this period", "Answers from Ask Culet, and how reps rated them, show here.") }}{% endif %}
+</section>
 {% endblock %}

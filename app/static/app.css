@@ -1625,6 +1625,10 @@ table.customers.compact .sub { display: none; }
 .sources-list .src { margin-left: 0; margin-right: 6px; }
 .input-small { min-height: 32px; padding: 4px 10px; font-size: 13.5px; width: min(240px, 100%); }
 .suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 var(--s5) var(--s3); }
+.answer-rate { display: flex; gap: 6px; margin-top: var(--s2); }
+.answer-rate .chip { min-height: 24px; padding: 2px 10px; font-size: 12px; }
+.answer-rate .chip.is-on { background: var(--blue-tint); border-color: var(--accent); color: var(--accent-ink); }
+.worker-notice { padding: var(--s3) var(--s5) 0; }
 .composer { display: flex; align-items: flex-end; gap: var(--s2); padding: var(--s3) var(--s5) var(--s4);
             border-top: 1px solid var(--border-subtle); background: var(--surface); position: sticky; bottom: 0; }
 .composer textarea { flex: 1; min-height: 40px; max-height: 180px; resize: none; line-height: 1.45; }

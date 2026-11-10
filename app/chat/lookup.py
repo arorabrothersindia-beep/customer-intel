@@ -9,13 +9,16 @@ website; the company name with the matching key, then fuzzily.
 from __future__ import annotations
 
 import re
+import uuid
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from rapidfuzz import fuzz
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import audit
+from app.intake.erp import clean_name
 from app.intake.normalize import (
     company_key,
     is_free_mail,
@@ -28,20 +31,25 @@ from app.intake.quality import postcode_of
 from app.models import Customer, CustomerPii
 from app.pii.crypto import PiiCipher
 from app.pii.vault import read_address
+from app.research.website import registrable
 
-# Match strengths: an exact contact or domain match beats any name similarity.
-STRENGTH = {"email": 100, "phone": 100, "website": 90, "address": 90, "email_domain": 80,
-            "name": 70}  # fmt: skip
+# Match strengths: an exact contact or domain match beats any name similarity, and an exact
+# name or address beats a similar one (D92: ties used to let a near name outrank the exact one).
+STRENGTH = {"email": 100, "phone": 100, "website": 90, "address": 95, "building": 75,
+            "email_domain": 80, "name": 75, "similar_name": 60, "name_part": 55}  # fmt: skip
 REASONS = {
     "email": "Same email",
     "phone": "Same mobile number",
     "website": "Same website",
     "address": "Same address",
+    "building": "Same building",
     "email_domain": "Email on their website's domain",
     "name": "Same company name",
     "similar_name": "Similar company name",
+    "name_part": "Part of the company name",
 }
 NAME_THRESHOLD = 85
+WORD_THRESHOLD = 85  # one typed word against one of theirs: "jewls" ~ "jewels"
 MAX_MATCHES = 8
 # Trade and company words too common to identify anyone on their own.
 _STOP = {"and", "the", "of", "co", "inc", "llc", "ltd", "pvt", "corp", "company", "group",
@@ -117,7 +125,7 @@ def phone_candidates(db: Session, phone: str, country: str | None) -> list[str]:
         .where(Customer.country.is_not(None))
         .group_by(Customer.country)
         .order_by(func.count().desc())
-        .limit(6)
+        .limit(40)  # every country on file, most common first (D92: 6 missed AE, IN, DE)
     ).all()
     found: list[str] = []
     for code in countries:
@@ -138,8 +146,65 @@ def read_details(details: Details) -> Problems:
     return Problems(tuple(problems))
 
 
+_PHONE_LIKE = re.compile(
+    r"(?:tel|ph|phone|mob|mobile)?\s*[:.]?\s*\+?[\d\s().\-/]{7,}(?:\s*(?:x|ext\.?)\s*\d+)?", re.I
+)
+
+
+def _kind(value: str) -> str | None:
+    """What a typed value is, whatever box it was typed in."""
+    text = value.strip()
+    if not text:
+        return None
+    if "@" in text and read_email(text)[0]:
+        return "email"
+    if _PHONE_LIKE.fullmatch(text) and len(re.sub(r"\D", "", text)) >= 7:
+        return "phone"
+    host = _host(text) if " " not in text and "." in text else None
+    if host and re.search(r"[a-z0-9-]{2,}\.[a-z]{2,}$", host):  # "A.S.I.R." is not a site
+        return "website"
+    return None
+
+
+def route(details: Details) -> Details:
+    """Put values typed into the wrong box where they belong (D92): a website, email or number
+    in Company name, an email in Website, a website in Email. A pasted line in Company name
+    ("Acme Jewels, acme.com, +1 415 555 0100") is split and each part goes to its box; what is
+    left is the name. A box already filled is never overwritten."""
+    slots: dict[str, str | None] = {
+        "company": details.company, "website": details.website, "email": details.email,
+        "phone": details.phone,
+    }  # fmt: skip
+
+    def place(kind: str, value: str) -> bool:
+        if not slots.get(kind):
+            slots[kind] = value.strip()
+            return True
+        return False
+
+    if details.company:
+        rest: list[str] = []
+        for piece in re.split(r"[,;\n|]+", details.company):
+            kind = _kind(piece)
+            if kind and kind != "company" and place(kind, piece):
+                continue
+            if piece.strip():
+                rest.append(piece.strip())
+        slots["company"] = ", ".join(rest) or None
+    for box in ("website", "email", "phone"):
+        value = slots.get(box)
+        kind = _kind(value) if value else None
+        if value and kind and kind != box and place(kind, value):
+            slots[box] = None
+    return Details(
+        company=slots["company"], phone=slots["phone"], website=slots["website"],
+        email=slots["email"], country=details.country, address=details.address,
+    )  # fmt: skip
+
+
 def find_customers(db: Session, cipher: PiiCipher, details: Details) -> list[Match]:
     """Existing customers (not merged) that match any detail, strongest first."""
+    details = route(details)
     country = normalize_country(details.country) if details.country else None
     matches: dict[object, Match] = {}
 
@@ -181,8 +246,8 @@ def find_customers(db: Session, cipher: PiiCipher, details: Details) -> list[Mat
             hit(customer, "website")
 
     if details.address:
-        for customer in _by_address(db, cipher, details.address, country):
-            hit(customer, "address")
+        for customer, reason in _by_address(db, cipher, details.address, country):
+            hit(customer, reason)
 
     if details.company:
         for customer, reason in _by_name(db, details.company):
@@ -196,21 +261,26 @@ def find_customers(db: Session, cipher: PiiCipher, details: Details) -> list[Mat
 
 
 def _by_host(db: Session, host: str) -> list[Customer]:
-    """Customers whose business domain or confirmed website is this host (www. ignored)."""
-    pattern = f"%://{host}%"
-    pattern_www = f"%://www.{host}%"
-    return list(
-        db.scalars(
-            select(Customer).where(
-                Customer.status != "merged",
-                or_(
-                    Customer.business_domain == host,
-                    Customer.resolved_website.ilike(pattern),
-                    Customer.resolved_website.ilike(pattern_www),
-                ),
-            )
+    """Customers on this site: their business domain or confirmed website has the same
+    registrable domain (D92: shop.acme.com and acme.com are one business; www. ignored)."""
+    site = registrable(host)
+    candidates = db.scalars(
+        select(Customer).where(
+            Customer.status != "merged",
+            or_(
+                Customer.business_domain == site,
+                Customer.business_domain.ilike(f"%.{site}"),
+                Customer.resolved_website.ilike(f"%://{site}%"),
+                Customer.resolved_website.ilike(f"%.{site}%"),
+            ),
         )
     )
+    found: list[Customer] = []
+    for customer in candidates:
+        hosts = [customer.business_domain, _host(customer.resolved_website)]
+        if any(h and registrable(h) == site for h in hosts):
+            found.append(customer)
+    return found
 
 
 def _house(address: str) -> str | None:
@@ -225,7 +295,7 @@ def _address_key(address: str) -> str:
 
 def _by_address(
     db: Session, cipher: PiiCipher, address: str, country: str | None
-) -> list[Customer]:
+) -> list[tuple[Customer, str]]:
     """Customers whose address on file is this one: the same postcode and street number (many
     dealers share a postcode, e.g. New York's 10036), or, with no postcode to read, the same
     address word for word. Addresses are decrypted here, on this server, and never leave it."""
@@ -237,17 +307,19 @@ def _by_address(
         .join(CustomerPii, CustomerPii.customer_id == Customer.id)
         .where(Customer.status != "merged", CustomerPii.address_enc.is_not(None))
     ).all()
-    found: list[Customer] = []
+    found: list[tuple[Customer, str]] = []
     for customer, pii in rows:
         stored = read_address(cipher, pii)
         if not stored:
             continue
-        if code:
+        if _address_key(stored) == typed:
+            found.append((customer, "address"))  # word for word
+        elif code:
             theirs = postcode_of(stored, customer.country)
             if theirs == code and house and _house(stored.replace(code, "")) == house:
-                found.append(customer)
-        elif _address_key(stored) == typed:
-            found.append(customer)
+                found.append(
+                    (customer, "building")
+                )  # same number and postcode, maybe another suite
     if rows:
         audit.record(db, tenant_id=rows[0][0].tenant_id, user_id=None,
                      action="pii.used_for_matching",
@@ -261,42 +333,69 @@ def _tokens(name: str) -> list[str]:
     return [w for w in words if len(w) >= 3 and w not in _STOP]
 
 
-def _by_name(db: Session, name: str) -> list[tuple[Customer, str]]:
-    key = company_key(name)
-    if not key:
-        return []
-    found: list[tuple[Customer, str]] = [
-        (c, "name") for c in db.scalars(select(Customer).where(Customer.company_key == key))
-    ]
-    seen = {c.id for c, _ in found}
-    tokens = _tokens(name)
-    if not tokens:  # only generic words ("Diamonds Inc"): exact matches only
-        return found
-    candidates = db.scalars(
-        select(Customer)
-        .where(
-            Customer.status != "merged",
-            or_(
-                *[Customer.company_name.ilike(f"%{t}%") for t in tokens],
-                *[Customer.trading_name.ilike(f"%{t}%") for t in tokens],
-            ),
-        )
-        .limit(300)
+def _word_in(word: str, theirs: list[str]) -> bool:
+    """A typed word is one of theirs, allowing a typo in longer words ("jewls", "lamdem")."""
+    if word in theirs:
+        return True
+    return len(word) >= 5 and any(
+        len(t) >= 5 and fuzz.ratio(word, t) >= WORD_THRESHOLD for t in theirs
     )
-    for customer in candidates:
-        if customer.id in seen:
+
+
+@lru_cache(maxsize=50_000)
+def _name_keys(*names: str | None) -> frozenset[str]:
+    """Every matching key a name has: the whole name, and its legal and trading names when it
+    says "dba" (imports keep "7C Diamonds" as the key of "7C Diamonds Dba Michaels Jewelers").
+    Cached: the same customers' names are worked out once, not on every lookup."""
+    keys: set[str] = set()
+    for name in names:
+        if not name:
             continue
-        names = [
-            n for n in (company_key(customer.company_name), company_key(customer.trading_name)) if n
-        ]
-        best = max((fuzz.token_sort_ratio(key, n) for n in names), default=0)
-        # Part of a longer name ("Loose Diamonds" for "1-800-Loose Diamonds Lamden Jewelry"):
-        # every distinctive word typed is one of the customer's words.
-        part = any(set(tokens) <= set(_tokens(n)) for n in names)
-        if best >= NAME_THRESHOLD or part:
-            found.append((customer, "similar_name"))
-            seen.add(customer.id)
-    return found
+        whole = company_key(name)
+        if whole:
+            keys.add(whole)
+        parts = clean_name(name)
+        if parts is not None:
+            for part in (parts.legal_name, parts.trading_name, parts.search_name):
+                k = company_key(part)
+                if k and _tokens(k):  # a generic part ("Jewelers Inc") names no one
+                    keys.add(k)
+    return frozenset(keys)
+
+
+def _by_name(db: Session, name: str) -> list[tuple[Customer, str]]:
+    """Same name (any of its keys: whole, legal, trading), a similar one (typos, word order),
+    or every distinctive word of the typed name among theirs, typos allowed. Compared in memory
+    against every customer: narrowing in the database first missed names whose only distinctive
+    word had a typo (D92)."""
+    typed = _name_keys(name)
+    if not typed:
+        return []
+    tokens = _tokens(name)
+    rows = db.execute(
+        select(
+            Customer.id, Customer.company_key, Customer.company_name, Customer.legal_name,
+            Customer.trading_name,
+        ).where(Customer.status != "merged")
+    ).all()  # fmt: skip
+    reasons: dict[uuid.UUID, str] = {}
+    for cid, ckey, cname, legal, trading in rows:
+        theirs: set[str] = set(_name_keys(cname, legal, trading)) | ({ckey} if ckey else set())
+        if typed & theirs:
+            reasons[cid] = "name"
+            continue
+        if not tokens:  # only generic words ("Diamonds Inc"): exact matches only
+            continue
+        best = max((fuzz.token_sort_ratio(a, b) for a in typed for b in theirs), default=0)
+        words = sorted({w for n in theirs for w in _tokens(n)})
+        if best >= NAME_THRESHOLD:
+            reasons[cid] = "similar_name"
+        elif all(_word_in(t, words) for t in tokens):
+            reasons[cid] = "name_part"
+    if not reasons:
+        return []
+    by_id = {c.id: c for c in db.scalars(select(Customer).where(Customer.id.in_(reasons)))}
+    return [(by_id[cid], reason) for cid, reason in reasons.items() if cid in by_id]
 
 
 def contact_index(cipher: PiiCipher, db: Session, q: str) -> list[str]:
