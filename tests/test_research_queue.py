@@ -434,3 +434,66 @@ def test_rerun_never_revives_an_older_run_beside_a_busy_one() -> None:
     with system_session() as db:
         statuses = sorted(r.status for r in db.scalars(select(ResearchRun)))
     assert statuses == ["done", "queued"]  # the old run stayed finished
+
+
+def test_starting_a_list_twice_at_once_queues_each_customer_once() -> None:
+    """Audit M3: a double click or a second tab. The list is locked before it is checked, so
+    one request queues the customers and the other is told research is already running."""
+    import threading
+    import time
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 3)
+    results: list[object] = []
+
+    def start() -> None:
+        with system_session() as db:
+            batch = db.get(ImportBatch, batch_id)
+            assert batch is not None
+            try:
+                queued = start_research(db, batch=batch, budget_cap_inr=None,
+                                        user_id=seed.admin_id, ip=None)  # fmt: skip
+                time.sleep(0.3)  # hold the lock while the other request arrives
+                db.commit()
+                results.append(queued)
+            except BatchControlError as exc:
+                results.append(str(exc))
+
+    threads = [threading.Thread(target=start) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert sorted(results, key=str) == [3, "Research is already running"]
+    with system_session() as db:
+        assert len(db.scalars(select(ResearchRun)).all()) == 3
+
+
+def test_a_reuploaded_list_does_not_pay_for_briefed_customers_again() -> None:
+    """Audit M10: after a re-upload the customers sit in the new list but their runs and
+    briefings came from the old one. Start research skips the briefed ones, unless the new
+    file changed their website (unresolved again)."""
+    from app.models import Report
+
+    seed = seed_tenant("A", "a@a.test")
+    old = make_batch(seed, 3)
+    new = make_batch(seed, 0)
+    with system_session() as db:
+        customers = db.scalars(select(Customer).where(Customer.batch_id == old)).all()
+        for i, customer in enumerate(customers):
+            run = ResearchRun(tenant_id=seed.tenant_id, customer_id=customer.id, batch_id=old,
+                              status="done")  # fmt: skip
+            db.add(run)
+            db.flush()
+            db.add(Report(tenant_id=seed.tenant_id, run_id=run.id, customer_id=customer.id,
+                          version=1, summary_claims=[], pitch={}, dropped={}))  # fmt: skip
+            customer.batch_id = new  # the re-upload
+            customer.website_status = "unresolved" if i == 0 else "confirmed"  # 0's site changed
+        db.commit()
+        batch = db.get(ImportBatch, new)
+        assert batch is not None
+        queued = start_research(
+            db, batch=batch, budget_cap_inr=None, user_id=seed.admin_id, ip=None
+        )
+        db.commit()
+    assert queued == 1  # only the customer whose website the new file changed

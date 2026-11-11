@@ -7,6 +7,7 @@ canceled come back as failed, and the router moves on to the next model (live).
 """
 
 import datetime as dt
+import json
 import logging
 import uuid
 from collections.abc import Callable
@@ -23,6 +24,13 @@ from app.models import ImportBatch, LLMBatchItem, LLMCall, ResearchRun
 log = logging.getLogger(__name__)
 
 MAX_PER_BATCH = 5_000  # well under the API's 100,000 requests / 256 MB
+MAX_BATCH_BYTES = 200 * 1024 * 1024  # under the API's 256 MB per batch (audit M8)
+# A request marked as being sent whose send never finished (the worker died mid-call) is
+# not sent again blind; after this long it fails and the run answers live instead.
+LOST_SUBMIT_AFTER = dt.timedelta(hours=1)
+# Batch results expire after a day: anything still unanswered after this fails, so its run
+# falls back to the live model instead of waiting forever (audit M8).
+STUCK_AFTER = dt.timedelta(hours=26)
 SETTLE_AFTER = dt.timedelta(hours=24)  # an answer no run has read by then is charged as is
 Pricer = Callable[[str, Completion], Decimal]  # (model, completion) -> rupees, batch price
 
@@ -45,7 +53,7 @@ class DbBatchBroker:
             )
             if item is None:
                 return None
-            if item.status in ("new", "submitted"):
+            if item.status in ("new", "submitting", "submitted"):
                 return BatchAnswer(item.id, "pending")
             if item.status == "failed" or item.answer is None:
                 return BatchAnswer(item.id, "failed", error=item.error)
@@ -91,6 +99,7 @@ class DbBatchBroker:
 def poll_batches(client: BatchClient, price: Pricer | None = None) -> dict[str, int]:
     """Send waiting requests, collect ended batches, wake their runs, and charge answers no
     run will read (given `price`). Safe to call often."""
+    _fail_stuck()
     sent = _submit_new(client)
     answered = _collect(client)
     settled = _settle(price) if price is not None else 0
@@ -129,12 +138,74 @@ def _submit_new(client: BatchClient) -> int:
         if not items:
             db.commit()
             return 0
-        batch_id = client.submit([(item.id.hex, item.request or {}) for item in items])
-        for item in items:
-            item.status, item.batch_id = "submitted", batch_id
+        chosen: list[LLMBatchItem] = []
+        size = 0
+        for item in items:  # by size too, not only by count (audit M8)
+            size += len(json.dumps(item.request or {}))
+            if chosen and size > MAX_BATCH_BYTES:
+                break
+            chosen.append(item)
+        # Marked before the network call and committed: if the worker dies mid-send, these are
+        # not sent again (and paid twice) on the next poll (audit M8).
+        for item in chosen:
+            item.status, item.sent_at = "submitting", dt.datetime.now(dt.UTC)
         db.commit()
-        log.info("batch %s: sent %d requests", batch_id, len(items))
-        return len(items)
+        requests = [(item.id.hex, item.request or {}) for item in chosen]
+        ids = [item.id for item in chosen]
+    try:
+        batch_id = client.submit(requests)
+    except Exception:
+        log.exception("batch submit failed; %d requests go back to waiting", len(ids))
+        with system_session() as db:
+            db.execute(
+                update(LLMBatchItem)
+                .where(LLMBatchItem.id.in_(ids), LLMBatchItem.status == "submitting")
+                .values(status="new")
+            )
+            db.commit()
+        return 0
+    with system_session() as db:
+        db.execute(
+            update(LLMBatchItem)
+            .where(LLMBatchItem.id.in_(ids))
+            .values(status="submitted", batch_id=batch_id)
+        )
+        db.commit()
+    log.info("batch %s: sent %d requests", batch_id, len(ids))
+    return len(ids)
+
+
+def _fail_stuck() -> int:
+    """Requests whose send was lost, or that have waited past the batch's life, fail: their runs
+    wake and answer with the live model (audit M8)."""
+    now = dt.datetime.now(dt.UTC)
+    with system_session() as db:
+        stuck = db.scalars(
+            select(LLMBatchItem).where(
+                or_(
+                    (LLMBatchItem.status == "submitting")
+                    & (LLMBatchItem.sent_at < now - LOST_SUBMIT_AFTER),
+                    LLMBatchItem.status.in_(("new", "submitted"))
+                    & (LLMBatchItem.created_at < now - STUCK_AFTER),
+                )
+            )
+        ).all()
+        for item in stuck:
+            item.status, item.error, item.request = "failed", "stuck: answered live", None
+            item.answered_at = now
+        if stuck:
+            db.execute(
+                update(ResearchRun)
+                .where(
+                    ResearchRun.id.in_({i.run_id for i in stuck}), ResearchRun.status == "queued"
+                )
+                .values(next_attempt_at=now)
+            )
+            log.warning(
+                "message batches: %d stuck requests failed over to the live model", len(stuck)
+            )
+        db.commit()
+        return len(stuck)
 
 
 def _collect(client: BatchClient) -> int:

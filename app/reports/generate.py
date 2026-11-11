@@ -438,8 +438,10 @@ def report_step(ctx: StepContext) -> StepResult:
             # Found on Finn's run: Sonnet sometimes answered with an opener only, despite 12
             # verified facts. Ask once more, saying what was missing.
             out = ask(prompt + RETRY_NOTE)
-    except CustomerCapError:
-        return StepResult(gaps=["Per-customer cost cap reached; pitch was skipped"])
+    except CustomerCapError:  # a first pitch call may have been paid before the cap (audit M9)
+        return StepResult(
+            cost_inr=budget.spent_inr, gaps=["Per-customer cost cap reached; pitch was skipped"]
+        )
     except LLMUnavailableError:
         return StepResult(
             cost_inr=budget.spent_inr,

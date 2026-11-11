@@ -10,8 +10,16 @@
 	}
 	reverse_proxy app:8000
 	header -Server
+	# Customers search sends a typed email or mobile as ?q= (D91); the vault keeps those
+	# encrypted, so the access log keeps neither the search nor a Referer that carries it (M1).
 	log {
 		output stdout
-		format json
+		format filter {
+			wrap json
+			request>uri query {
+				delete q
+			}
+			request>headers>Referer delete
+		}
 	}
 }

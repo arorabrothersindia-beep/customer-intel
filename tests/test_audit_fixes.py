@@ -567,3 +567,69 @@ def test_out1_a_namesake_confirmed_before_d73_goes_back_to_review() -> None:
         assert customer is not None
         assert customer.website_status == "review"
         assert db.scalars(select(ResearchRun.status)).one() == "review"
+
+
+def test_a_searched_email_or_phone_stays_out_of_views_and_access_logs() -> None:
+    """Audit M1: Customers search finds people by email or mobile through the vault's blind
+    index (D91). Saving the view, or logging the request line, must not keep them in plain text."""
+    import logging
+
+    from app.ops.logs import DropQueryStrings
+    from app.web.saved_views import clean_query
+
+    assert clean_query("q=owner%40shop.com&show=ready") == "show=ready"
+    assert clean_query("q=%2B1+415+555+2671&sort=fit") == "sort=fit"
+    assert clean_query("q=Acme+Jewels&show=ready") == "q=Acme+Jewels&show=ready"
+
+    record = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                               ("1.2.3.4:5", "GET", "/customers?q=owner@shop.com", "1.1", 200),
+                               None)  # fmt: skip
+    assert DropQueryStrings().filter(record)
+    assert record.getMessage() == '1.2.3.4:5 - "GET /customers HTTP/1.1" 200'
+
+
+def test_web_connections_give_up_on_a_held_lock() -> None:
+    """Audit M13: the web process waits a bounded time for a lock and a statement; a page that
+    meets a row a worker holds gets an error instead of hanging."""
+    from app.db.session import WEB_LOCK_TIMEOUT_MS, WEB_STATEMENT_TIMEOUT_MS, get_engine
+    from app.main import create_app
+
+    create_app()
+    get_engine().dispose()  # new connections get the web limits
+    with system_session() as db:
+        lock = db.execute(text("SHOW lock_timeout")).scalar()
+        statement = db.execute(text("SHOW statement_timeout")).scalar()
+    assert lock == f"{WEB_LOCK_TIMEOUT_MS // 1000}s"
+    assert statement == f"{WEB_STATEMENT_TIMEOUT_MS // 60_000}min"
+
+
+def test_retention_clears_old_batch_answers_and_search_cache(cipher: PiiCipher) -> None:
+    """Audit M7: a model's batch answer quotes pages and drafts pitches; cached search answers
+    name companies. Both now follow the retention periods instead of living forever."""
+    from app.models import LLMBatchItem, SearchCacheEntry
+    from tests.test_llm_batch import _run_with_items  # pyright: ignore[reportPrivateUsage]
+
+    seed = seed_tenant("A", "a@a.test")
+    _run_with_items(seed, cipher, "1", "1")
+    now = dt.datetime.now(dt.UTC)
+    with system_session() as db:
+        old, fresh = db.scalars(select(LLMBatchItem).order_by(LLMBatchItem.request_hash)).all()
+        for item, days in ((old, 40), (fresh, 2)):
+            item.status, item.charged = "succeeded", True
+            item.answer = {"text": "Quoted page text", "input_tokens": 1, "output_tokens": 1}
+            item.answered_at = now - dt.timedelta(days=days)
+        expired = now - dt.timedelta(days=200)
+        db.add(SearchCacheEntry(tenant_id=seed.tenant_id, query_key="a" * 64, provider="serper",
+                                hits={"hits": []}, created_at=expired))  # fmt: skip
+        db.add(SearchCacheEntry(tenant_id=seed.tenant_id, query_key="b" * 64, provider="serper",
+                                hits={"hits": []}))  # fmt: skip
+        db.commit()
+    counts = run_retention(now)[str(seed.tenant_id)]
+    assert counts["batch_answers_cleared"] == 1
+    assert counts["search_cache_deleted"] == 1
+    with system_session() as db:
+        answers = {i.request_hash: i.answer for i in db.scalars(select(LLMBatchItem))}
+        left = db.scalars(select(SearchCacheEntry.query_key)).all()
+    assert answers["h0"] is None
+    assert answers["h1"] is not None  # recent: a retried step may still read it
+    assert left == ["b" * 64]

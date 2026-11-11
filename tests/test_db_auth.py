@@ -99,3 +99,24 @@ def test_email_unique_across_tenants() -> None:
             role="rep",
             created_by=None,
         )
+
+
+def test_failures_from_one_place_do_not_lock_the_account_elsewhere() -> None:
+    """Audit M2: someone who knows the admin's email and keeps typing wrong passwords blocks
+    only their own address; the admin still signs in from the office."""
+    seed_tenant("A", "admin@a.test")
+    for _ in range(get_settings().login_max_failures_per_email):
+        assert _sign_in("admin@a.test", "wrong", ip="203.0.113.9") is None
+    with pytest.raises(RateLimitedError):
+        _sign_in("admin@a.test", PASSWORD, ip="203.0.113.9")
+    assert _sign_in("admin@a.test", PASSWORD, ip="10.0.0.1") is not None
+
+
+def test_slow_guessing_across_many_addresses_is_still_stopped() -> None:
+    settings = get_settings()
+    seed_tenant("A", "admin@a.test")
+    per_place = settings.login_max_failures_per_email - 1  # each place stays under its limit
+    for attempt in range(settings.login_max_failures_per_account):
+        assert _sign_in("admin@a.test", "wrong", ip=f"198.51.100.{attempt // per_place}") is None
+    with pytest.raises(RateLimitedError):
+        _sign_in("admin@a.test", PASSWORD, ip="10.0.0.1")

@@ -263,6 +263,9 @@ class Customer(UUIDPk, Timestamped, TenantScoped, Base):
     lead_status: Mapped[str | None] = mapped_column(String(40))
     created_on: Mapped[dt.date | None]  # ERP "DateIn"
     last_sale_on: Mapped[dt.date | None]  # ERP "Last Sales"
+    # Fields a lead corrected on the edit page (company_name, website, city, country): a
+    # re-import never blanks them out (audit M11).
+    edited_fields: Mapped[list[str]] = mapped_column(JSONB, default=list)
     priority_score: Mapped[int | None]
     priority_parts: Mapped[dict[str, Any] | None]
     # The rep who calls this customer (D82). Unassigned customers are anyone's to call, and
@@ -325,6 +328,7 @@ class LLMBatchItem(UUIDPk, Timestamped, TenantScoped, Base):
     # The cost estimate when queued: until the answer is charged, the budget and the list's
     # spending limit count it as spent (audit H4).
     estimate_inr: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal(0))
+    sent_at: Mapped[dt.datetime | None]  # marked as being sent (audit M8)
 
 
 class ResearchRun(UUIDPk, Timestamped, TenantScoped, Base):
@@ -648,7 +652,6 @@ class CustomerPii(TenantScoped, Base):
     email_bidx: Mapped[str | None] = mapped_column(String(64))
     phone_bidx: Mapped[str | None] = mapped_column(String(64))
     source: Mapped[str] = mapped_column(String(100))
-    retention_until: Mapped[dt.datetime | None]
 
 
 class DataQualityIssue(UUIDPk, TenantScoped, Base):
@@ -804,3 +807,32 @@ class ChatMessage(UUIDPk, Timestamped, TenantScoped, Base):
     body: Mapped[dict[str, Any]] = mapped_column(default=dict)
     status: Mapped[str] = mapped_column(String(10), default="done")  # done | pending | failed
     cost_inr: Mapped[Decimal] = mapped_column(Numeric(10, 4), default=Decimal(0))
+    claimed_at: Mapped[dt.datetime | None]  # when a worker took it (audit M4)
+
+
+# Foreign keys followed when a customer, run or page is deleted (erasure, retention), each
+# with an index so the delete does not scan the table (audit M12); and each customer's
+# latest call for the call queue (audit M5).
+Index("ix_customers_merged_into_id", Customer.merged_into_id)
+Index("ix_duplicate_candidates_customer_b_id", DuplicateCandidate.customer_b_id)
+Index("ix_research_runs_customer_id", ResearchRun.customer_id)
+Index("ix_sources_customer_id", Source.customer_id)
+Index("ix_sources_run_id", Source.run_id)
+Index("ix_social_accounts_run_id", SocialAccount.run_id)
+Index("ix_provider_calls_customer_id", ProviderCall.customer_id)
+Index("ix_provider_calls_run_id", ProviderCall.run_id)
+Index("ix_claims_customer_id", Claim.customer_id)
+Index("ix_llm_calls_customer_id", LLMCall.customer_id)
+Index("ix_llm_calls_run_id", LLMCall.run_id)
+Index("ix_evidence_page_id", Evidence.page_id)
+Index("ix_evidence_post_id", Evidence.post_id)
+Index("ix_reports_run_id", Report.run_id)
+Index("ix_opportunity_claims_claim_id", OpportunityClaim.claim_id)
+Index("ix_deletion_requests_customer_id", DeletionRequest.customer_id)
+Index("ix_feedback_customer_id", Feedback.customer_id)
+Index("ix_feedback_claim_id", Feedback.claim_id)
+Index("ix_feedback_account_id", Feedback.account_id)
+Index("ix_run_steps_customer_id", RunStep.customer_id)
+Index("ix_llm_batch_items_customer_id", LLMBatchItem.customer_id)
+Index("ix_chat_threads_customer_id", ChatThread.customer_id)
+Index("ix_call_logs_customer_created", CallLog.customer_id, CallLog.created_at)

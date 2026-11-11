@@ -140,9 +140,12 @@ def _customers_by_ref(db: Session, refs: set[str]) -> dict[str, list[Customer]]:
 
 def _apply_record(customer: Customer, record: CleanRecord, batch: ImportBatch) -> None:
     """Copy a cleaned row onto a new or re-imported customer. A changed website or domain sends
-    the customer back through website resolution; research history is kept either way."""
-    if customer.business_domain != record.business_domain or (
-        customer.website_url != record.website
+    the customer back through website resolution; research history is kept either way. A field
+    a lead corrected by hand is never blanked by an empty cell (audit M11): a different value in
+    the file still wins, the file being the record."""
+    keep = {f for f in customer.edited_fields or [] if not getattr(record, f, None)}
+    if "website" not in keep and (
+        customer.business_domain != record.business_domain or customer.website_url != record.website
     ):
         customer.website_status = "unresolved"
         customer.resolved_website = None
@@ -153,15 +156,19 @@ def _apply_record(customer: Customer, record: CleanRecord, batch: ImportBatch) -
     customer.source_row = record.row_number
     customer.external_ref = record.external_ref
     customer.kind = record.kind
-    customer.company_name = record.company_name
-    customer.company_key = record.company_key
-    customer.legal_name = record.legal_name
-    customer.trading_name = record.trading_name
-    customer.city = record.city
+    if "company_name" not in keep:
+        customer.company_name = record.company_name
+        customer.company_key = record.company_key
+        customer.legal_name = record.legal_name
+        customer.trading_name = record.trading_name
+    if "city" not in keep:
+        customer.city = record.city
     customer.region = record.region
-    customer.country = record.country
-    customer.website_url = record.website
-    customer.business_domain = record.business_domain
+    if "country" not in keep:
+        customer.country = record.country
+    if "website" not in keep:
+        customer.website_url = record.website
+        customer.business_domain = record.business_domain
     customer.segment = record.segment
     customer.segment_kind = record.segment_kind
     customer.lead_status = record.lead_status

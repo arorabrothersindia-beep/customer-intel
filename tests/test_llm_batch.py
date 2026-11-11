@@ -278,3 +278,66 @@ def test_an_answer_no_run_reads_is_charged_once(cipher: PiiCipher) -> None:
     assert run is not None
     assert run.cost_inr == Decimal("1.2345")
     assert item.charged
+
+
+class Failing(Recorder):
+    def submit(self, requests: list[tuple[str, dict[str, Any]]]) -> str:
+        raise RuntimeError("503 from the batch API")
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_a_failed_send_puts_requests_back_to_wait(cipher: PiiCipher) -> None:
+    """Audit M8: requests are marked before the network call; a send that fails returns them to
+    waiting, so the next poll sends them once (never twice, never lost)."""
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    _run_with_items(seed, cipher, "1", "1")
+    assert poll_batches(Failing())["sent"] == 0
+    with system_session() as db:
+        assert {i.status for i in db.scalars(select(LLMBatchItem))} == {"new"}
+    service = Recorder()
+    assert poll_batches(service)["sent"] == 2
+    assert len(service.sent) == 2
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_a_lost_send_and_a_stuck_request_fail_over_to_the_live_model(cipher: PiiCipher) -> None:
+    """Audit M8: a worker that died mid-send leaves requests marked as sending; and a request
+    unanswered for over a day never will be. Both fail so their run answers live, instead of
+    re-sending blind (paid twice) or looping forever."""
+    import datetime as dt
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    _, run_id = _run_with_items(seed, cipher, "1", "1")
+    now = dt.datetime.now(dt.UTC)
+    with system_session() as db:
+        lost, stuck = db.scalars(select(LLMBatchItem).order_by(LLMBatchItem.request_hash)).all()
+        lost.status, lost.sent_at = "submitting", now - dt.timedelta(hours=2)
+        stuck.created_at = now - dt.timedelta(hours=27)
+        db.execute(
+            update(ResearchRun).values(status="queued", next_attempt_at=now + dt.timedelta(hours=1))
+        )
+        db.commit()
+    service = Recorder()
+    poll_batches(service)
+    assert service.sent == []
+    with system_session() as db:
+        items = db.scalars(select(LLMBatchItem)).all()
+        run = db.get(ResearchRun, run_id)
+    assert {(i.status, i.error) for i in items} == {("failed", "stuck: answered live")}
+    assert run is not None
+    assert run.next_attempt_at is not None
+    assert run.next_attempt_at <= dt.datetime.now(dt.UTC)  # woken to answer live
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_a_batch_is_capped_by_size_not_only_by_count(
+    cipher: PiiCipher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.llm.batch as batch_module
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    _run_with_items(seed, cipher, "1", "1", "1")
+    monkeypatch.setattr(batch_module, "MAX_BATCH_BYTES", 15)  # each request is about 8 bytes
+    service = Recorder()
+    assert poll_batches(service)["sent"] == 1
+    assert poll_batches(service)["sent"] == 1  # the rest go in the next batch

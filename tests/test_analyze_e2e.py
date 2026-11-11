@@ -403,3 +403,36 @@ def test_unchanged_inputs_reuse_the_analysis_without_model_calls(cipher: PiiCiph
         assert evidence_count(runs[1].id) == evidence_count(runs[0].id)
         assert (runs[1].analysis or {})["reused_from"] == str(runs[0].id)
         assert not db.scalars(select(LLMCall).where(LLMCall.run_id == runs[1].id)).all()
+
+
+def test_a_call_paid_before_the_budget_ran_out_is_the_runs_spend(cipher: PiiCipher) -> None:
+    """Audit M9: extract is paid, then verify hits the monthly budget. The ledger has the
+    extract call, so the run's cost (and the list's spend and limit) must include it."""
+    from app.llm.router import BudgetExhaustedError
+    from app.models import LLMCall
+    from app.research.pipeline import StepContext, StepResult
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    _seed(seed, cipher)
+
+    def paid_then_refused(ctx: StepContext) -> StepResult:
+        with system_session() as ledger:  # the router's sink writes in its own transaction
+            ledger.add(LLMCall(tenant_id=ctx.run.tenant_id, run_id=ctx.run.id,
+                               customer_id=ctx.customer.id, task="extract", provider="anthropic",
+                               model="m", prompt_version="v", input_tokens=1, output_tokens=1,
+                               cache_read_tokens=0, cache_write_tokens=0,
+                               cost_inr=Decimal("3.2100"), latency_ms=1, status="ok"))  # fmt: skip
+            ledger.commit()
+        raise BudgetExhaustedError("Monthly budget reached")
+
+    settings = get_settings()
+    steps = [
+        (n, paid_then_refused if n == "analyze" else f) for n, f in DEFAULT_STEPS if n != "report"
+    ]
+    drain(worker_id="w1", fetcher=None, settings=settings,  # pyright: ignore[reportArgumentType]
+          llm=Router(FakeModel(), settings), steps=steps)  # fmt: skip
+
+    assert _batch_state() == ("paused", "Monthly budget reached", "queued")
+    with system_session() as db:
+        run = db.scalars(select(ResearchRun)).one()
+    assert run.cost_inr == Decimal("3.2100")

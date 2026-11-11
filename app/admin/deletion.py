@@ -11,7 +11,7 @@ from sqlalchemy import CursorResult, Executable, delete, select, update
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.admin import suppression
+from app.admin import erasure_log, suppression
 from app.models import (
     ChatThread,
     Claim,
@@ -84,14 +84,18 @@ def erase(
     request: DeletionRequest,
     user_id: uuid.UUID | None,
     ip: str | None,
+    log_entry: bool = True,
 ) -> dict[str, int]:
     if request.status != "pending" or request.customer_id is None:
         raise DeletionError("This request is already completed")
     customer = db.get(Customer, request.customer_id)
     if customer is None:
         raise DeletionError("Customer not found")
+    keys = suppression.keys_for(db, cipher, customer) if request.suppress else []
+    if log_entry:  # outside the database, so a restore cannot bring them back (audit M6)
+        erasure_log.record(tenant_id=customer.tenant_id, customer_id=customer.id, suppress=keys)
     if request.suppress:
-        for kind, value_hash in suppression.keys_for(db, cipher, customer):
+        for kind, value_hash in keys:
             suppression.add(
                 db,
                 cipher,
@@ -101,6 +105,7 @@ def erase(
                 reason=f"Erasure request {request.id}",
                 user_id=user_id,
                 ip=ip,
+                log_entry=False,  # already in the erasure log line above
             )
 
     cid = customer.id

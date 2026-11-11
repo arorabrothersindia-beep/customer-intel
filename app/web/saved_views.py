@@ -22,10 +22,19 @@ def valid_path(path: str) -> bool:
     return bool(_PATH.match(path))
 
 
+def looks_like_contact(value: str) -> bool:
+    """An email or a phone number, the two things Customers search finds through the vault's
+    blind index (D91): they must never be kept in plain text (audit M1)."""
+    return "@" in value or len(re.sub(r"\D", "", value)) >= 7
+
+
 def clean_query(raw: str) -> str:
-    """Only the table's own filters, each value short; order kept as given."""
+    """Only the table's own filters, each value short; order kept as given. A search for an
+    email or a phone number is dropped: a saved view is stored in plain text."""
     pairs = parse_qsl(raw.lstrip("?"), keep_blank_values=False)
-    kept = [(k, v[:200]) for k, v in pairs if k in KEYS]
+    kept = [
+        (k, v[:200]) for k, v in pairs if k in KEYS and not (k == "q" and looks_like_contact(v))
+    ]
     return urlencode(kept)[:1000]
 
 

@@ -273,3 +273,33 @@ def test_a_fact_that_failed_its_check_is_never_turned_into_a_line() -> None:
     shown = validate_answer(out, claims, "Acme Jewels", set(), "", "Write a short opener")
     assert shown["pitch_lines"] == ["Ask which certificates their buyers trust."]
     assert shown["parts"] == []
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_a_question_that_waited_in_line_is_claimed_once() -> None:
+    """Audit M4: staleness counts from when a worker claimed the answer, not from when it was
+    asked, so a question that waited ten minutes is not answered (and paid for) twice."""
+    from app.chat.answer import STALE_WORK, claim_next_answer
+    from app.models import ChatMessage
+    from tests.factories import seed_tenant
+
+    seed = seed_tenant("A", "a@a.test")
+    long_ago = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=20)
+    with system_session() as db:
+        thread = ChatThread(tenant_id=seed.tenant_id, user_id=seed.admin_id, title="Acme",
+                            state="ready")  # fmt: skip
+        db.add(thread)
+        db.flush()
+        db.add(ChatMessage(tenant_id=seed.tenant_id, thread_id=thread.id, role="assistant",
+                           kind="answer", status="pending", created_at=long_ago))  # fmt: skip
+        db.commit()
+
+    first = claim_next_answer()
+    assert first is not None
+    assert claim_next_answer() is None  # just claimed: not stale, however old the question
+    with system_session() as db:
+        message = db.get(ChatMessage, first)
+        assert message is not None
+        message.claimed_at = dt.datetime.now(dt.UTC) - STALE_WORK - dt.timedelta(minutes=1)
+        db.commit()
+    assert claim_next_answer() == first  # a crashed worker's claim is taken over

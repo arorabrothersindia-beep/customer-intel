@@ -260,6 +260,9 @@ async def submit_mapping(
 
     def work() -> Response:  # blocking parse and import: off the event loop (sec-2)
         batch = _batch_or_404(db, batch_id)
+        # A double click or second tab waits on this lock, then finds the list imported
+        # instead of importing every row twice (audit M3).
+        db.refresh(batch, with_for_update=True)
         if batch.status != "uploaded":
             return RedirectResponse(f"/batches/{batch.id}", status_code=303)
         headers = load_table(cipher, batch, max_rows=settings.max_upload_rows).headers

@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app import audit
@@ -105,8 +106,13 @@ def log_call(
 def latest_calls(
     db: Session, customer_ids: Iterable[uuid.UUID] | None = None
 ) -> dict[uuid.UUID, CallLog]:
-    """Each customer's most recent call (all customers when no ids are given)."""
-    query = select(CallLog).order_by(CallLog.customer_id, CallLog.created_at.desc())
+    """Each customer's most recent call (all customers when no ids are given). The database
+    returns one row per customer, never every call ever logged (audit M5)."""
+    query = (
+        select(CallLog)
+        .ext(distinct_on(CallLog.customer_id))
+        .order_by(CallLog.customer_id, CallLog.created_at.desc())
+    )
     if customer_ids is not None:
         ids = list(customer_ids)
         if not ids:

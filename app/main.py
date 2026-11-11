@@ -7,7 +7,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
-from app.db.session import system_session
+from app.db.session import limit_waits_for_web, system_session
+from app.ops import logs as access_logs
 from app.ops.health import live_workers
 from app.web import (
     errors,
@@ -50,6 +51,8 @@ _UNLIMITED_PATHS = {"/healthz", "/healthz/worker"}
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    access_logs.install()  # no query strings (searched emails, phones) in access logs (M1)
+    limit_waits_for_web()  # a page never hangs on a row a worker holds (M13)
     # Schema and docs are for development; production does not advertise its routes.
     public_docs = settings.app_env != "prod"
     app = FastAPI(

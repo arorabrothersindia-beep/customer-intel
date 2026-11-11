@@ -27,6 +27,9 @@ x-app: &app
     - no-new-privileges:true
   cap_drop:
     - ALL
+  # Erasures and opt-outs, outside the database, replayed after a restore (audit M6).
+  volumes:
+    - erasures:/srv/data
 
 services:
   db:
@@ -118,10 +121,12 @@ services:
       BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-}
       BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-}
       BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+      ERASURE_LOG: /erasure/erasures.jsonl
     security_opt:
       - no-new-privileges:true
     volumes:
       - backup_work:/work
+      - erasures:/erasure:ro  # copied into every snapshot (audit M6)
     depends_on:
       db:
         condition: service_healthy
@@ -163,6 +168,7 @@ services:
     logging: *logging
 
 volumes:
+  erasures:
   pgdata:
   caddy_data:
   caddy_config:

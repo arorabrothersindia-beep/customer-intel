@@ -73,6 +73,12 @@ class Settings(BaseSettings):
     session_absolute_hours: int = 24
     login_max_failures_per_email: int = 5
     login_max_failures_per_ip: int = 20
+    # Across every address: a slow guess spread over many places (audit M2). The per-email
+    # limit above counts one address at a time, so a stranger cannot lock someone out.
+    login_max_failures_per_account: int = 50
+    # Erasures and opt-outs, kept outside the database so a restore can be followed by
+    # `python -m app.cli replay-erasures` (audit M6). A volume of its own in production.
+    erasure_log_path: str = "data/erasures.jsonl"
     login_window_minutes: int = 15
     # Requests per client IP per minute; writes (POST etc.) also count toward the lower cap.
     rate_limit_requests_per_minute: int = 600

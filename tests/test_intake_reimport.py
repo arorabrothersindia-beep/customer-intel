@@ -100,3 +100,35 @@ def test_match_hints_come_from_the_vault_and_are_audited(cipher: PiiCipher) -> N
         ).all()
         assert [a.target for a in audited] == [str(first.id)]
         assert "2122214400" not in str(audited[0].details)
+
+
+def test_a_reupload_with_a_blank_cell_keeps_a_lead_s_correction(cipher: PiiCipher) -> None:
+    """Audit M11: a lead fixes a customer on the edit page; next week's export has that cell
+    blank. The correction stays. A different value in the file still wins: it is the record."""
+    from app.intake.repair import repair_customer
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    _import(cipher, seed, ROWS)
+    with tenant_session(seed.tenant_id) as db:
+        customer = db.scalars(select(Customer).where(Customer.external_ref == "BRIGHTST")).one()
+        values = {"company_name": customer.company_name or "",
+                  "website": customer.website_url or "",
+                  "city": "Brooklyn", "country": customer.country or ""}  # fmt: skip
+        assert repair_customer(db, cipher, customer=customer, values=values,
+                               user_id=seed.admin_id, ip=None) == ["city"]  # fmt: skip
+        db.commit()
+
+    blank_city = [list(row) for row in ROWS]
+    blank_city[0][7] = None  # the City cell, empty in the new export
+    _import(cipher, seed, blank_city)
+    with tenant_session(seed.tenant_id) as db:
+        customer = db.scalars(select(Customer).where(Customer.external_ref == "BRIGHTST")).one()
+        assert customer.city == "Brooklyn"
+        assert customer.edited_fields == ["city"]
+
+    moved = [list(row) for row in ROWS]
+    moved[0][7] = "JERSEY CITY"  # the file says something new: it wins
+    _import(cipher, seed, moved)
+    with tenant_session(seed.tenant_id) as db:
+        customer = db.scalars(select(Customer).where(Customer.external_ref == "BRIGHTST")).one()
+        assert customer.city == "JERSEY CITY"  # stored as the file gives it

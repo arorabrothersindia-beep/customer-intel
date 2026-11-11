@@ -241,17 +241,29 @@ backup (below). Releases are listed in `/opt/customer-intel/releases`.
 dc exec backup restore.sh --list                              # pick a snapshot
 dc stop app worker
 dc exec backup restore.sh <snapshot-id|latest> --replace-live-database
+dc run --rm migrate python -m app.cli replay-erasures       # before app and worker start
 dc start app worker
 ```
 
 The script refuses without `--replace-live-database`, and checks row counts after restoring.
+
+**Always replay erasures after a restore (D99, audit M6).** The dump is from the snapshot
+night: a customer erased since, or an opt-out added since, comes back with it. Each erasure
+and opt-out is also written to the erasure log (`ERASURE_LOG_PATH`, the `erasures` volume),
+which a restore does not touch; `replay-erasures` applies it again and prints what it did. It
+holds only ids and opt-out hashes, never contact details, and replaying twice changes nothing.
+
 
 ### Server lost entirely
 
 1. New VPS, same DNS name, run step 3 of *First install*.
 2. Replace the new `/opt/customer-intel/shared/.env` secrets with the saved
    `PII_ENCRYPTION_KEY`, `PII_INDEX_KEY`, `RESTIC_PASSWORD` and the backup settings.
-3. Deploy, then run the restore steps above with `latest`.
+3. Deploy. Put back the newest erasure log before restoring: it is in every snapshot,
+   and the latest holds every erasure the others do:
+   `dc exec backup sh -c 'restic restore latest --target /tmp/e --include /erasures.jsonl'`,
+   then copy `/tmp/e/erasures.jsonl` into the `erasures` volume (`dc cp`).
+4. Run the restore steps above with `latest`, including `replay-erasures`.
 
 ## Local PC note
 

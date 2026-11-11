@@ -97,6 +97,11 @@ def main(argv: list[str] | None = None) -> int:
     recheck.add_argument(
         "--apply", action="store_true", help="Send the ones that fail back to Review"
     )
+    replay = commands.add_parser(
+        "replay-erasures",
+        help="After a restore: apply erasures and opt-outs made since the snapshot (audit M6)",
+    )
+    replay.add_argument("--file", help="The erasure log to replay (default ERASURE_LOG_PATH)")
     args = parser.parse_args(argv)
     if args.command == "bootstrap":
         return bootstrap(args.tenant, args.email, args.monthly_budget_inr)
@@ -128,6 +133,20 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{item.company or item.customer_id}: {item.website} ({item.confidence:.2f})")
         verb = "sent back to Review" if args.apply else "would go back to Review (use --apply)"
         print(f"{len(found)} website(s) {verb}.")
+        return 0
+    if args.command == "replay-erasures":
+        from pathlib import Path
+
+        from app.admin.erasure_log import replay as replay_log
+        from app.config import get_settings
+        from app.pii.crypto import cipher_for
+
+        with system_session() as db:
+            counts = replay_log(
+                db, cipher_for(get_settings()), Path(args.file) if args.file else None
+            )
+            db.commit()
+        print(f"Replayed {counts['opt_outs']} opt-out(s) and {counts['erased']} erasure(s).")
         return 0
     return 2  # pragma: no cover
 

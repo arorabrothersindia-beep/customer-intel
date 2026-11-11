@@ -445,6 +445,8 @@ def test_retention_strips_old_data_and_flags_overdue_requests(cipher: PiiCipher)
         "uploads_cleared": 0,
         "chats_deleted": 0,
         "chat_details_cleared": 0,
+        "batch_answers_cleared": 0,  # audit M7
+        "search_cache_deleted": 0,  # audit M7
         "deletions_overdue": 1,
     }
     with system_session() as db:
@@ -650,3 +652,47 @@ def test_a_wrong_profile_flag_can_be_undone_by_its_author_or_an_admin(cipher: Pi
     )
     assert removed.headers["location"] == "/admin/feedback?done=feedback_removed"
     assert flag.group(1) not in admin.get("/admin/feedback").text
+
+
+def test_an_erasure_survives_a_restore_through_the_erasure_log(cipher: PiiCipher) -> None:
+    """Audit M6: a restore puts back the database of the snapshot night, and with it customers
+    erased since. The erasure log, outside the database, is replayed after the restore."""
+    from app.admin import erasure_log
+    from app.admin.deletion import erase, request_deletion
+    from app.models import Customer, CustomerPii, SuppressionEntry
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    customer_id = seed_report_customer(seed, cipher)
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        request = request_deletion(db, customer=customer, reason="Emailed us", suppress=True,
+                                   user_id=seed.admin_id, ip=None)  # fmt: skip
+        erase(db, cipher, request=request, user_id=seed.admin_id, ip=None)
+        db.commit()
+        opt_outs = sorted((e.kind, e.value_hash) for e in db.scalars(select(SuppressionEntry)))
+    (line,) = erasure_log.entries()
+    assert line["customer_id"] == str(customer_id)
+    logged = [(str(kind), str(value_hash)) for kind, value_hash in line["suppress"]]
+    assert sorted(logged) == opt_outs  # ids and hashes only
+    assert "@" not in json.dumps(line)  # no contact detail in the log
+
+    # The restore: an older snapshot has the customer (same id, contact vault and all) and
+    # not the opt-outs. Rebuilt here as a restore would: the rows come back under their ids.
+    restored = seed_report_customer(seed, cipher)
+    with system_session() as db:
+        db.execute(text("DELETE FROM suppression_list"))
+        db.commit()
+    erasure_log.record(tenant_id=seed.tenant_id, customer_id=restored)  # the erased id, as logged
+    customer_id = restored
+
+    with system_session() as db:
+        counts = erasure_log.replay(db, cipher)
+        db.commit()
+        assert counts == {"opt_outs": len(opt_outs), "erased": 1}
+        assert db.get(Customer, customer_id) is None
+        assert db.get(CustomerPii, customer_id) is None
+        again = sorted((e.kind, e.value_hash) for e in db.scalars(select(SuppressionEntry)))
+    assert again == opt_outs
+    with system_session() as db:  # replaying twice changes nothing
+        assert erasure_log.replay(db, cipher)["erased"] == 0

@@ -23,9 +23,14 @@ wait "$PSQL_PID" || true
 pg_restore --list "$dir/customer_intel.dump" >/dev/null  # the dump is readable
 echo "$manifest" > "$dir/manifest.json"
 size=$(du -h "$dir/customer_intel.dump" | cut -f1)
+# The erasure log (audit M6): erasures and opt-outs to replay after restoring an older dump.
+files=(customer_intel.dump manifest.json)
+if [ -f "${ERASURE_LOG:-}" ]; then
+  cp "$ERASURE_LOG" "$dir/erasures.jsonl"
+  files+=(erasures.jsonl)
+fi
 
-( cd "$dir" && restic backup --quiet --tag "$TAG" --host customer-intel \
-    customer_intel.dump manifest.json )
+( cd "$dir" && restic backup --quiet --tag "$TAG" --host customer-intel "${files[@]}" )
 restic forget --quiet --tag "$TAG" --keep-daily "${BACKUP_KEEP_DAILY:-14}" \
   --keep-weekly "${BACKUP_KEEP_WEEKLY:-8}" --keep-monthly "${BACKUP_KEEP_MONTHLY:-12}" --prune
 log "backup stored (dump $size)"

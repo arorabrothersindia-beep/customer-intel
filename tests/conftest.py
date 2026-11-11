@@ -38,7 +38,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(autouse=True)
-def _fresh_settings() -> Generator[None]:
+def _fresh_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    # Erasures and opt-outs a test makes go to its own log, not the project's data folder (M6).
+    monkeypatch.setenv("ERASURE_LOG_PATH", str(tmp_path / "erasures.jsonl"))
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

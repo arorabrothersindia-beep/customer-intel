@@ -25,6 +25,8 @@ COPY migrations ./migrations
 COPY app ./app
 
 RUN useradd --system --uid 10001 appuser
+# The erasure log's volume (audit M6): owned by the app user so a fresh volume is writable.
+RUN mkdir -p /srv/data && chown appuser /srv/data
 USER appuser
 
 EXPOSE 8000

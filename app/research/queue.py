@@ -31,6 +31,7 @@ from app.models import (
     LLMBatchItem,
     LLMCall,
     ProviderCall,
+    Report,
     ResearchRun,
     ResearchStatus,
     RunStep,
@@ -96,12 +97,23 @@ def start_research(
     ip: str | None,
 ) -> int:
     """Queue a run for every researchable customer without an active or finished run."""
+    # Lock the list first (audit M3): a double click or a second tab waits here, then finds
+    # research already running instead of queueing every customer twice.
+    db.refresh(batch, with_for_update=True)
     if batch.status != "imported":
         raise BatchControlError("Import the file before starting research")
     if batch.research_status == "running":
         raise BatchControlError("Research is already running")
     has_run = select(ResearchRun.customer_id).where(
         ResearchRun.batch_id == batch.id, ResearchRun.status != "cancelled"
+    )
+    busy = select(ResearchRun.customer_id).where(ResearchRun.status.in_(("queued", "running")))
+    # A re-upload moves researched customers to the new list (audit M10): those with a briefing
+    # are not paid for again, unless the new file changed their website (it is unresolved now).
+    briefed = (
+        select(Report.customer_id)
+        .join(Customer, Customer.id == Report.customer_id)
+        .where(Customer.website_status != "unresolved")
     )
     customers = _allowed(
         db,
@@ -111,6 +123,8 @@ def start_research(
                 Customer.status == "ready",
                 Customer.suppressed.is_(False),
                 Customer.id.not_in(has_run),
+                Customer.id.not_in(busy),
+                Customer.id.not_in(briefed),
             )
         ).all(),
         user_id,
@@ -157,6 +171,8 @@ def queue_customers(
     belong to switch to running so the worker picks them up.
     """
     ids = [c.id for c in customers]
+    # Lock these customers (audit M3): two "Research selected" clicks queue each one once.
+    db.execute(select(Customer.id).where(Customer.id.in_(ids)).with_for_update())
     busy = set(
         db.scalars(
             select(ResearchRun.customer_id).where(
@@ -609,7 +625,11 @@ def _run_steps(
             result = func_(StepContext(db, run, customer, fetcher, settings, sources, llm))
         except BudgetExhaustedError:
             db.rollback()
-            _trace(db, run, name, started, clock, "budget")
+            # A call paid before the limit was hit (extract, then verify refused) is still the
+            # run's spend: the ledger has it, so the run and list totals must too (audit M9).
+            spent = step_spend(db, run.id, started)
+            run.cost_inr += spent
+            _trace(db, run, name, started, clock, "budget", cost_inr=spent)
             _pause_for_budget(db, run, batch, "Monthly budget reached")
             return
         except AwaitingBatchError:

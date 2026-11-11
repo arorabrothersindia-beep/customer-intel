@@ -324,7 +324,9 @@ def claim_next_answer() -> uuid.UUID | None:
                 ChatMessage.kind == "answer",
                 or_(
                     ChatMessage.status == "pending",
-                    (ChatMessage.status == "working") & (ChatMessage.created_at < now - STALE_WORK),
+                    # Stale by when it was claimed, not when it was asked: a question that
+                    # waited ten minutes in line was otherwise answered (and paid) twice (M4).
+                    (ChatMessage.status == "working") & (ChatMessage.claimed_at < now - STALE_WORK),
                 ),
             )
             .order_by(ChatMessage.created_at)
@@ -333,7 +335,7 @@ def claim_next_answer() -> uuid.UUID | None:
         )
         if row is None:
             return None
-        row.status = "working"
+        row.status, row.claimed_at = "working", now
         db.commit()
         return row.id
 

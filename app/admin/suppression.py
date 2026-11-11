@@ -160,8 +160,14 @@ def add(
     reason: str,
     user_id: uuid.UUID | None,
     ip: str | None,
+    log_entry: bool = True,
 ) -> int:
-    """Add one entry (if new) and suppress every matching customer. Returns customers hit."""
+    """Add one entry (if new) and suppress every matching customer. Returns customers hit.
+    Also written to the erasure log, so a restore cannot undo the opt-out (audit M6)."""
+    if log_entry:
+        from app.admin import erasure_log
+
+        erasure_log.record(tenant_id=tenant_id, suppress=[(kind, value_hash)])
     exists = db.scalar(
         select(SuppressionEntry.id).where(
             SuppressionEntry.kind == kind, SuppressionEntry.value_hash == value_hash

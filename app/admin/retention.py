@@ -16,14 +16,17 @@ from sqlalchemy import CursorResult, delete, select, update
 from app import audit
 from app.admin import settings as tenant_settings
 from app.admin.deletion import overdue
+from app.config import get_settings
 from app.db.session import system_session
 from app.models import (
     ChatThread,
     Claim,
     ImportBatch,
+    LLMBatchItem,
     LoginAttempt,
     Report,
     ResearchRun,
+    SearchCacheEntry,
     SocialAccount,
     SocialPost,
     Source,
@@ -112,6 +115,31 @@ def run_retention(now: dt.datetime | None = None) -> dict[str, dict[str, int]]:
                 db.execute(
                     delete(ChatThread).where(
                         ChatThread.tenant_id == tenant.id, ChatThread.updated_at < report_cutoff
+                    )
+                )
+            )
+            # A model's batch answer quotes pages and drafts pitches: once charged (or failed)
+            # and past the page period it is cleared like the pages (audit M7).
+            counts["batch_answers_cleared"] = _rows(
+                db.execute(
+                    update(LLMBatchItem)
+                    .where(
+                        LLMBatchItem.tenant_id == tenant.id,
+                        LLMBatchItem.answer.is_not(None),
+                        LLMBatchItem.charged.is_(True) | (LLMBatchItem.status == "failed"),
+                        LLMBatchItem.answered_at < page_cutoff,
+                    )
+                    .values(answer=None)
+                )
+            )
+            # Cached search answers past their life go, not only when the same query is asked
+            # again (audit M7).
+            counts["search_cache_deleted"] = _rows(
+                db.execute(
+                    delete(SearchCacheEntry).where(
+                        SearchCacheEntry.tenant_id == tenant.id,
+                        SearchCacheEntry.created_at
+                        < now - dt.timedelta(days=get_settings().search_cache_days),
                     )
                 )
             )

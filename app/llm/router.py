@@ -295,7 +295,7 @@ class Router:
                                        prompt_version=prompt_version, request=request,
                                        estimate_inr=estimate)  # fmt: skip
                     raise AwaitingBatchError(task)
-                if answer.status == "pending":
+                if answer.status == "pending":  # new, submitting or submitted
                     raise AwaitingBatchError(task)
                 if answer.status == "failed" or answer.completion is None:
                     last_error = f"{model}: batch {answer.error or 'failed'}"

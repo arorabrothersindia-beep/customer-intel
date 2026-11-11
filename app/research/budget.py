@@ -32,7 +32,7 @@ def month_spent(db: Session, tenant_id: uuid.UUID) -> Decimal:
 
 # A batched request is billed when its answer arrives but charged when a run reads it: until
 # then its estimate counts as spent, so queueing a long list cannot run past a limit (audit H4).
-PENDING = ("new", "submitted", "succeeded")
+PENDING = ("new", "submitting", "submitted", "succeeded")
 
 
 def reserved(db: Session, tenant_id: uuid.UUID, since: dt.datetime) -> Decimal:

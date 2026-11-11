@@ -232,3 +232,36 @@ def test_an_opted_out_customer_is_never_offered_for_a_call() -> None:
         viewed = db.scalars(select(AuditLog).where(AuditLog.action == "pii.viewed")).all()
     assert len(logged) == 1  # only the call from before the opt-out
     assert viewed == []  # the contact was never decrypted
+
+
+def test_the_queue_reads_one_latest_call_per_customer() -> None:
+    """Audit M5: the queue asked for every call ever logged and kept the newest in Python; the
+    database now returns one row per customer."""
+    from sqlalchemy import event
+
+    from app.calls import latest_calls
+    from app.db.session import get_engine
+
+    seed = seed_tenant("A", "a@a.test")
+    first, second = briefed(seed, 2)
+    base = dt.datetime(2026, 11, 1, tzinfo=dt.UTC)
+    with system_session() as db:
+        for n, outcome in enumerate(("no_answer", "voicemail", "reached")):
+            for customer_id in (first, second):
+                db.add(CallLog(tenant_id=seed.tenant_id, customer_id=customer_id,
+                               user_id=seed.admin_id, outcome=outcome,
+                               created_at=base + dt.timedelta(days=n)))  # fmt: skip
+        db.commit()
+    statements: list[str] = []
+
+    def seen(_c: Any, _cur: Any, statement: str, *_a: Any) -> None:
+        statements.append(statement)
+
+    event.listen(get_engine(), "before_cursor_execute", seen)
+    try:
+        with system_session() as db:
+            latest = latest_calls(db)
+    finally:
+        event.remove(get_engine(), "before_cursor_execute", seen)
+    assert {cid: c.outcome for cid, c in latest.items()} == {first: "reached", second: "reached"}
+    assert any("DISTINCT ON (call_logs.customer_id)" in s for s in statements)

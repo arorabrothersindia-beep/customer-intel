@@ -53,6 +53,9 @@ def repair_customer(
     record = clean_row(MappedRow(row_number=customer.source_row, values=raw))  # pyright: ignore[reportArgumentType]
 
     changed = [k for k in EDITABLE if (raw[k] or "") != before[k]]
+    if changed:  # remembered, so a re-import with a blank cell does not undo it (audit M11)
+        edited: set[str] = {*(customer.edited_fields or []), *changed}
+        customer.edited_fields = sorted(edited)
     if "website" in changed:
         # A new address must be resolved again; the old verdict no longer applies.
         customer.website_status = "unresolved"

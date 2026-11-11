@@ -52,13 +52,17 @@ def _recent_failures(db: Session, settings: Settings, *, email: str, ip: str | N
         .select_from(LoginAttempt)
         .where(LoginAttempt.succeeded.is_(False), LoginAttempt.attempted_at >= since)
     )
+    # Keyed on the account and the address together (audit M2): five wrong passwords from one
+    # place block that place, not the account, so knowing someone's email no longer locks them
+    # out. A much higher cap per account across all addresses still stops slow, spread guessing.
+    same_place = LoginAttempt.ip == ip if ip else LoginAttempt.ip.is_(None)
+    by_email_here = db.scalar(failed.where(LoginAttempt.email == email, same_place)) or 0
     by_email = db.scalar(failed.where(LoginAttempt.email == email)) or 0
-    by_ip = 0
-    if ip:
-        by_ip = db.scalar(failed.where(LoginAttempt.ip == ip)) or 0
+    by_ip = db.scalar(failed.where(LoginAttempt.ip == ip)) or 0 if ip else 0
     return (
-        by_email >= settings.login_max_failures_per_email
+        by_email_here >= settings.login_max_failures_per_email
         or by_ip >= settings.login_max_failures_per_ip
+        or by_email >= settings.login_max_failures_per_account
     )
 
 
