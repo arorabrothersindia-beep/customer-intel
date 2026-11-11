@@ -65,6 +65,25 @@
   --shadow-lift: 0 14px 30px rgba(14, 26, 46, 0.10), 0 2px 6px rgba(14, 26, 46, 0.06);
   --sheen: rgba(35, 64, 176, 0.07);  /* a faint sapphire glow under the pointer */
   --glint: rgba(255, 255, 255, 0.7);
+  /* The dashboard's sapphire band (D96): navy into sapphire, a lit corner, frosted figures. */
+  --hero-bg: radial-gradient(700px 300px at 85% -40%, rgba(123, 143, 220, 0.55), transparent 70%),
+             linear-gradient(135deg, #0e1a2e 0%, #172c80 55%, #2340b0 100%);
+  --hero-shadow: 0 18px 40px rgba(14, 26, 46, 0.18);
+  --hero-facet: rgba(255, 255, 255, 0.07);
+  --on-hero: #ffffff;
+  --on-hero-2: #c9d4f7;      /* secondary text on the band (AA on the navy end) */
+  --on-hero-3: #b9c7f3;
+  --on-hero-up: #8fe0bd;     /* a rising figure on the band */
+  --hero-glass: rgba(255, 255, 255, 0.08);
+  --hero-glass-hover: rgba(255, 255, 255, 0.12);
+  --hero-line: rgba(255, 255, 255, 0.16);
+  --hero-line-strong: rgba(255, 255, 255, 0.3);
+  /* Chart bars (D96): a lit top over a deep base. */
+  --bar-accent-top: #4a67d8; --bar-accent-base: #1b3290;
+  --bar-positive-top: #2fa77c; --bar-positive-base: #0b6046;
+  --progress-ready: linear-gradient(90deg, #1e7a50, #2fa77c);
+  --progress-review: linear-gradient(90deg, #b07709, #e0a63a);
+  --canvas-glow: radial-gradient(900px 360px at 20% -80px, rgba(35, 64, 176, 0.07), transparent 70%);
   --link: var(--accent);
   --success: #269b65;
   --warning: #d99a27;
@@ -1161,6 +1180,62 @@ a.kpi:hover { border-color: var(--border-strong); color: var(--ink); text-decora
 .kpi-note { font-size: 13px; color: var(--ink-2); }
 .kpi-note.up { display: inline-flex; align-items: center; gap: 4px; color: var(--green); }
 .kpi .meter { margin-top: 2px; }
+
+/* ---------- Dashboard, the sapphire band (D96) ---------- */
+.dash-hero { position: relative; isolation: isolate; overflow: hidden; margin: 0 0 var(--s5); padding: 28px 28px 24px;
+             border-radius: 16px; color: var(--on-hero); background: var(--hero-bg); box-shadow: var(--hero-shadow); }
+/* Facets: a few faint cut lines, like light through a stone. */
+.hero-facets { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .7;
+  background: linear-gradient(115deg, transparent 58%, var(--hero-facet) 58.2%, transparent 72%),
+              linear-gradient(65deg, transparent 66%, var(--hero-facet) 66.2%, transparent 80%),
+              linear-gradient(155deg, transparent 74%, var(--hero-facet) 74.2%, transparent 88%); }
+.dash-hero .page-head { margin-bottom: 22px; }
+.eyebrow-date { margin: 0 0 6px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--on-hero-3); }
+.dash-hero h1.display { color: var(--on-hero); font-size: 32px; letter-spacing: -0.025em; }
+.dash-hero .lede { color: var(--on-hero-2); }
+.dash-hero .lede .sep { background: var(--hero-line-strong); }
+.dash-hero .segmented { background: var(--hero-glass); box-shadow: inset 0 0 0 1px var(--hero-line); }
+.dash-hero .segmented a { color: var(--on-hero-2); }
+.dash-hero .segmented a:hover { color: var(--on-hero); }
+.dash-hero .segmented a[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: none; }
+.dash-hero .btn.secondary { background: var(--hero-glass); border-color: var(--hero-line-strong); color: var(--on-hero); }
+.dash-hero .btn.secondary:hover { background: var(--hero-glass-hover); }
+.dash-hero .btn:not(.secondary) { background: var(--surface); border-color: var(--surface); color: var(--accent-ink); }
+.dash-hero .btn:not(.secondary):hover { background: var(--blue-tint); }
+.dash-hero :focus-visible { outline-color: var(--on-hero); }
+
+/* Figure cards: frosted glass on the band, each with a hairline in its gemstone on top. */
+.kpi { position: relative; }
+.kpi::before { content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 2px; border-radius: 0 0 2px 2px;
+               background: var(--tone, var(--accent)); }
+.dash-hero .kpi { background: var(--hero-glass); border-color: var(--hero-line); color: var(--on-hero); box-shadow: none; }
+.dash-hero a.kpi:hover { border-color: var(--hero-line-strong); color: var(--on-hero); }
+.dash-hero .kpi-value { color: var(--on-hero); font-size: 36px; letter-spacing: -0.03em; }
+.dash-hero .kpi-label, .dash-hero .kpi-note { color: var(--on-hero-2); }
+.dash-hero .kpi-note.up { color: var(--on-hero-up); }
+.dash-hero .kpi-icon { background: var(--hero-glass-hover); color: var(--on-hero); }
+.dash-hero .kpi .meter { background: var(--hero-line); }
+.dash-hero .kpi .sep { background: var(--hero-line-strong); }
+.js .dash-hero .kpi.is-tilting { box-shadow: var(--hero-shadow); }
+
+/* Below the band: a faint sapphire glow on the canvas, tiles on the section headings, deeper bars. */
+main:has(.dash-hero) { background: var(--canvas-glow); }
+.dash-card-head .subtitle { display: inline-flex; align-items: center; gap: 10px; }
+.head-tile { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px;
+             background: var(--tone-tint); color: var(--tone-ink); }
+.head-tile .icon { width: 15px; height: 15px; }
+.dash-overview .stack-bar { height: 10px; border-radius: 999px; }
+.dash-overview .stack-bar .ready { background: var(--progress-ready); }
+.dash-overview .stack-bar .review { background: var(--progress-review); }
+.dash-figure { font-size: 26px; letter-spacing: -0.02em; }
+.stop-accent-top { stop-color: var(--bar-accent-top); } .stop-accent-base { stop-color: var(--bar-accent-base); }
+.stop-positive-top { stop-color: var(--bar-positive-top); } .stop-positive-base { stop-color: var(--bar-positive-base); }
+.chart-grid:not(.base) { stroke-dasharray: 2 4; }
+.chart-value { font-weight: 600; }
+@media (max-width: 640px) {
+  .dash-hero { padding: 20px 16px 16px; border-radius: 12px; }
+  .dash-hero h1.display { font-size: 26px; }
+}
 .dash-overview { margin-top: var(--s5); }
 .dash-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 12px; margin-bottom: var(--s3); }
 .dash-overview-grid { display: grid; gap: var(--s7); grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); margin-top: var(--s4); }

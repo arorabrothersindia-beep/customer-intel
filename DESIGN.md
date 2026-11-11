@@ -17,6 +17,11 @@ screens share it. Change it on purpose; this file is the rule.
   customer sells: Lab-grown emerald, Natural diamonds sapphire, Loose diamonds aqua, Bridal
   ruby, Fine jewellery amethyst, Watches topaz (`TRADE_TONES`, the `jewel` filter); how they
   sell (Wholesale, Retail, Trade terms) stays plain. Status keeps green, amber and red.
+- The sapphire band (D96): the dashboard's header and five key figures sit on deep sapphire
+  (navy into sapphire, faint facet lines, today's date above the title); the figures are frosted
+  glass with a hairline in their gemstone on top, the main action turns white. It is the one dark
+  surface in the app: no other page gets a band. Below it, section headings carry a small tile in
+  their gemstone and chart bars run from a lit top to a deep base.
 
 ## Tokens
 `app/static/app.css` `:root` is the source of truth. No colour, font or radius is written
@@ -38,6 +43,9 @@ anywhere else: not in rules, not in inline styles, not in scripts. The roles:
 - Gems: `--gem-{hi,mid,lo}` (table), `-edge` (girdle) and `-ink` (the number).
 - Jewels: `--{sapphire,emerald,amethyst,aqua,ruby,topaz}` (icons), `-tint` (tiles, chips) and
   `-ink` (text on the tint); a `.tone-<gem>` class sets `--tone`, `--tone-tint`, `--tone-ink`.
+- Band: `--hero-bg`, `--hero-shadow`, `--hero-facet`; text `--on-hero` / `-2` / `-3`, `--on-hero-up`;
+  glass `--hero-glass`, `--hero-glass-hover`, lines `--hero-line`, `--hero-line-strong`.
+- Bars: `--bar-{accent,positive}-{top,base}`; progress `--progress-ready`, `--progress-review`.
 
 ## Controls
 - Primary: `.btn` (blue fill), one per screen. Dialogs count as their own screen.

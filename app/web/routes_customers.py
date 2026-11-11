@@ -56,6 +56,7 @@ def dashboard_page(request: Request, db: Db, ctx: Lead, days: int = 7) -> Respon
         dash=dashboard.load_dashboard(db, ctx.tenant_id, days=days),
         gs=onboarding.for_user(db, ctx, request.cookies), periods=dashboard.PERIODS,
         insights=insights.load_insights(db, ctx.tenant_id, ctx.role),
+        now=dt.datetime.now(dt.UTC),  # the band's date line, shown in India time
     )  # fmt: skip
 
 
