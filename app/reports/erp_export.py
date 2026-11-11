@@ -21,7 +21,7 @@ from app.models import (
 )
 from app.pii.crypto import PiiCipher
 from app.pii.vault import read_raw_row
-from app.reports.erp_facts import recency
+from app.reports.erp_facts import history_of
 from app.reports.exports import to_xlsx
 from app.research.company_profile import build_profile
 from app.sources.base import as_dict
@@ -121,7 +121,7 @@ def erp_export(
         ]
         extras: list[Any] = [
             ranks.get(customer.id), customer.priority_score, "; ".join(reasons) or None,
-            customer.trading_name, customer.segment, recency(customer.last_sale_on, today),
+            customer.trading_name, customer.segment, history_of(db, customer, today),
             customer.resolved_website, customer.website_confidence,
             signals.get("method") or customer.website_source,
             "; ".join(signals.get("evidence", [])) or None,

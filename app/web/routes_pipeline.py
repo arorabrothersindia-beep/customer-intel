@@ -23,7 +23,7 @@ from app import audit
 from app.auth.service import AuthContext
 from app.models import DataQualityIssue, ImportBatch, ResearchRun
 from app.reports.erp_export import batch_customers, erp_export, ranked
-from app.reports.erp_facts import recency
+from app.reports.erp_facts import history_of
 from app.web.deps import AppSettings, Auth, Cipher, CsrfHeader, Db, client_ip, require_role
 from app.web.routes_api import intake, research_result
 
@@ -90,7 +90,7 @@ def batch_status(batch_id: uuid.UUID, db: Db, ctx: Auth) -> dict[str, Any]:
         rows.append(
             {"rank": ranks.get(c.id), "id": str(c.id), "row": c.source_row,
              "account": c.external_ref, "company": c.trading_name or c.company_name,
-             "segment": c.segment, "order_history": recency(c.last_sale_on, today),
+             "segment": c.segment, "order_history": history_of(db, c, today),
              "priority": c.priority_score,
              "priority_reasons": [p["reason"] for p in (c.priority_parts or {}).get("parts", [])],
              "website": c.resolved_website, "website_status": c.website_status,

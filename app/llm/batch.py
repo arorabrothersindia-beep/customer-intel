@@ -9,18 +9,22 @@ canceled come back as failed, and the router moves on to the next model (live).
 import datetime as dt
 import logging
 import uuid
+from collections.abc import Callable
+from decimal import Decimal
 from typing import Any, Protocol
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.db.session import system_session
 from app.llm.router import BatchAnswer, BatchKey, Completion
-from app.models import LLMBatchItem, ResearchRun
+from app.models import ImportBatch, LLMBatchItem, LLMCall, ResearchRun
 
 log = logging.getLogger(__name__)
 
 MAX_PER_BATCH = 5_000  # well under the API's 100,000 requests / 256 MB
+SETTLE_AFTER = dt.timedelta(hours=24)  # an answer no run has read by then is charged as is
+Pricer = Callable[[str, Completion], Decimal]  # (model, completion) -> rupees, batch price
 
 
 class BatchClient(Protocol):
@@ -57,7 +61,7 @@ class DbBatchBroker:
 
     def enqueue(
         self, key: BatchKey, request_hash: str, *, task: str, model: str,
-        prompt_version: str, request: dict[str, Any],
+        prompt_version: str, request: dict[str, Any], estimate_inr: Decimal,
     ) -> None:  # fmt: skip
         with system_session() as db:
             db.add(
@@ -65,6 +69,7 @@ class DbBatchBroker:
                     tenant_id=key.tenant_id, run_id=key.run_id, customer_id=key.customer_id,
                     task=task, model=model, prompt_version=prompt_version,
                     request_hash=request_hash, request=request, status="new",
+                    estimate_inr=estimate_inr,
                 )
             )  # fmt: skip
             try:
@@ -83,23 +88,46 @@ class DbBatchBroker:
             return bool(getattr(done, "rowcount", 0))
 
 
-def poll_batches(client: BatchClient) -> dict[str, int]:
-    """Send waiting requests, collect ended batches, wake their runs. Safe to call often."""
+def poll_batches(client: BatchClient, price: Pricer | None = None) -> dict[str, int]:
+    """Send waiting requests, collect ended batches, wake their runs, and charge answers no
+    run will read (given `price`). Safe to call often."""
     sent = _submit_new(client)
     answered = _collect(client)
-    return {"sent": sent, "answered": answered}
+    settled = _settle(price) if price is not None else 0
+    return {"sent": sent, "answered": answered, "settled": settled}
 
 
 def _submit_new(client: BatchClient) -> int:
     with system_session() as db:
+        # A request of a cancelled run or list is never sent: it would be billed for an answer
+        # nobody reads (audit H4).
+        stopped = (
+            select(ResearchRun.id)
+            .outerjoin(ImportBatch, ImportBatch.id == ResearchRun.batch_id)
+            .where(
+                or_(ResearchRun.status == "cancelled", ImportBatch.research_status == "cancelled")
+            )
+        )
+        db.execute(
+            update(LLMBatchItem)
+            .where(LLMBatchItem.status == "new", LLMBatchItem.run_id.in_(stopped))
+            .values(status="failed", error="run cancelled", request=None)
+        )
+        # A paused list's requests wait until it resumes.
         items = db.scalars(
             select(LLMBatchItem)
-            .where(LLMBatchItem.status == "new")
+            .join(ResearchRun, ResearchRun.id == LLMBatchItem.run_id)
+            .outerjoin(ImportBatch, ImportBatch.id == ResearchRun.batch_id)
+            .where(
+                LLMBatchItem.status == "new",
+                or_(ImportBatch.id.is_(None), ImportBatch.research_status == "running"),
+            )
             .order_by(LLMBatchItem.created_at)
             .limit(MAX_PER_BATCH)
-            .with_for_update(skip_locked=True)
+            .with_for_update(of=LLMBatchItem, skip_locked=True)
         ).all()
         if not items:
+            db.commit()
             return 0
         batch_id = client.submit([(item.id.hex, item.request or {}) for item in items])
         for item in items:
@@ -158,3 +186,54 @@ def _collect(client: BatchClient) -> int:
             db.commit()
         log.info("batch %s: %d answers stored", batch_id, len(items))
     return answered
+
+
+def _settle(price: Pricer) -> int:
+    """Charge answers no run will read: the run stopped (cancelled, failed, finished) or the
+    answer has waited a day. Anthropic bills them, so the ledger must show them (audit H4). A
+    run that reads one later is not charged again: `mark_charged` succeeds only once."""
+    now = dt.datetime.now(dt.UTC)
+    with system_session() as db:
+        items = db.scalars(
+            select(LLMBatchItem)
+            .join(ResearchRun, ResearchRun.id == LLMBatchItem.run_id)
+            .where(
+                LLMBatchItem.status == "succeeded",
+                LLMBatchItem.charged.is_(False),
+                or_(
+                    ResearchRun.status.not_in(("queued", "running")),
+                    LLMBatchItem.answered_at < now - SETTLE_AFTER,
+                ),
+            )
+            .with_for_update(of=LLMBatchItem, skip_locked=True)
+        ).all()
+        for item in items:
+            a = item.answer or {}
+            completion = Completion(
+                text="", stop_reason=a.get("stop_reason"),
+                input_tokens=int(a.get("input_tokens", 0)),
+                output_tokens=int(a.get("output_tokens", 0)),
+                cache_read_tokens=int(a.get("cache_read_tokens", 0)),
+                cache_write_tokens=int(a.get("cache_write_tokens", 0)),
+            )  # fmt: skip
+            cost = price(item.model, completion)
+            db.add(
+                LLMCall(
+                    tenant_id=item.tenant_id, run_id=item.run_id, customer_id=item.customer_id,
+                    task=item.task, provider="anthropic", model=item.model,
+                    prompt_version=item.prompt_version,
+                    input_tokens=completion.input_tokens, output_tokens=completion.output_tokens,
+                    cache_read_tokens=completion.cache_read_tokens,
+                    cache_write_tokens=completion.cache_write_tokens,
+                    cost_inr=cost, latency_ms=0, status="ok",
+                    stop_reason=completion.stop_reason, error="batch answer not read by its run",
+                )
+            )  # fmt: skip
+            run = db.get(ResearchRun, item.run_id)
+            if run is not None:
+                run.cost_inr = (run.cost_inr or Decimal(0)) + cost
+            item.charged = True
+        db.commit()
+        if items:
+            log.info("message batches: settled %d answers no run read", len(items))
+        return len(items)

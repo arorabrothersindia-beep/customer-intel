@@ -20,7 +20,7 @@ from app import calls
 from app.localtime import open_pairs
 from app.models import CallLog, Claim, Customer, ImportBatch, Report, ResearchRun
 from app.reports.erp_facts import ERP_FIELD
-from app.research.queue import TERMINAL, customer_run_counts
+from app.research.queue import TERMINAL, customer_run_counts, list_spend
 from app.web.customer_table import review_filter
 from app.web.owners import mine_or_free
 
@@ -135,7 +135,8 @@ def load_queue(
 ) -> CallQueue:
     f = filters or QueueFilters()
     has_report = exists().where(Report.customer_id == Customer.id)
-    base = [Customer.status != "merged", has_report]
+    # FR-24: an opted-out customer is never in the queue or its follow-ups.
+    base = [Customer.status != "merged", Customer.suppressed.is_(False), has_report]
     scope = list(base)
     if list_id is not None:
         scope.append(Customer.batch_id == list_id)
@@ -218,7 +219,7 @@ def load_queue(
     if due:
         follow = db.scalars(
             select(Customer).where(
-                Customer.id.in_(due), Customer.status != "merged",
+                Customer.id.in_(due), Customer.status != "merged", Customer.suppressed.is_(False),
                 *([Customer.batch_id == list_id] if list_id is not None else []), *narrowing,
             )
         ).all()  # fmt: skip
@@ -270,6 +271,7 @@ def due_follow_ups(db: Session, *, owner: uuid.UUID | None = None) -> list[dt.da
             latest.c.follow_up_on.is_not(None),
             latest.c.follow_up_on <= calls.today(),
             Customer.status != "merged",
+            Customer.suppressed.is_(False),  # FR-24: opted out, never called
         )
     )
     if owner is not None:
@@ -316,11 +318,7 @@ def latest_list_progress(db: Session) -> ListProgress | None:
     if batch is None:
         return None
     counts: dict[str, int] = dict(customer_run_counts(db, batch.id).get(batch.id, {}))
-    spent = db.scalar(
-        select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
-            ResearchRun.batch_id == batch.id
-        )
-    )
+    spent = list_spend(db, batch.id)  # follows the customers after a re-upload (audit H5)
     ready = counts.get("done", 0) + counts.get("partial", 0)
     review = counts.get("review", 0)
     finished = sum(n for status, n in counts.items() if status in TERMINAL)

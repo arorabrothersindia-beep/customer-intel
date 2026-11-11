@@ -50,7 +50,7 @@
       {% if finished.total %}
       {% if batch.research_status == "running" %}
       {% set first = working[0] if working else none %}
-      <p class="run-now" data-progress-now><span class="run-now-line">{% if first %}<b>{{ ui.stage(first[0]) }}</b><span class="run-now-name">{{ first[1].company_name or "a customer" }}</span>{% else %}<b>Starting the next customer</b>{% endif %}</span></p>
+      <p class="run-now" data-progress-now><span class="run-now-line">{% if first %}<b>{{ ui.stage(first[0]) }}</b><span class="run-now-name">{{ (first[1].company_name or "a customer")|name_case }}</span>{% else %}<b>Starting the next customer</b>{% endif %}</span></p>
       <p class="tiny muted u-mt-1 u-mb-0 u-mx-0">Usually 1 to 2 minutes a customer</p>
       {% else %}
       <p class="small u-m-0 u-fw-600 u-text-ink-2">{% if batch.research_status == "paused" %}Paused{% elif batch.research_status == "cancelled" %}Cancelled{% else %}Research finished{% endif %}</p>
@@ -142,7 +142,7 @@
     <p class="small muted u-mt-1 u-mb-2 u-mx-0">Each customer goes through four steps. Finished briefings open straight away.</p>
     <ul class="working"{{ help_tip("batch.working") }}>
       {% for run, c in working %}
-      <li><b>{{ c.company_name or "(no company name)" }}</b>{{ ui.step_chips(run) }}<span class="what">{{ ui.stage(run) }}</span></li>
+      <li><b>{{ (c.company_name or "(no company name)")|name_case }}</b>{{ ui.step_chips(run) }}<span class="what">{{ ui.stage(run) }}</span></li>
       {% endfor %}
     </ul>
   </div>
@@ -186,7 +186,7 @@
       <div class="board u-gap-3" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr))">
         {% for c in board.ready.customers %}
         <a class="kcard" href="/customers/{{ c.id }}/report">
-          <span class="top"><b>{{ c.company_name or "(no company name)" }}</b>{% if c.priority_score is not none %}<span class="score"{{ help_tip("batch.board_fit") if loop.first else "" }}>{{ c.priority_score }}</span>{% endif %}</span>
+          <span class="top"><b>{{ (c.company_name or "(no company name)")|name_case }}</b>{% if c.priority_score is not none %}<span class="score"{{ help_tip("batch.board_fit") if loop.first else "" }}>{{ c.priority_score }}</span>{% endif %}</span>
           <span class="meta">{{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}</span>
           {% set why = ui.fit_reasons(c.priority_parts) %}{% if why|trim %}<span class="why">{{ why }}</span>{% endif %}
           <span class="u-block u-mt-3"{{ help_tip("batch.board_basis") if loop.first else "" }}>{% if c.website_status == "confirmed" %}{{ ui.badge("Website confirmed", "green") }}{% else %}{{ ui.badge("From your record only") }}{% endif %}</span>
@@ -232,7 +232,7 @@
             <div class="dup-compare">
               {% for x in (a, b) %}
               <div>
-                <span class="primary">{{ x.company_name or "(no company)" }}</span>
+                <span class="primary">{{ (x.company_name or "(no company)")|name_case }}</span>
                 <span class="small muted u-block">Row {{ x.source_row }}<span class="sep">, </span>{{ place(x) or "no location" }}</span>
                 <span class="small muted u-block">{{ x.business_domain or x.website_url or "no website" }}<span class="sep">, </span>quality {{ x.quality_score }}</span>
               </div>

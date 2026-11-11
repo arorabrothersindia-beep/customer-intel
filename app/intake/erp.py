@@ -80,9 +80,21 @@ def normalize_segment(value: str | None) -> tuple[str | None, SegmentKind | None
 
 
 # The "T" forms are how Excel datetimes were stored before parse._cell_text wrote them plainly.
-_DATE_FORMATS = ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f",
-                 "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y",
-                 "%m/%d/%Y %H:%M", "%d-%b-%Y", "%b %d, %Y")  # fmt: skip
+_DATE_FORMATS = (
+    "%Y-%m-%d %H:%M:%S.%f",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%dT%H:%M:%S.%f",
+    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%d",
+    "%m/%d/%Y",
+    "%d/%m/%Y",
+    "%m/%d/%Y %H:%M",
+    "%d-%b-%Y",
+    "%b %d, %Y",
+    "%m/%d/%y",
+    "%d-%b-%y",
+    "%Y/%m/%d",
+)  # fmt: skip  (audit H2: US short forms)
 
 
 def parse_date(value: str | None) -> dt.date | None:

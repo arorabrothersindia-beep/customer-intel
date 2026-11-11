@@ -373,3 +373,37 @@ def test_only_leads_get_the_owner_menu_and_views_remember_the_owner_filter() -> 
     assert 'class="pv-owner"' not in rep_view
     assert "Unassigned" in rep_view
     assert clean_query("owner=me&sort=fit&evil=1") == "owner=me&sort=fit"
+
+
+def test_a_reuploaded_list_keeps_what_its_customers_cost() -> None:
+    """Audit H5: a re-upload moves customers to the new list while their runs keep the old one;
+    the report and the dashboard count the spend under the list the customers are in now."""
+    from app.models import ImportBatch
+    from app.web.call_queue import latest_list_progress
+    from app.web.team_reports import build
+
+    seed = seed_tenant("A", "a@a.test")
+    first, second = briefed(seed, 2)
+    with system_session() as db:
+        for run in db.scalars(select(ResearchRun)):
+            run.cost_inr = Decimal("250")  # paid while the customers were in list A
+        later = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=1)  # the newest list
+        newer = ImportBatch(tenant_id=seed.tenant_id, uploaded_by=seed.admin_id,
+                            file_name="b.xlsx", row_count=2, status="imported",
+                            created_at=later)  # fmt: skip
+        db.add(newer)
+        db.flush()
+        for customer_id in (first, second):
+            moved = db.get(Customer, customer_id)
+            assert moved is not None
+            moved.batch_id = newer.id  # the re-upload; the runs keep list A
+        db.commit()
+        _, research, _ = build(db, 30)
+        progress = latest_list_progress(db)
+
+    assert [row[0] for row in research.rows] == ["b.xlsx"]  # list A has no customers left
+    assert research.rows[0][7:9] == [Decimal("500.00"), Decimal("250.00")]  # total, per customer
+    assert research.total is not None
+    assert research.total[7] == Decimal("500.00")  # "All lists" keeps the spend
+    assert progress is not None
+    assert progress.spent == Decimal("500")

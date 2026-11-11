@@ -111,7 +111,7 @@
   </figure>
   <figure class="card dash-chart" aria-labelledby="spend-title">
     <div class="dash-card-head"><h2 class="subtitle" id="spend-title"{{ help_tip("dashboard.spend_chart") }}><span class="head-tile tone-topaz" aria-hidden="true">{{ ui.icon("chart") }}</span>Research spend per day</h2><span class="small muted">Last {{ d.spend.rows|length }} days<span class="sep">, </span>{{ (d.spend_total)|inr(2) }}</span></div>
-    {{ charts.bars(d.spend, "Research spend per day") }}
+    {{ charts.line(d.spend, "Research spend per day") }}
     <p class="legend"><span><i class="u-bg-accent"></i>AI and searches, ₹</span>{% if auth.role == "admin" %}<a href="/admin/costs">Costs and failures</a>{% endif %}</p>
   </figure>
 </div>
@@ -120,7 +120,8 @@
   <section class="card" aria-labelledby="tasks-title">
     <div class="dash-card-head"><h2 class="subtitle" id="tasks-title"{{ help_tip("dashboard.tasks") }}><span class="head-tile tone-emerald" aria-hidden="true">{{ ui.icon("check-circle") }}</span>Pending tasks</h2><span class="small muted">{% set todo = d.tasks|selectattr("tone", "in", ["todo", "running"])|list %}{{ "Nothing urgent" if not todo else todo|length ~ " to do" }}</span></div>
     <ul class="tasks">
-      {% for t in d.tasks %}
+      {# What needs doing first, what is done last (D97). #}
+      {% for t in (d.tasks|selectattr("tone", "in", ["running", "todo"])|list) + (d.tasks|selectattr("tone", "equalto", "optional")|list) + (d.tasks|selectattr("tone", "equalto", "done")|list) %}
       <li>
         {% set pill = {"done": ("Done", "green"), "todo": ("To do", "orange"), "running": ("Running", "blue live"), "optional": ("Optional", "")}[t.tone] %}
         {{ ui.badge(pill[0], pill[1]) }}

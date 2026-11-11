@@ -763,7 +763,7 @@
     const addRow = (values = [], focus = false) => {
       const row = body.insertRow();
       row.innerHTML = '<td class="num muted"></td>' +
-        fields.map(([key, , hint]) => `<td><input type="text" data-key="${key}" placeholder="${hint}"></td>`).join("") +
+        fields.map(([key, label, hint]) => `<td data-label="${label}"><input type="text" data-key="${key}" placeholder="${hint}"></td>`).join("") +
         `<td class="right row-tools"><button type="button" class="btn small quiet" data-up aria-label="Move up">${icon("chevron-down")}</button>` +
         `<button type="button" class="btn small quiet" data-down aria-label="Move down">${icon("chevron-down")}</button>` +
         `<button type="button" class="btn small quiet" data-remove aria-label="Remove">${icon("x")}</button></td>`;

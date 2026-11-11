@@ -28,6 +28,7 @@ from app.llm.router import AwaitingBatchError, BudgetExhaustedError, Router
 from app.models import (
     Customer,
     ImportBatch,
+    LLMBatchItem,
     LLMCall,
     ProviderCall,
     ResearchRun,
@@ -37,7 +38,7 @@ from app.models import (
     StepOutcome,
     Tenant,
 )
-from app.research.budget import check_month
+from app.research.budget import PENDING, check_month
 from app.research.pipeline import Step, StepContext
 from app.research.steps import DEFAULT_STEPS
 from app.sources.base import Adapter
@@ -264,10 +265,32 @@ def set_research_status(
 
 
 def batch_spent(db: Session, batch: ImportBatch) -> Decimal:
+    """Charged spend plus the estimate of batched requests not yet charged (audit H4)."""
     spent = db.scalar(
         select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
             ResearchRun.batch_id == batch.id
         )
+    )
+    waiting = db.scalar(
+        select(func.coalesce(func.sum(LLMBatchItem.estimate_inr), 0))
+        .join(ResearchRun, ResearchRun.id == LLMBatchItem.run_id)
+        .where(
+            ResearchRun.batch_id == batch.id,
+            LLMBatchItem.charged.is_(False),
+            LLMBatchItem.status.in_(PENDING),
+        )
+    )
+    return Decimal(spent or 0) + Decimal(waiting or 0)
+
+
+def list_spend(db: Session, batch_id: uuid.UUID) -> Decimal:
+    """What researching this list's customers cost, wherever each run began: a re-upload moves
+    customers to the new list while their runs keep the old one (audit H5). The list's spending
+    limit (`batch_spent`) still counts this list's own runs."""
+    spent = db.scalar(
+        select(func.coalesce(func.sum(ResearchRun.cost_inr), 0))
+        .join(Customer, Customer.id == ResearchRun.customer_id)
+        .where(Customer.batch_id == batch_id)
     )
     return Decimal(spent or 0)
 

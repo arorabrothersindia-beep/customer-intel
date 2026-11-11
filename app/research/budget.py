@@ -4,6 +4,7 @@ Spend = LLM calls + provider calls this calendar month (UTC), from the cost ledg
 A monthly budget of 0 means no limit is enforced.
 """
 
+import datetime as dt
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import audit
 from app.llm.router import month_start
-from app.models import LLMCall, ProviderCall, ResearchRun, Tenant
+from app.models import LLMBatchItem, LLMCall, ProviderCall, ResearchRun, Tenant
 
 
 def month_spent(db: Session, tenant_id: uuid.UUID) -> Decimal:
@@ -26,7 +27,24 @@ def month_spent(db: Session, tenant_id: uuid.UUID) -> Decimal:
             )
         )
         total += Decimal(value or 0)
-    return total
+    return total + reserved(db, tenant_id, since)
+
+
+# A batched request is billed when its answer arrives but charged when a run reads it: until
+# then its estimate counts as spent, so queueing a long list cannot run past a limit (audit H4).
+PENDING = ("new", "submitted", "succeeded")
+
+
+def reserved(db: Session, tenant_id: uuid.UUID, since: dt.datetime) -> Decimal:
+    value = db.scalar(
+        select(func.coalesce(func.sum(LLMBatchItem.estimate_inr), 0)).where(
+            LLMBatchItem.tenant_id == tenant_id,
+            LLMBatchItem.created_at >= since,
+            LLMBatchItem.charged.is_(False),
+            LLMBatchItem.status.in_(PENDING),
+        )
+    )
+    return Decimal(value or 0)
 
 
 def month_left(db: Session, tenant: Tenant) -> Decimal | None:

@@ -13,7 +13,7 @@
   <aside class="card rail review-rail"{{ help_tip("review_profiles.rail") }} aria-label="Waiting for a decision">
     <p class="rail-title">{{ total }} waiting</p>
     {% for account, customer in rows %}
-    <a href="#card-{{ account.id }}"><span class="who"><b>{{ customer.company_name or "(no company name)" }}</b><span>{{ platform_name(account.platform) }}<span class="sep">, </span>{{ (100 * account.match_score)|round|int }}% match</span></span></a>
+    <a href="#card-{{ account.id }}"><span class="who"><b>{{ (customer.company_name or "(no company name)")|name_case }}</b><span>{{ platform_name(account.platform) }}<span class="sep">, </span>{{ (100 * account.match_score)|round|int }}% match</span></span></a>
     {% endfor %}
   </aside>
   <div class="stack review-main" data-triage>
@@ -26,7 +26,7 @@
                     "embed": "an embedded feed", "contact_page": "a contact or about page",
                     "body": "page text", "manual": "added by hand"} %}
     <article class="card review-card" id="card-{{ account.id }}" tabindex="-1" data-card aria-label="{{ customer.company_name or 'Customer' }}, {{ account.platform }}">
-      <h2 class="review-q">Is this {{ customer.company_name or "the customer" }}’s {{ platform_name(account.platform) }}?</h2>
+      <h2 class="review-q">Is this {{ (customer.company_name or "the customer")|name_case }}’s {{ platform_name(account.platform) }}?</h2>
       <div class="review-panels">
         <div class="panel">
           <h3 class="eyebrow">The customer</h3>

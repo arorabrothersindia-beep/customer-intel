@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.auth.service import AuthContext, resolve_session
 from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
-from app.fmt import inr, local
+from app.fmt import inr, local, name_case
 from app.localtime import local_time, opens_for_team
 from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
@@ -186,8 +186,8 @@ def place(customer: Any) -> str:
     return ", ".join(p for p in (city, area) if p)
 
 
-def day(value: str | dt.datetime | None) -> str:
-    """'2025-10-07T…' or a datetime -> '7 Oct 2025'."""
+def day(value: str | dt.date | dt.datetime | None) -> str:
+    """'2025-10-07T…', a datetime or a date -> '7 Oct 2025'."""
     if not value:
         return ""
     if isinstance(value, str):
@@ -195,7 +195,9 @@ def day(value: str | dt.datetime | None) -> str:
             value = dt.datetime.fromisoformat(value)
         except ValueError:
             return value[:10]
-    value = local(value) or value
+    if isinstance(value, dt.datetime):  # a moment: shown on the team's calendar
+        value = local(value) or value
+    # A plain date (a follow-up day) has no time zone and is shown as it is.
     return f"{value.day} {value:%b %Y}"
 
 
@@ -211,6 +213,7 @@ def jewel(topic: str | None) -> str:
 
 templates.env.filters["ago"] = ago
 templates.env.filters["jewel"] = jewel
+templates.env.filters["name_case"] = name_case  # names in capitals, shown in title case (D97)
 templates.env.filters["readable"] = readable
 templates.env.filters["day"] = day
 templates.env.filters["inr"] = inr

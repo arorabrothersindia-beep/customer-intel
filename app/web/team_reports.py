@@ -22,7 +22,7 @@ from app.models import (
     Report,
     ResearchRun,
 )
-from app.research.queue import TERMINAL
+from app.research.queue import TERMINAL, list_spend
 from app.web.customer_table import status_filter
 from app.web.deps import user_labels
 
@@ -147,14 +147,7 @@ def research_by_list(db: Session, since: dt.datetime) -> TeamReport:
             )
             or 0
         )
-        spent_all = _money(
-            db.scalar(
-                select(func.coalesce(func.sum(ResearchRun.cost_inr), 0)).where(
-                    ResearchRun.batch_id == batch.id
-                )
-            )
-            or 0
-        )
+        spent_all = _money(list_spend(db, batch.id))  # follows the customers (audit H5)
         # Spend inside the period from the ledger, as the dashboard and budget count it (a
         # run reused by a refresh this week carries its whole lifetime cost in cost_inr).
         spent_now = _money(
@@ -164,7 +157,8 @@ def research_by_list(db: Session, since: dt.datetime) -> TeamReport:
                         db.scalar(
                             select(func.coalesce(func.sum(table.cost_inr), 0))
                             .join(ResearchRun, ResearchRun.id == table.run_id)
-                            .where(ResearchRun.batch_id == batch.id, table.created_at >= since)
+                            .join(Customer, Customer.id == ResearchRun.customer_id)
+                            .where(Customer.batch_id == batch.id, table.created_at >= since)
                         )
                         or 0
                     )

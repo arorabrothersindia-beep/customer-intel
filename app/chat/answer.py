@@ -33,7 +33,7 @@ from app.llm.router import (
     Router,
 )
 from app.models import ChatMessage, ChatThread, Claim, Customer, LLMCall, Report, Tenant
-from app.reports.erp_facts import ERP_FIELD, spoken_name, tailoring
+from app.reports.erp_facts import ERP_FIELD, history_of, spoken_name, tailoring
 from app.reports.generate import promises_unoffered, shares_content, uncode, untag
 from app.reports.profile import latest_profile
 from app.reports.view import build_view, latest_report
@@ -106,6 +106,15 @@ _PAST_TALK = re.compile(
 )
 _TALK_HAPPENED = re.compile(r"\b(?:after (?:a|the|our|my)? ?(?:call|meeting|visit)|follow-?up|"
                             r"we (?:spoke|talked|met)|they said|on the call)\b", re.I)  # fmt: skip
+# A line that tells the customer something about themselves ("congrats on your new store", "I
+# saw you just opened in Dallas"): it must rest on a verified web fact like any fact (audit H3).
+_ABOUT_THEM = re.compile(
+    r"\b(?:congrat\w*|(?:i|we) (?:saw|noticed|read|see|hear|heard)|"
+    r"you(?:'ve| have)? (?:recently |just )?(?:opened|launched|added|expanded|won|hired|moved|"
+    r"started|introduced|celebrated)|your (?:new|latest|recent|growing|award\w*)|"
+    r"you(?:'re| are) (?:now|expanding|growing|opening))\b",
+    re.I,
+)
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _WORDS = (
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -225,6 +234,7 @@ def validate(
     parts: list[dict[str, Any]] = []
     cited: dict[str, str] = {}
     dropped: dict[str, int] = {}
+    demoted: set[int] = set()  # indexes of fact parts that failed their check
     talk_happened = bool(_TALK_HAPPENED.search(question))
 
     def drop(reason: str) -> None:
@@ -263,16 +273,43 @@ def validate(
             if not verified or not shares_content(text, web, company):
                 drop("fact not backed, shown as general")
                 source, refs = "general", []
+                demoted.add(len(parts))  # failed its check: never a line to say (audit H3)
         else:
             refs = []
         for r in refs:
             cited[r] = claims[r].text
         parts.append({"text": text, "source": source, "refs": refs})
-    lines = [t for line in out.pitch_lines[:MAX_LINES] if line.strip() and (t := clean(line))]
+
+    # Lines to say on the call carry no citations, so they pass the same backing as facts
+    # (audit H3): every figure comes from a verified fact, the product profile or the question,
+    # and anything said about the customer themselves rests on a verified web fact.
+    verified_facts = [c.text for c in claims.values() if c.status == "verified"]
+    web_facts = [c.text for c in claims.values() if c.status == "verified" and c.field != ERP_FIELD]
+
+    def line_ok(text: str) -> bool:
+        if not numbers_backed(text, [*verified_facts, offer, question]):
+            drop("number in a line not in the facts")
+            return False
+        if _ABOUT_THEM.search(text) and not (
+            web_facts and shares_content(text, web_facts, company)
+        ):
+            drop("line about them not in the facts")
+            return False
+        return True
+
+    lines = [
+        t
+        for line in out.pitch_lines[:MAX_LINES]
+        if line.strip() and (t := clean(line)) and line_ok(t)
+    ]
     if not lines and is_writing(question):
         # Asked for something to say, the model put it in "parts": it is a line to use, not
-        # general knowledge about the trade.
-        lines = [p["text"] for p in parts if p["source"] == "general"]
+        # general knowledge about the trade. A part that failed the fact check is not.
+        lines = [
+            p["text"]
+            for i, p in enumerate(parts)
+            if p["source"] == "general" and i not in demoted and line_ok(p["text"])
+        ]
         parts = [p for p in parts if p["source"] == "facts"]
     return {"parts": parts, "pitch_lines": lines, "sources": cited, "dropped": dropped}
 
@@ -371,7 +408,8 @@ def customer_context(db: Any, customer: Customer) -> Context:
         )
     tenant = db.get(Tenant, customer.tenant_id)
     seller = spoken_name(tenant.name) if tenant is not None else "our company"
-    guidance = tailoring(customer, dt.datetime.now(dt.UTC).date(), seller)
+    today = dt.datetime.now(dt.UTC).date()
+    guidance = tailoring(customer, today, seller, history_of(db, customer, today))
     return Context(customer.id, customer.company_name, claims, _pitch_text(report), products,
                    offer, product_refs, guidance)  # fmt: skip
 

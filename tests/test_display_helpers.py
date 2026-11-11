@@ -5,7 +5,7 @@ import datetime as dt
 
 import pytest
 
-from app.fmt import inr, local
+from app.fmt import inr, local, name_case
 from app.research.jewelry import TRADE_TONES, TRADE_TOPICS
 from app.social.urls import platform_name
 from app.web.deps import day, jewel, place, readable
@@ -40,6 +40,7 @@ def test_day_reads_iso_text_and_datetimes() -> None:
     assert day(dt.datetime(2026, 11, 3, tzinfo=dt.UTC)) == "3 Nov 2026"
     assert day(None) == ""
     assert day("not a date") == "not a date"
+    assert day(dt.date(2026, 11, 20)) == "20 Nov 2026"  # a follow-up day: a date, no zone
 
 
 @pytest.mark.parametrize(
@@ -85,3 +86,23 @@ def test_trade_topics_get_a_gemstone_by_key_or_label_and_how_they_sell_gets_none
     assert set(TRADE_TONES) <= set(TRADE_TOPICS)
     # Each product topic has its own colour, so two chips side by side never match.
     assert len(set(TRADE_TONES.values())) == len(TRADE_TONES)
+
+
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [
+        ("77 DIAMONDS LTD", "77 Diamonds Ltd"),
+        ("9066 - 3808 QUEBEC INC. DBA SIGNATURE 801", "9066 - 3808 Quebec Inc. DBA Signature 801"),
+        ("1-800-LOOSE DIAMONDS INC", "1-800-Loose Diamonds Inc"),
+        ("MICHAEL'S JEWELERS", "Michael's Jewelers"),
+        ("HOUSE OF GOLD AND SILVER", "House of Gold and Silver"),
+        ("47 DDC", "47 DDC"),  # initials stay
+        ("JCB GEMS LLC", "JCB Gems LLC"),
+        ("1/EXIMCO", "1/Eximco"),
+        ("Acme Jewels", "Acme Jewels"),  # typed in mixed case: left alone
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_names_in_capitals_show_in_title_case(stored: str | None, shown: str) -> None:
+    assert name_case(stored) == shown

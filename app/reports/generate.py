@@ -34,7 +34,7 @@ from app.models import (
     Source,
     Tenant,
 )
-from app.reports.erp_facts import ERP_FIELD, add_erp_claims, recency, spoken_name, tailoring
+from app.reports.erp_facts import ERP_FIELD, add_erp_claims, history_of, spoken_name, tailoring
 from app.reports.profile import latest_profile
 from app.research.analyze import batch_key_for, is_sensitive, ledger_sink, tenant_month_left
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult
@@ -403,7 +403,8 @@ def report_step(ctx: StepContext) -> StepResult:
     tenant = db.get(Tenant, customer.tenant_id)
     seller = spoken_name(tenant.name) if tenant is not None else "our company"
     # The name is part of the guidance, so a renamed account gets new pitches, not reused ones.
-    guidance = tailoring(customer, dt.datetime.now(dt.UTC).date(), seller)
+    today = dt.datetime.now(dt.UTC).date()
+    guidance = tailoring(customer, today, seller, history_of(db, customer, today))
     fingerprint = pitch_fingerprint(
         list(claims.values()), profile.id, guidance, PITCH_VERSION, ctx.settings
     )
@@ -529,7 +530,7 @@ def report_step(ctx: StepContext) -> StepResult:
         else None,
         # What each cited fact said, so a later report with the same facts can reuse this.
         "claim_keys": {cid: list(claim_key(c)) for cid, c in claims.items()},
-        "recency": recency(customer.last_sale_on, dt.datetime.now(dt.UTC).date()),
+        "recency": history_of(db, customer, dt.datetime.now(dt.UTC).date()),
     }
     problems = audit_pitch(pitch, {str(c.id): c.status for c in claims.values()})
     if problems:  # cannot happen after the checks above; never ship a pitch that fails it

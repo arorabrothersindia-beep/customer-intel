@@ -35,7 +35,13 @@ def test_score_adds_up_reasons_and_caps_at_100() -> None:
         last_sale=None, segment_kind=None, website_confirmed=False, trade={}, web_facts=0,
         today=TODAY,
     )  # fmt: skip
-    assert (low, [p["reason"] for p in low_parts["parts"]]) == (10, ["has never ordered"])
+    # No date and no proof the file said "none": unknown, not "never" (audit H2).
+    assert (low, [p["reason"] for p in low_parts["parts"]]) == (10, ["order history not on file"])
+    _, never_parts = score(
+        last_sale=None, segment_kind=None, website_confirmed=False, trade={}, web_facts=0,
+        today=TODAY, history="never",
+    )  # fmt: skip
+    assert [p["reason"] for p in never_parts["parts"]] == ["has never ordered"]
 
 
 def _client(email: str) -> TestClient:

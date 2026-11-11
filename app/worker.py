@@ -13,6 +13,7 @@ import socket
 import threading
 import time
 from collections.abc import Callable, Sequence
+from decimal import Decimal
 from types import FrameType
 
 from app.admin.retention import run_retention
@@ -22,7 +23,7 @@ from app.crawl.fetcher import Fetcher, PageFetcher
 from app.db.session import system_session
 from app.llm.batch import BatchClient, DbBatchBroker, poll_batches
 from app.llm.ollama_provider import OllamaProvider
-from app.llm.router import LLMProvider, Router
+from app.llm.router import Completion, LLMProvider, Router
 from app.ops import alerts, health
 from app.research.pipeline import Step
 from app.research.queue import claim_next, process_run
@@ -217,9 +218,14 @@ def main() -> None:
 
     batch_client = make_batch_client(settings)
 
+    def _batch_price(model: str, completion: Completion) -> Decimal:
+        if llm is None:  # only passed when there is a router
+            raise RuntimeError("no model router to price batch answers")
+        return llm.cost_inr(model, completion, batch=True)
+
     def _batches() -> None:
         if batch_client is not None:
-            counts = poll_batches(batch_client)
+            counts = poll_batches(batch_client, _batch_price if llm is not None else None)
             if any(counts.values()):
                 log.info("message batches: %s", counts)
 

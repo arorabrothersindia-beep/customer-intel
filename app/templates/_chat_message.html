@@ -29,7 +29,7 @@
       {% for x in b.matches %}
       <li{% if chosen and thread.customer_id|string == x.id %} class="is-chosen"{% endif %}>
         <span class="grow">
-          <b class="u-block">{{ x.name }}</b>
+          <b class="u-block">{{ x.name|name_case }}</b>
           <span class="small muted">{{ x.place or "Location unknown" }}{% if x.website %}<span class="sep">, </span>{{ x.website.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}{% endif %}</span>
           <span class="chips u-mt-1"{{ help_tip("assistant.match_reasons") if loop.first else "" }}>{% for r in x.reasons %}{{ ui.badge(r, "blue") }}{% endfor %}{% if x.researched %}{{ ui.badge("Briefing ready", "green") }}{% else %}{{ ui.badge("Not researched yet") }}{% endif %}</span>
         </span>
@@ -48,14 +48,14 @@
   {% set live = thread.state == "researching" %}
   <div class="card chat-card progress-card{% if live %} is-live{% endif %}"{{ help_tip("assistant.progress") }}>
     {% if live %}<span class="spinner" aria-hidden="true"></span>{% else %}{{ ui.icon("check-circle") }}{% endif %}
-    <span><b>{% if live %}Researching {{ b.name or "this customer" }}{% else %}Research step finished{% endif %}</b>
+    <span><b>{% if live %}Researching {{ (b.name or "this customer")|name_case }}{% else %}Research step finished{% endif %}</b>
       {% if live %}<span class="small muted u-block" data-stage>Waiting its turn</span>{% endif %}
       {% if live %}<span class="tiny muted u-block">Usually a few minutes. You can leave this page; the chat keeps going.</span>{% endif %}</span>
   </div>
 {% elif m.kind == "website_confirm" %}
   {% set open = thread.state == "confirm_website" %}
   <div class="card chat-card">
-    <p class="u-mt-0">{% if b.url %}I'm not sure this is {{ b.name or "their" }}'s website:{% else %}I couldn't find {{ b.name or "their" }}'s website.{% endif %}</p>
+    <p class="u-mt-0">{% if b.url %}I'm not sure this is {{ (b.name or "their")|name_case }}'s website:{% else %}I couldn't find {{ (b.name or "their")|name_case }}'s website.{% endif %}</p>
     {% if b.url %}<p><a href="{{ b.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ b.url.replace("https://", "").replace("http://", "").rstrip("/") }}{{ ui.icon("external") }}</a></p>{% endif %}
     {% if open %}
     <div class="row u-gap-2 u-wrap"{{ help_tip("assistant.website_check") }}>
@@ -73,7 +73,7 @@
 {% elif m.kind == "profile" %}
   <div class="card chat-card profile-chat"{{ help_tip("assistant.profile") }}>
     <div class="row u-justify-between u-items-start u-gap-3">
-      <span><b class="u-block">{{ b.name }}</b><span class="small muted">{{ b.place or "Location unknown" }}{% if b.segment %}<span class="sep">, </span>{{ b.segment }}{% endif %}</span></span>
+      <span><b class="u-block">{{ b.name|name_case }}</b><span class="small muted">{{ b.place or "Location unknown" }}{% if b.segment %}<span class="sep">, </span>{{ b.segment }}{% endif %}</span></span>
       {% if b.fit is not none %}<span class="fit-with" title="Fit {{ b.fit }} of 100"><span class="tiny muted">Fit</span>{{ ui.gem(b.fit) }}</span>{% endif %}
     </div>
     {% if b.summary %}<p class="small">{{ b.summary }}</p>{% endif %}

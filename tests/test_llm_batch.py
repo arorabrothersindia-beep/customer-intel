@@ -20,7 +20,7 @@ from app.llm.router import (
     Completion,
     Router,
 )
-from app.models import Claim, ImportBatch, LLMBatchItem, LLMCall, ResearchRun
+from app.models import Claim, ImportBatch, LLMBatchItem, LLMCall, ResearchRun, Tenant
 from app.pii.crypto import PiiCipher
 from app.research.steps import DEFAULT_STEPS
 from app.worker import drain
@@ -171,3 +171,110 @@ def test_a_list_run_goes_through_batches_and_finishes(cipher: PiiCipher) -> None
     assert run.attempts <= 1  # waiting for answers used no attempts
     assert any(c.status == "verified" for c in claims)
     assert json.dumps([i.batch_id for i in items])  # every item went through a batch
+
+
+class Recorder:
+    """A Message Batches stand-in that records what is sent and never finishes."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    def submit(self, requests: list[tuple[str, dict[str, Any]]]) -> str:
+        self.sent += [cid for cid, _ in requests]
+        return "msgbatch_rec"
+
+    def ended(self, batch_id: str) -> bool:
+        return False
+
+    def results(self, batch_id: str) -> list[tuple[str, Completion | None, str | None]]:
+        return []
+
+
+def _run_with_items(seed: Any, cipher: PiiCipher, *estimates: str) -> tuple[uuid.UUID, uuid.UUID]:
+    """A list run with batched requests waiting, each with its estimate; (batch id, run id)."""
+    customer_id = _seed(seed, cipher, budget="10")
+    with system_session() as db:
+        batch_id = db.scalars(select(ImportBatch.id)).one()
+        run = ResearchRun(tenant_id=seed.tenant_id, customer_id=customer_id, batch_id=batch_id)
+        db.add(run)
+        db.commit()
+        run_id = run.id
+    broker = DbBatchBroker()
+    for i, estimate in enumerate(estimates):
+        broker.enqueue(BatchKey(seed.tenant_id, run_id, customer_id), f"h{i}", task="extract",
+                       model="claude-haiku-5-5", prompt_version="v", request={"n": i},
+                       estimate_inr=Decimal(estimate))  # fmt: skip
+    return batch_id, run_id
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_queued_batch_requests_hold_the_budget_until_charged(cipher: PiiCipher) -> None:
+    """Audit H4: a request waiting in a batch counts against the month and the list limit, so
+    a long list cannot queue more than the budget; once charged, the real cost counts instead."""
+    from app.research.budget import month_left, month_spent
+    from app.research.queue import batch_spent
+
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    batch_id, _ = _run_with_items(seed, cipher, "6.5", "2")
+    with system_session() as db:
+        tenant = db.get(Tenant, seed.tenant_id)
+        batch = db.get(ImportBatch, batch_id)
+        assert tenant is not None
+        assert batch is not None
+        assert month_spent(db, seed.tenant_id) == Decimal("8.5")
+        assert month_left(db, tenant) == Decimal("1.5")  # a third request of 2 is now refused
+        assert batch_spent(db, batch) == Decimal("8.5")
+        first = db.scalars(select(LLMBatchItem).where(LLMBatchItem.request_hash == "h0")).one()
+        first.status, first.charged = "succeeded", True  # read and charged by its run
+        db.commit()
+        assert month_spent(db, seed.tenant_id) == Decimal("2")  # its LLMCall counts instead
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_a_cancelled_list_sends_nothing_and_a_paused_list_waits(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    batch_id, _ = _run_with_items(seed, cipher, "1", "1")
+    service = Recorder()
+    with system_session() as db:
+        db.execute(update(ImportBatch).values(research_status="paused"))
+        db.commit()
+    assert poll_batches(service)["sent"] == 0  # paused: held, still new
+    with system_session() as db:
+        assert {i.status for i in db.scalars(select(LLMBatchItem))} == {"new"}
+        db.execute(update(ImportBatch).where(ImportBatch.id == batch_id)
+                   .values(research_status="cancelled"))  # fmt: skip
+        db.commit()
+    assert poll_batches(service)["sent"] == 0
+    assert service.sent == []  # never billed for an answer nobody reads
+    with system_session() as db:
+        items = db.scalars(select(LLMBatchItem)).all()
+    assert {(i.status, i.error) for i in items} == {("failed", "run cancelled")}
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_an_answer_no_run_reads_is_charged_once(cipher: PiiCipher) -> None:
+    seed = seed_tenant("LGD", "admin@lgd.test")
+    _, run_id = _run_with_items(seed, cipher, "3")
+    with system_session() as db:
+        item = db.scalars(select(LLMBatchItem)).one()
+        item.status, item.request = "succeeded", None
+        item.answer = {"text": "{}", "stop_reason": "end_turn", "input_tokens": 9000,
+                       "output_tokens": 1000}  # fmt: skip
+        db.execute(update(ResearchRun).values(status="cancelled"))
+        db.commit()
+
+    def price(model: str, completion: Completion) -> Decimal:
+        return Decimal("1.2345")
+
+    assert poll_batches(Recorder(), price)["settled"] == 1
+    assert poll_batches(Recorder(), price)["settled"] == 0  # once
+    with system_session() as db:
+        calls = db.scalars(select(LLMCall)).all()
+        run = db.get(ResearchRun, run_id)
+        item = db.scalars(select(LLMBatchItem)).one()
+    assert [(c.cost_inr, c.input_tokens, c.task) for c in calls] == [
+        (Decimal("1.2345"), 9000, "extract")
+    ]
+    assert run is not None
+    assert run.cost_inr == Decimal("1.2345")
+    assert item.charged

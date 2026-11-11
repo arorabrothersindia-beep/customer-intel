@@ -43,6 +43,7 @@ def load_insights(
             .where(
                 live,
                 Customer.priority_score >= STRONG_FIT,
+                Customer.suppressed.is_(False),  # opted out: never suggested for a call
                 exists().where(Report.customer_id == Customer.id),
                 ~exists().where(CallLog.customer_id == Customer.id),
             )

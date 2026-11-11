@@ -7,7 +7,7 @@
   <header class="pv-head">
     <div class="grow">
       <p class="eyebrow">Customer</p>
-      <h2 id="pv-title">{{ c.company_name or "(no company name)" }}</h2>
+      <h2 id="pv-title">{{ (c.company_name or "(no company name)")|name_case }}</h2>
       <p class="small muted">{{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}</p>
     </div>
     <button type="button" class="iconbtn" data-sheet-close aria-label="Close preview">{{ ui.icon("x") }}</button>

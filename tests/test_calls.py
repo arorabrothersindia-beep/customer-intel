@@ -195,3 +195,40 @@ def test_a_call_logged_by_mistake_is_undone_from_the_toast() -> None:
     assert f"/customers/{first}/report" in rep.get("/queue").text  # due again
     # A toast never offers Undo for a route outside the allowlist.
     assert "toast-undo" not in rep.get("/queue?done=call_logged&undo=/admin/users").text
+
+
+def test_an_opted_out_customer_is_never_offered_for_a_call() -> None:
+    """FR-24 (audit H1): opting out removes a briefed customer from the queue and its
+    follow-ups, and the server refuses their contact and any call log, whatever the page."""
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    kept, opted_out = briefed(seed, 2)
+    rep = signed_in("rep@a.test")
+    post_call(rep, opted_out, outcome="call_back", follow_up_on=today().isoformat())
+    queue = rep.get("/queue").text
+    assert f"/customers/{opted_out}/brief" in queue  # a follow-up due, before the opt-out
+
+    token = _csrf(rep, f"/customers/{opted_out}/brief")  # a valid token: any 403 is the guard
+    with system_session() as db:
+        customer = db.get(Customer, opted_out)
+        assert customer is not None
+        customer.suppressed = True
+        db.commit()
+
+    queue = rep.get("/queue?all=1").text
+    assert f"/customers/{opted_out}/" not in queue  # neither a row nor a follow-up
+    assert f"/customers/{kept}/report" in queue
+    for path in (f"/customers/{opted_out}/brief", f"/customers/{opted_out}/contact"):
+        refused = rep.post(path, data={"csrf_token": token})
+        assert refused.status_code == 403, path
+    refused = rep.post(f"/customers/{opted_out}/calls",
+                       data={"csrf_token": token, "outcome": "reached"})  # fmt: skip
+    assert refused.status_code == 403
+    briefing = rep.get(f"/customers/{opted_out}/report").text
+    assert "Opted out: this customer asked not to be contacted" in briefing
+    assert f'href="/customers/{opted_out}/brief"' not in briefing  # no Start call
+    with system_session() as db:
+        logged = db.scalars(select(CallLog).where(CallLog.customer_id == opted_out)).all()
+        viewed = db.scalars(select(AuditLog).where(AuditLog.action == "pii.viewed")).all()
+    assert len(logged) == 1  # only the call from before the opt-out
+    assert viewed == []  # the contact was never decrypted

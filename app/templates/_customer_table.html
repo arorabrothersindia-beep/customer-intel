@@ -4,6 +4,9 @@
    remove, and Save view when the current filters are not saved yet. #}
 {% set table_path = search_action.split("#")[0] %}
 {% set current = (views | default([])) | selectattr("query", "equalto", cp.state) | list %}
+{# One bar (D97): saved views and trade chips on the left, Display and Export on the right. #}
+<div class="table-bar">
+<div class="table-bar-left">
 <div class="views-bar" role="navigation" aria-label="Saved views">
   <span class="views-label small muted"{{ help_tip("customer_table.views") }}>Views</span>
   <a class="view-chip" href="{{ search_action }}"{% if not cp.state %} aria-current="true"{% endif %}>All</a>
@@ -33,6 +36,32 @@
   </details>
   {% endif %}
 </div>
+{% if cp.trade or cp.trade_counts.values()|sum %}
+<div class="trade-filter" role="group" aria-label="Filter by trade"{{ help_tip("customer_table.trade") }}>
+  <span class="small muted">Trade</span>
+  {% for key, label in cp.trade_topics.items() %}{% set on = key in cp.trade %}{% set n = cp.trade_counts[key] %}
+  {% if on or n %}{% set toggled = (cp.trade|reject("equalto", key)|list) if on else ((cp.trade|list) + [key]) %}
+  <a class="trade-chip{{ ' tone-' ~ (key|jewel) if key|jewel }}" href="{{ cp.link(trade=toggled, page=1) }}"{% if on %} aria-current="true"{% endif %}>{% if on %}{{ ui.icon("check") }}{% endif %}{{ label }} <span class="count">{{ "{:,}".format(n) }}</span>{% if on %}<span class="visually-hidden"> (on, select to remove)</span>{% endif %}</a>
+  {% endif %}{% endfor %}
+  {% if cp.trade %}<a class="chip-link trade-clear" href="{{ cp.link(trade=[], page=1) }}">{{ cp.trade|length }} selected<span class="sep">, </span>Clear</a>{% endif %}
+</div>
+{% endif %}
+</div>
+  <div class="table-actions">
+    <details class="menu display-menu js-only">
+      <summary class="btn small quiet"{{ help_tip("customer_table.display") }}>{{ ui.icon("sort") }}Display</summary>
+      <div class="menu-panel">
+        <p class="menu-head"><strong>Show columns</strong></p>
+        {% if show_list %}<label class="check"><input type="checkbox" data-col="list" checked> List</label>{% endif %}
+        <label class="check"><input type="checkbox" data-col="website" checked> Website</label>
+        <label class="check"><input type="checkbox" data-col="brief" checked> Briefing</label>
+        <hr>
+        <label class="check"><input type="checkbox" data-density> Compact rows</label>
+      </div>
+    </details>
+    {% if can_edit %}<a class="btn small quiet"{{ help_tip("customer_table.export") }} href="/customers/export.xlsx{% if cp.state %}?{{ cp.state }}{% endif %}{% if table_path != '/customers' %}{{ '&' if cp.state else '?' }}list={{ table_path.split('/')[-1] }}{% endif %}" download>{{ ui.icon("download") }}Export {{ "{:,}".format(cp.total) }}</a>{% endif %}
+  </div>
+</div>
 <div class="table-tools">
   <nav class="filter-tabs" aria-label="Show customers">
     {% for key, label in cp.filters.items() %}{% if key == "all" or cp.filter_counts[key] %}
@@ -58,31 +87,7 @@
     </select>
     <button class="btn small quiet">Search</button>
   </form>
-  <div class="table-actions">
-    <details class="menu display-menu js-only">
-      <summary class="btn small quiet"{{ help_tip("customer_table.display") }}>{{ ui.icon("sort") }}Display</summary>
-      <div class="menu-panel">
-        <p class="menu-head"><strong>Show columns</strong></p>
-        {% if show_list %}<label class="check"><input type="checkbox" data-col="list" checked> List</label>{% endif %}
-        <label class="check"><input type="checkbox" data-col="website" checked> Website</label>
-        <label class="check"><input type="checkbox" data-col="brief" checked> Briefing</label>
-        <hr>
-        <label class="check"><input type="checkbox" data-density> Compact rows</label>
-      </div>
-    </details>
-    {% if can_edit %}<a class="btn small quiet"{{ help_tip("customer_table.export") }} href="/customers/export.xlsx{% if cp.state %}?{{ cp.state }}{% endif %}{% if table_path != '/customers' %}{{ '&' if cp.state else '?' }}list={{ table_path.split('/')[-1] }}{% endif %}" download>{{ ui.icon("download") }}Export {{ "{:,}".format(cp.total) }}</a>{% endif %}
-  </div>
 </div>
-{% if cp.trade or cp.trade_counts.values()|sum %}
-<div class="trade-filter" role="group" aria-label="Filter by trade"{{ help_tip("customer_table.trade") }}>
-  <span class="small muted">Trade</span>
-  {% for key, label in cp.trade_topics.items() %}{% set on = key in cp.trade %}{% set n = cp.trade_counts[key] %}
-  {% if on or n %}{% set toggled = (cp.trade|reject("equalto", key)|list) if on else ((cp.trade|list) + [key]) %}
-  <a class="trade-chip{{ ' tone-' ~ (key|jewel) if key|jewel }}" href="{{ cp.link(trade=toggled, page=1) }}"{% if on %} aria-current="true"{% endif %}>{% if on %}{{ ui.icon("check") }}{% endif %}{{ label }} <span class="count">{{ "{:,}".format(n) }}</span>{% if on %}<span class="visually-hidden"> (on, select to remove)</span>{% endif %}</a>
-  {% endif %}{% endfor %}
-  {% if cp.trade %}<a class="chip-link trade-clear" href="{{ cp.link(trade=[], page=1) }}">{{ cp.trade|length }} selected<span class="sep">, </span>Clear</a>{% endif %}
-</div>
-{% endif %}
 {% if cp.q or cp.issue or cp.trade %}<p class="small muted u-mt-0 u-mb-3 u-mx-0">
   {{ "{:,}".format(cp.total) }} customer{{ "s" if cp.total != 1 }}
   {% if cp.q %} matching “{{ cp.q }}”{% endif %}{% if cp.issue %} with “{{ ui.humanize(cp.issue)|lower }}”{% endif %}
@@ -106,7 +111,7 @@
       {% if can_edit %}<td class="pick"><input type="checkbox" name="customer_ids" value="{{ c.id }}" form="bulk-form" aria-label="Select {{ c.company_name or 'customer' }}"></td>{% endif %}
       <td class="fitcell">{{ ui.fit(c.priority_score) }}</td>
       <td class="c-name">
-        <span class="cname">{{ c.company_name or "(no company name)" }}<button type="button" class="preview-btn js-only" data-preview-open aria-label="Preview {{ c.company_name or 'customer' }}"{{ help_tip("customer_table.preview") if first_row else "" }}>{{ ui.icon("eye") }}</button></span>
+        <span class="cname">{{ (c.company_name or "(no company name)")|name_case }}<button type="button" class="preview-btn js-only" data-preview-open aria-label="Preview {{ c.company_name or 'customer' }}"{{ help_tip("customer_table.preview") if first_row else "" }}>{{ ui.icon("eye") }}</button></span>
         <span class="sub">{{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}{% if c.kind == "individual" %}<span class="sep">, </span>individual{% endif %}{% if show_row %}<span class="sep">, </span>row {{ c.source_row }}{% endif %}</span>
         {% set owner_name = cp.owner_names.get(c.owner_id) %}<span class="owner-tag{% if not owner_name %} free{% endif %}"{{ help_tip("customer_table.owner_tag") if first_row else "" }}>{{ ui.icon("users") }}{{ owner_name or "Unassigned" }}</span>
         {% if c.status != "ready" %}<span class="u-block u-mt-2">{{ ui.customer_badge(c.status) }}</span>{% endif %}

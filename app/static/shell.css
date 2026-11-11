@@ -12,17 +12,17 @@
   display: flex; flex-direction: column; gap: 2px; padding: 12px 12px;
   background: var(--bg); border-right: 1px solid var(--border); scrollbar-width: thin;
 }
-.sidebar .brand { height: 40px; margin: 0 0 12px; padding: 0 8px; gap: 12px; font-size: 14px; white-space: nowrap;
+.sidebar .brand { height: 40px; margin: 0 0 12px; padding: 0 8px; gap: 12px; font-size: var(--text-sm); white-space: nowrap;
                   color: var(--ink); }
 .sidebar .brand:hover { color: var(--ink); }
 .sb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .sb-item {
   display: flex; align-items: center; gap: 12px; width: 100%; height: 34px; padding: 0 12px;
   border: 0; border-radius: 8px; background: none; color: var(--ink); cursor: pointer;
-  font: 400 13.5px/1 var(--font); letter-spacing: -0.003em; text-align: left; white-space: nowrap;
+  font: 400 var(--text-sm)/1 var(--font); letter-spacing: -0.003em; text-align: left; white-space: nowrap;
   transition: background-color var(--dur) var(--ease);
 }
-.sb-item .icon { font-size: 18px; color: var(--ink-2); }
+.sb-item .icon { font-size: var(--text-lg); color: var(--ink-2); }
 .sb-item:hover { background: var(--hover-canvas); color: var(--ink); text-decoration: none; }
 /* The current page: a white tab lifted off the canvas, with a sapphire edge and icon (D93). */
 .sb-item[aria-current="page"] { background: var(--surface); font-weight: 500;
@@ -35,11 +35,11 @@
 .sb-group > summary {
   list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin-top: 12px; padding: 8px 12px; border-radius: 8px; cursor: pointer;
-  font-size: 12px; font-weight: 500; color: var(--ink-2);
+  font-size: var(--text-xs); font-weight: 500; color: var(--ink-2);
 }
 .sb-group > summary::-webkit-details-marker { display: none; }
 .sb-group > summary:hover { color: var(--ink); }
-.sb-group > summary .icon { font-size: 14px; transition: transform var(--dur) var(--ease); }
+.sb-group > summary .icon { font-size: var(--text-sm); transition: transform var(--dur) var(--ease); }
 .sb-group:not([open]) > summary .icon { transform: rotate(-90deg); }
 .sb-group > .sb-list { margin-top: 2px; }
 .sb-foot { margin-top: auto; padding-top: 12px; }
@@ -50,9 +50,9 @@
 .is-collapsed .sb-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .is-collapsed .sb-item { position: relative; }
 .is-collapsed .sidebar .navcount { position: absolute; top: 2px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px;
-                                   font-size: 10px; background: var(--accent); color: var(--on-ink); }
+                                   font-size: var(--text-2xs); background: var(--accent); color: var(--on-ink); }
 .sb-tip { position: fixed; z-index: 90; padding: 4px 8px; border-radius: 8px; background: var(--ink); color: var(--on-ink);
-          font-size: 12.5px; line-height: 1.4; white-space: nowrap; pointer-events: none; box-shadow: var(--shadow-overlay); }
+          font-size: var(--text-xs); line-height: 1.4; white-space: nowrap; pointer-events: none; box-shadow: var(--shadow-overlay); }
 .is-collapsed .sidebar .brand { justify-content: center; padding: 0; }
 .is-collapsed .sb-item { justify-content: center; padding: 0; }
 .is-collapsed .sb-group > summary { display: none; }
@@ -67,16 +67,16 @@
 }
 /* Breadcrumb (D76): an icon per place, chevrons between, the current page darker. Links
    shrink before the current page does; every label ends in "…" rather than wrapping. */
-.topbar-crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; }
-.topbar-crumbs .crumb { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 6px; border-radius: 6px; }
+.topbar-crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; font-size: var(--text-sm); white-space: nowrap; overflow: hidden; }
+.topbar-crumbs .crumb { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px; border-radius: 6px; }
 .topbar-crumbs .crumb > span { overflow: hidden; text-overflow: ellipsis; }
-.topbar-crumbs .crumb .icon { flex: none; font-size: 15px; color: var(--ink-3); }
+.topbar-crumbs .crumb .icon { flex: none; font-size: var(--text-md); color: var(--ink-3); }
 .topbar-crumbs a.crumb { flex: 0 10 auto; max-width: 240px; color: var(--ink-2); transition: background-color var(--dur) var(--ease); }
 .topbar-crumbs a.crumb:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
 .topbar-crumbs .crumb-current { flex: 0 1 auto; font-weight: 500; color: var(--ink); }
 .topbar-crumbs .crumb-current .icon { color: var(--ink-2); }
 .topbar-crumbs .sep { display: inline-flex; flex: none; color: var(--ink-4); }
-.topbar-crumbs .sep .icon { font-size: 14px; }
+.topbar-crumbs .sep .icon { font-size: var(--text-sm); }
 .topbar-crumbs a.crumb, .topbar-crumbs .crumb-current { min-width: 72px; }
 /* Narrower screens keep the parent and the current page; earlier places drop out (the
    sidebar and the parent link still lead back to them). */
@@ -85,14 +85,14 @@
 }
 .topbar-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .topbar-search { position: relative; display: flex; align-items: center; margin: 0; }
-.topbar-search .icon { position: absolute; left: 11px; font-size: 16px; color: var(--ink-2); pointer-events: none; }
-.topbar-search input { width: 240px; min-height: var(--control-h); padding-left: 36px; font-size: 13.5px; }
+.topbar-search .icon { position: absolute; left: 11px; font-size: var(--text-md); color: var(--ink-2); pointer-events: none; }
+.topbar-search input { width: 240px; min-height: var(--control-h); padding-left: 36px; font-size: var(--text-sm); }
 .iconbtn {
   position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
   border: 0; border-radius: var(--radius); background: none; color: var(--ink); cursor: pointer;
   transition: background-color var(--dur) var(--ease);
 }
-.iconbtn .icon { font-size: 18px; }
+.iconbtn .icon { font-size: var(--text-lg); }
 .iconbtn:hover, details[open] > summary.iconbtn { background: var(--hover); }
 .iconbtn .dot { position: absolute; top: 8px; right: 9px; width: 8px; height: 8px; border-radius: 50%;
                 background: var(--accent); border: 2px solid var(--surface); }

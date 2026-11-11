@@ -65,6 +65,17 @@ def _customer(db: Db, customer_id: uuid.UUID) -> Customer:
     return customer
 
 
+OPTED_OUT = "This customer opted out: contact details and calls are off."
+
+
+def _contactable(customer: Customer) -> Customer:
+    """FR-24: an opted-out customer is never called, so their contact is never shown for a call
+    and no call is logged. Erasure and the access export (Privacy) are separate and still work."""
+    if customer.suppressed:
+        raise HTTPException(status_code=403, detail=OPTED_OUT)
+    return customer
+
+
 Version = Annotated[int | None, Query(ge=1)]
 
 
@@ -227,7 +238,7 @@ def brief_reveal_contact(
     customer_id: uuid.UUID,
     step: Annotated[int, Form(ge=1, le=4)] = 1,
 ) -> Response:
-    customer = _customer(db, customer_id)
+    customer = _contactable(_customer(db, customer_id))
     contact = read_contact(
         db, cipher, customer_id=customer.id, viewer_id=ctx.user_id, ip=client_ip(request),
         purpose="call_prep",
@@ -248,7 +259,7 @@ def log_call(
     step: Annotated[int, Form(ge=1, le=4)] = 1,
 ) -> Response:
     """Record how a call went; the customer leaves the queue until they are due again."""
-    customer = _customer(db, customer_id)
+    customer = _contactable(_customer(db, customer_id))
     try:
         when = dt.date.fromisoformat(follow_up_on) if follow_up_on else None
         call = calls.log_call(
@@ -308,7 +319,7 @@ def report_page(
 def reveal_contact(
     request: Request, db: Db, ctx: Auth, cipher: Cipher, customer_id: uuid.UUID
 ) -> Response:
-    customer = _customer(db, customer_id)
+    customer = _contactable(_customer(db, customer_id))
     contact = read_contact(
         db, cipher, customer_id=customer.id, viewer_id=ctx.user_id, ip=client_ip(request),
         purpose="report",

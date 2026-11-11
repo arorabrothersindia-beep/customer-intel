@@ -14,7 +14,7 @@
     <p class="rail-title">{{ waiting }} waiting</p>
     {% for c in customers %}
     {% if c.id not in waiting_ids and (loop.first or loop.previtem.id in waiting_ids) %}<p class="rail-title">{{ total - waiting }} optional, no website found</p>{% endif %}
-    <a href="#card-{{ c.id }}"><span class="who"><b>{{ c.company_name or "(no company name)" }}</b><span>{% if c.resolved_website and c.website_confidence is not none %}Website match {{ (100 * c.website_confidence)|round|int }}%{% else %}No website found{% endif %}</span></span></a>
+    <a href="#card-{{ c.id }}"><span class="who"><b>{{ (c.company_name or "(no company name)")|name_case }}</b><span>{% if c.resolved_website and c.website_confidence is not none %}Website match {{ (100 * c.website_confidence)|round|int }}%{% else %}No website found{% endif %}</span></span></a>
     {% endfor %}
   </aside>
   <div class="stack review-main" data-triage>
@@ -22,7 +22,7 @@
     {% set s = c.website_signals or {} %}
     {% set after = loop.nextitem or loop.previtem %}
     {% set next_url = here.rstrip("?&") ~ (("#card-" ~ after.id) if after else "") %}
-    {% set name = c.company_name or "this customer" %}
+    {% set name = (c.company_name or "this customer")|name_case %}
     <article class="card review-card" id="card-{{ c.id }}" tabindex="-1" data-card aria-label="{{ c.company_name or 'Customer' }}">
       <h2 class="review-q">{% if c.resolved_website %}Is this {{ name }}’s website?{% else %}Do you know {{ name }}’s website?{% endif %}</h2>
       <div class="review-panels">

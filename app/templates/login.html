@@ -2,12 +2,17 @@
 {% import "_ui.html" as ui with context %}
 {% block title %}Sign in · Culet{% endblock %}
 {% block main %}
-<div class="auth">
-  <div class="auth-box">
+{# Sign-in (D97, Hallmark redesign): the brand on a sapphire panel beside the form; on a phone the
+   panel is a short band above it. The same words, fields and link as before. #}
+<div class="auth auth-split">
+  <section class="auth-band" aria-label="Culet">
+    <span class="hero-facets" aria-hidden="true"></span>
     {{ ui.stone() }}
     <div class="brand">Culet</div>
-    <h1>Sign in</h1>
     <p class="lede">Research your customers. Walk into every call prepared.</p>
+  </section>
+  <div class="auth-box">
+    <h1>Sign in</h1>
     {% if error %}{{ ui.notice(error, "error") }}{% endif %}
     <form method="post" action="/login" data-busy="Signing in…">
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}

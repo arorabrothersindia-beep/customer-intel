@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}{{ v.customer.company_name or "Customer" }} · Call{% endblock %}
-{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [("/customers/" ~ v.customer.id ~ "/report", v.customer.company_name or "Customer"), (none, "Call", "phone")]) }}{% endblock %}
+{% block title %}{{ (v.customer.company_name or "Customer")|name_case }} · Call{% endblock %}
+{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [("/customers/" ~ v.customer.id ~ "/report", (v.customer.company_name or "Customer")|name_case), (none, "Call", "phone")]) }}{% endblock %}
 {% block content %}
 {% set c = v.customer %}
 {% set opp = v.opportunities[0] if v.opportunities else none %}
@@ -17,7 +17,7 @@
 <header class="call-head intro">
   <p class="crumbs u-mt-0 u-mb-2 u-mx-0"><a href="/customers/{{ c.id }}/report"{{ help_tip("brief.full_briefing") }}>{{ ui.icon("chevron-left") }}Full briefing</a>{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }} with reports{% endif %}</p>
   <div class="title-row">
-    <h1 class="display">{{ c.company_name or "Customer" }}</h1>
+    <h1 class="display">{{ (c.company_name or "Customer")|name_case }}</h1>
     {% if c.priority_score is not none %}<span{{ help_tip("brief.fit") }}>{{ ui.badge("Fit " ~ c.priority_score, "blue") }}</span>{% endif %}
     {% if c.last_sale_on %}<span{{ help_tip("brief.order_history") }}>{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false)) }}</span>{% elif c.segment %}<span{{ help_tip("brief.order_history") }}>{{ ui.badge("No order with us yet") }}</span>{% endif %}
   </div>
@@ -65,7 +65,9 @@
 
   <aside class="side">
     <section class="card compact brief-contact" aria-label="Contact">
-      {% if contact %}
+      {% if c.suppressed %}
+      {{ ui.notice("Opted out: this customer asked not to be contacted. Contact details and calls are off.", "warning") }}
+      {% elif contact %}
       <p class="primary u-mt-0 u-mb-3 u-mx-0 u-fw-600">{{ contact.contact_name or "No contact name" }}</p>
       <div class="row u-gap-2">
         {% if contact.phone %}<a class="btn secondary" href="tel:{{ contact.phone }}">{{ ui.icon("phone") }}Call {{ contact.phone }}</a>{% endif %}
@@ -86,6 +88,7 @@
       <h2 id="outcome-title" class="subtitle u-mb-1">How did the call go?</h2>
       {% if calls %}{% set last = calls[0] %}<p class="tiny muted u-mt-0 u-mb-3 u-mx-0">Last call {{ ui.when(last.created_at) }}: {{ outcomes[last.outcome].label|lower }}{% if last.follow_up_on %}<span class="sep">, </span>follow up {{ last.follow_up_on|day }}{% endif %}</p>{% endif %}
       {% if call_error %}{{ ui.notice(call_error, "error") }}{% endif %}
+      {% if c.suppressed %}<p class="small muted u-m-0">Opted out: calls are not logged for this customer.</p>{% else %}
       <form method="post" action="/customers/{{ c.id }}/calls" data-call-form>
         {{ ui.csrf() }}<input type="hidden" name="step" value="{{ step }}">
         <fieldset class="outcomes"{{ help_tip("brief.outcome") }}>
@@ -109,6 +112,7 @@
         <button class="btn accent block"{{ help_tip("brief.save_call") }}>Save call</button>
         <p class="tiny muted js-only kbd-line">Keys: 1 to 6 pick how it went, S saves, N and P change step.</p>
       </form>
+      {% endif %}
     </section>
 
     {% if v.personal_points %}

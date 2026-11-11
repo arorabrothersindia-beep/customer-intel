@@ -20,7 +20,7 @@
 {% if reset %}
 <div class="notice success" role="status">{{ ui.icon("check-circle") }}
   <div><p>Password reset for <b>{{ reset[0] }}</b>. They are signed out everywhere and choose their own password at next sign-in.</p>
-    <p class="u-mt-2">Temporary password, shown once: <code id="temp-password" style="font-size:16px">{{ reset[1] }}</code>
+    <p class="u-mt-2">Temporary password, shown once: <code id="temp-password" style="font-size: var(--text-md)">{{ reset[1] }}</code>
       <button type="button" class="btn small quiet js-only" data-copy="temp-password"{{ help_tip("users.copy_password") }}>{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy</span></button></p>
     <p class="small u-mt-2">Share it privately, for example by phone.</p></div>
 </div>

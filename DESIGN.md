@@ -17,10 +17,13 @@ screens share it. Change it on purpose; this file is the rule.
   customer sells: Lab-grown emerald, Natural diamonds sapphire, Loose diamonds aqua, Bridal
   ruby, Fine jewellery amethyst, Watches topaz (`TRADE_TONES`, the `jewel` filter); how they
   sell (Wholesale, Retail, Trade terms) stays plain. Status keeps green, amber and red.
+- Sign-in (D97): the sapphire band on the left holds the turning stone, lit from behind, the
+  wordmark and the one line; the form sits on white on the right. On a phone the band is a short
+  strip above the form.
 - The sapphire band (D96): the dashboard's header and five key figures sit on deep sapphire
   (navy into sapphire, faint facet lines, today's date above the title); the figures are frosted
-  glass with a hairline in their gemstone on top, the main action turns white. It is the one dark
-  surface in the app: no other page gets a band. Below it, section headings carry a small tile in
+  glass with a hairline in their gemstone on top, the main action turns white. It and the sign-in
+  panel are the only dark surfaces in the app: no other page gets a band. Below it, section headings carry a small tile in
   their gemstone and chart bars run from a lit top to a deep base.
 
 ## Tokens
@@ -28,14 +31,21 @@ screens share it. Change it on purpose; this file is the rule.
 anywhere else: not in rules, not in inline styles, not in scripts. The roles:
 - Surfaces: `--bg` (platinum canvas), `--surface` (white panels), `--hover`, `--selected`,
   `--hover-canvas` (hover on the canvas); lines `--border`,
-  `--border-subtle`, `--border-strong` (hover).
+  `--border-subtle`, `--border-strong` (hover); a field's edge is `--field-edge` (3:1 or more on
+  white and on the canvas, D97), `--field-edge-hover` on hover.
 - Text: `--ink` (primary), `--ink-2` (secondary), `--ink-3` (muted, still read),
   `--ink-4` (placeholders and disabled only); `--on-ink` on any filled background.
 - Accent: `--accent`, `--accent-hover`, `--accent-press`, `--accent-ink` (blue text on a tint),
   `--focus` (solid focus outline), `--ring` / `--ring-soft` (input glow).
 - Status: `--success` `--warning` `--error` for dots, bars and icons; text uses the `-ink`
   shades (`--green`, `--orange`, `--red`) and the `-strong` / `-edge` pairs on notices.
-- Type: Geist (`--font`), Geist Mono for codes and IDs only; 14px body, 12.5px labels.
+- Type: Geist (`--font`), Geist Mono for codes and IDs only. One scale, ratio 1.125 from the 14px
+  body (D97): `--text-2xs` 11 (counts, keys), `-xs` 12.5 (labels, notes), `-sm` 14 (body), `-md`
+  16, `-lg` 18, `-xl` 20, `-2xl` 22, `-3xl` 25, `-4xl` 28, `-5xl` 32, `-6xl` 36. No size between
+  steps and no px size outside the tokens. Three weights: 400, 500, 600 (bold and heads are 600).
+- Names typed in capitals show in title case on screen (`name_case`): "77 DIAMONDS LTD" reads
+  "77 Diamonds Ltd"; DBA, LLC, US and initials such as DDC stay. Stored names, search, exports
+  and the file's own value on Review keep the name exactly as given.
 - Space: 4px steps, `--s1` (4) to `--s10` (40). Paddings, margins and gaps stay on the scale.
 - Shape: `--radius` 8px for controls, `--radius-panel` 12px for panels, tables, lists and stat
   cards; pills fully round; 1px borders; panels carry the faint `--shadow-card` that sets them
@@ -45,7 +55,9 @@ anywhere else: not in rules, not in inline styles, not in scripts. The roles:
   `-ink` (text on the tint); a `.tone-<gem>` class sets `--tone`, `--tone-tint`, `--tone-ink`.
 - Band: `--hero-bg`, `--hero-shadow`, `--hero-facet`; text `--on-hero` / `-2` / `-3`, `--on-hero-up`;
   glass `--hero-glass`, `--hero-glass-hover`, lines `--hero-line`, `--hero-line-strong`.
-- Bars: `--bar-{accent,positive}-{top,base}`; progress `--progress-ready`, `--progress-review`.
+- Charts: bars are solid (`--accent`, `--success`); a series over time is a 2px line with a fade
+  under it (`--chart-fade-top` to `--chart-fade-base`) and one marker at its peak; gridlines solid.
+  Progress `--progress-ready`, `--progress-review`.
 
 ## Controls
 - Primary: `.btn` (blue fill), one per screen. Dialogs count as their own screen.

@@ -164,7 +164,7 @@ def load_dashboard(
 
     return Dashboard(
         customers=_customers(db),
-        ready=_customers(db, has_report),
+        ready=_customers(db, has_report, Customer.suppressed.is_(False)),  # opted out: not callable
         briefings_recent=db.scalar(
             select(func.count(func.distinct(Report.customer_id))).where(Report.created_at >= since)
         )

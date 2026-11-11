@@ -226,3 +226,50 @@ def test_reps_rate_answers_and_the_quality_page_counts_them(cipher: PiiCipher) -
     html = client.get("/admin/quality").text
     assert "Ask Culet answers" in html
     assert "Sentences backed by checked facts" in html
+
+
+def _verified(text: str, field: str = "product") -> Any:
+    from app.models import Claim
+
+    return Claim(text=text, status="verified", field=field, basis="text")
+
+
+def test_lines_to_say_pass_the_same_backing_as_facts() -> None:
+    """Audit H3: "Lines you can use" carry no citations, so an invented detail about the
+    customer or an invented figure must not reach the rep as something to say on the call."""
+    claims = {
+        "C1": _verified("Sells bridal rings and engagement settings."),
+        "C2": _verified("Opened a second showroom in Dallas in 2026."),
+    }
+    offer = "IGI-certified lab-grown diamonds, 0.5 to 3 ct, two-day shipping."
+    out = ChatAnswer(
+        parts=[],
+        pitch_lines=[
+            "Congrats on opening your 4th Dallas store last month!",  # invented figure
+            "I saw you just launched a watch line.",  # invented detail about them
+            "Congrats on the new Dallas showroom.",  # backed by C2
+            "We ship IGI-certified stones from 0.5 to 3 ct in two days.",  # the product profile
+            "How do you source lab-grown diamonds for your bridal line today?",  # a question
+        ],
+    )
+    shown = validate_answer(out, claims, "Acme Jewels", set(), offer, "Write an opener")
+    assert shown["pitch_lines"] == [
+        "Congrats on the new Dallas showroom.",
+        "We ship IGI-certified stones from 0.5 to 3 ct in two days.",
+        "How do you source lab-grown diamonds for your bridal line today?",
+    ]
+    assert shown["dropped"]["number in a line not in the facts"] == 1
+    assert shown["dropped"]["line about them not in the facts"] == 1
+
+
+def test_a_fact_that_failed_its_check_is_never_turned_into_a_line() -> None:
+    claims = {"C1": _verified("Sells bridal rings.")}
+    out = ChatAnswer(
+        parts=[
+            AnswerPart(text="They just opened a watch boutique.", source="facts", refs=["C1"]),
+            AnswerPart(text="Ask which certificates their buyers trust.", source="general"),
+        ]
+    )
+    shown = validate_answer(out, claims, "Acme Jewels", set(), "", "Write a short opener")
+    assert shown["pitch_lines"] == ["Ask which certificates their buyers trust."]
+    assert shown["parts"] == []

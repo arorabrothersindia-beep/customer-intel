@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.intake.normalize import is_listing_host
 from app.models import Claim, Customer, Report
-from app.reports.erp_facts import ERP_FIELD, recency
+from app.reports.erp_facts import ERP_FIELD, Recency, history_of, recency
 from app.research.company_profile import build_profile
 from app.research.jewelry import trade_topics
 from app.research.pipeline import StepContext, StepResult
@@ -24,6 +24,7 @@ _HISTORY = {
     "recent": (25, "ordered in the last two years"),
     "lapsed": (20, "a past customer to win back"),
     "never": (10, "has never ordered"),
+    "unknown": (10, "order history not on file"),
 }
 _SEGMENT = {
     "wholesaler": (10, "wholesaler: buys in volume"),
@@ -47,13 +48,14 @@ def score(
     trade: dict[str, bool],
     web_facts: int,
     today: dt.date,
+    history: Recency | None = None,
 ) -> tuple[int, dict[str, Any]]:
     parts: list[dict[str, Any]] = []
 
     def add(points: int, reason: str) -> None:
         parts.append({"points": points, "reason": reason})
 
-    add(*_HISTORY[recency(last_sale, today)])
+    add(*_HISTORY[history or recency(last_sale, today)])
     if segment_kind in _SEGMENT:
         add(*_SEGMENT[segment_kind])
     if website_confirmed:
@@ -80,6 +82,7 @@ def priority_step(ctx: StepContext) -> StepResult:
     )
     customer.priority_score, parts = score(
         last_sale=customer.last_sale_on,
+        history=history_of(ctx.db, customer, dt.datetime.now(dt.UTC).date()),
         segment_kind=customer.segment_kind,
         # A social page or directory listing is not their own website (D74, out-8).
         website_confirmed=customer.website_status == "confirmed"

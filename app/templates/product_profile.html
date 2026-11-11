@@ -23,7 +23,7 @@
   <div class="tile u-mt-5" data-products-editor{{ help_tip("product_profile.products") }}>
     <label class="field u-mb-0"><span>Products</span>
       <span class="hint u-mt-0 u-mb-3 u-mx-0" data-products-hint>One per line: code | name | description | price tier</span>
-      <textarea id="products" name="products" rows="8" required style="font-family:var(--mono);font-size:15px;letter-spacing:0"
+      <textarea id="products" name="products" rows="8" required style="font-family:var(--mono);font-size: var(--text-md);letter-spacing:0"
         placeholder="LGD-SOL | Lab-grown solitaires | IGI-certified 0.5-3 ct round and oval stones | mid">{{ form.products }}</textarea></label>
   </div>
   <div class="form-actions"><button class="btn large"{{ help_tip("product_profile.save") }}>Save as new version</button><span class="small muted">Earlier versions are kept; old reports stay as they were.</span></div>

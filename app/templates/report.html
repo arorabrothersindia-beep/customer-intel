@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}{{ v.customer.company_name or "Customer" }} · Briefing{% endblock %}
-{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [(none, v.customer.company_name or "Customer")]) }}{% endblock %}
+{% block title %}{{ (v.customer.company_name or "Customer")|name_case }} · Briefing{% endblock %}
+{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [(none, (v.customer.company_name or "Customer")|name_case)]) }}{% endblock %}
 {% macro refs(numbers) %}{% for n in numbers %}<a class="src" href="#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
 {% macro glance_card() %}{% set c = v.customer %}
 <section class="card profile-card" aria-labelledby="glance-card-title">
@@ -37,7 +37,7 @@
     {% for r in around.rail %}
     <a href="/customers/{{ r.id }}/report" {% if r.id == c.id %}aria-current="page"{% endif %}>
       {% if r.priority_score is not none %}<span title="Fit {{ r.priority_score }} of 100">{{ ui.gem(r.priority_score, "sm") }}</span>{% else %}<span class="n"></span>{% endif %}
-      <span class="who"><b>{{ r.company_name or "(no company name)" }}</b><span>{{ place(r) or "Location unknown" }}</span></span>
+      <span class="who"><b>{{ (r.company_name or "(no company name)")|name_case }}</b><span>{{ place(r) or "Location unknown" }}</span></span>
     </a>
     {% endfor %}
     {% if batch %}<a class="small u-justify-center u-text-blue"{{ help_tip("report.whole_queue") }} href="/queue?list={{ batch.id }}">Whole queue</a>{% endif %}
@@ -58,7 +58,7 @@
       <div class="briefing-title">
         <div class="u-minw-0">
           <div class="title-row">
-            <h1>{{ c.company_name or "Customer" }}</h1>
+            <h1>{{ (c.company_name or "Customer")|name_case }}</h1>
             {% if c.priority_score is not none %}<span class="badge blue"{{ help_tip("report.fit") }}>Fit {{ c.priority_score }}</span>{% endif %}
             {% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false)) }}{% elif c.segment %}{{ ui.badge("No order with us yet") }}{% endif %}
           </div>
@@ -79,7 +79,7 @@
               {% if auth.role == "admin" %}<hr><a href="#privacy">{{ ui.icon("shield") }}Privacy and data requests</a>{% endif %}
             </div>
           </details>
-          <a class="btn accent"{{ help_tip("report.start_call") }} href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Start call</a>
+          {% if not c.suppressed %}<a class="btn accent"{{ help_tip("report.start_call") }} href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Start call</a>{% endif %}
         </div>
       </div>
       {% if v.summary %}<p class="summary"{{ help_tip("report.summary") }}>{{ v.summary.text }}{{ refs(v.summary.refs) }}</p>
@@ -145,7 +145,9 @@
 
         <section class="card contact-card" aria-labelledby="contact-title">
           <h3 id="contact-title" class="subtitle u-mb-2">Contact</h3>
-          {% if contact %}
+          {% if c.suppressed %}
+          {{ ui.notice("Opted out: this customer asked not to be contacted. Contact details and calls are off.", "warning") }}
+          {% elif contact %}
           <dl>
             <dt>Name</dt><dd>{{ contact.contact_name or "Not given" }}</dd>
             <dt>Phone</dt><dd>{% if contact.phone %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% else %}Not given{% endif %}</dd>

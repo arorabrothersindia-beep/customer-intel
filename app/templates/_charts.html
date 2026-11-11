@@ -1,28 +1,57 @@
 {# Minimal analytics charts: server-drawn SVG from app.web.dashboard.Chart geometry. No script,
-   so the CSP stays strict. Blue bars, green for positive ones, three light gridlines, a <title>
-   per bar as its tooltip, and the same numbers as a hidden table for screen readers. #}
-{% macro bars(chart, caption) -%}
-{% set gid = "g-" ~ (caption|lower|replace(" ", "-")) %}
-<svg class="chart" viewBox="0 0 560 210" role="img" aria-label="{{ chart.label }}" preserveAspectRatio="xMidYMid meet">
-  {# Bars cut like stones (D96): a gradient from a lit top to a deep base. #}
-  <defs>
-    <linearGradient id="{{ gid }}-accent" x1="0" y1="0" x2="0" y2="1"><stop class="stop-accent-top" offset="0"/><stop class="stop-accent-base" offset="1"/></linearGradient>
-    <linearGradient id="{{ gid }}-positive" x1="0" y1="0" x2="0" y2="1"><stop class="stop-positive-top" offset="0"/><stop class="stop-positive-base" offset="1"/></linearGradient>
-  </defs>
+   so the CSP stays strict. Solid bars, green for positive ones, three light gridlines, a <title>
+   per mark as its tooltip, and the same numbers as a hidden table for screen readers. #}
+
+{% macro _grid(chart) -%}
   {% for y, tick in chart.grid %}
   <line class="chart-grid{% if loop.first %} base{% endif %}" x1="40" y1="{{ y }}" x2="550" y2="{{ y }}"/>
   <text class="chart-tick" x="32" y="{{ y + 4 }}" text-anchor="end">{{ tick }}</text>
   {% endfor %}
-  {% for b in chart.bars %}
-  <rect class="chart-bar {{ b.tone }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="{{ 3 if b.tone != 'empty' else 0 }}"{% if b.tone in ("accent", "positive") %} style="fill: url(#{{ gid }}-{{ b.tone }})"{% endif %}><title>{{ b.title }}</title></rect>
-  {% if chart.show_values and b.tone != "empty" %}<text class="chart-value" x="{{ b.x + b.w / 2 }}" y="{{ b.y - 7 }}" text-anchor="middle">{{ b.value_label }}</text>{% endif %}
-  {% endfor %}
+{%- endmacro %}
+
+{% macro _x_labels(chart) -%}
   {% for x, name in chart.x_labels %}
   <text class="chart-tick" x="{{ x }}" y="192" text-anchor="middle">{{ name }}</text>
   {% endfor %}
-</svg>
+{%- endmacro %}
+
+{% macro _table(chart, caption) -%}
 <table class="visually-hidden">
   <caption>{{ caption }}</caption>
   <tbody>{% for name, value in chart.rows %}<tr><th scope="row">{{ name }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
 </table>
+{%- endmacro %}
+
+{# Counts in groups (fit scores): bars, solid, rounded only at the data end. #}
+{% macro bars(chart, caption) -%}
+<svg class="chart" viewBox="0 0 560 210" role="img" aria-label="{{ chart.label }}" preserveAspectRatio="xMidYMid meet">
+  {{ _grid(chart) }}
+  {% for b in chart.bars %}
+  <rect class="chart-bar {{ b.tone }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="{{ 2 if b.tone != 'empty' else 0 }}"><title>{{ b.title }}</title></rect>
+  {% if chart.show_values and b.tone != "empty" %}<text class="chart-value" x="{{ b.x + b.w / 2 }}" y="{{ b.y - 7 }}" text-anchor="middle">{{ b.value_label }}</text>{% endif %}
+  {% endfor %}
+  {{ _x_labels(chart) }}
+</svg>
+{{ _table(chart, caption) }}
+{%- endmacro %}
+
+{# A series over time (D97, Hallmark's data-viz rule): a 2px line through each day's value, a fade
+   under it, one marker at the busiest day, and an invisible target per day for its tooltip. Drawn
+   from the same geometry as the bars: a day's point sits at the top centre of its bar. #}
+{% macro line(chart, caption) -%}
+{% set gid = "g-" ~ (caption|lower|replace(" ", "-")|replace(",", "")) %}
+{% set pts = [] %}{% for b in chart.bars %}{% set _ = pts.append(((b.x + b.w / 2)|round(1), (b.y if b.tone != "empty" else b.y + b.h)|round(1))) %}{% endfor %}
+<svg class="chart" viewBox="0 0 560 210" role="img" aria-label="{{ chart.label }}" preserveAspectRatio="xMidYMid meet">
+  <defs><linearGradient id="{{ gid }}-fade" x1="0" y1="0" x2="0" y2="1"><stop class="stop-fade-top" offset="0"/><stop class="stop-fade-base" offset="1"/></linearGradient></defs>
+  {{ _grid(chart) }}
+  {% if pts %}
+  <path class="chart-area" style="fill: url(#{{ gid }}-fade)" d="M{{ pts[0][0] }} 170{% for x, y in pts %} L{{ x }} {{ y }}{% endfor %} L{{ pts[-1][0] }} 170 Z"/>
+  <path class="chart-line" d="M{% for x, y in pts %}{{ ' L' if not loop.first }}{{ x }} {{ y }}{% endfor %}"/>
+  {% set peak = pts|map(attribute=1)|min %}{% set ns = namespace(marked=false) %}
+  {% for x, y in pts %}{% if y == peak and y < 170 and not ns.marked %}<circle class="chart-mark" cx="{{ x }}" cy="{{ y }}" r="4"/>{% set ns.marked = true %}{% endif %}{% endfor %}
+  {% for b in chart.bars %}<rect class="chart-hit" x="{{ b.x }}" y="16" width="{{ b.w }}" height="154"><title>{{ b.title }}</title></rect>{% endfor %}
+  {% endif %}
+  {{ _x_labels(chart) }}
+</svg>
+{{ _table(chart, caption) }}
 {%- endmacro %}

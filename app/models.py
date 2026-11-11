@@ -322,6 +322,9 @@ class LLMBatchItem(UUIDPk, Timestamped, TenantScoped, Base):
     error: Mapped[str | None] = mapped_column(String(60))
     charged: Mapped[bool] = mapped_column(default=False)
     answered_at: Mapped[dt.datetime | None]
+    # The cost estimate when queued: until the answer is charged, the budget and the list's
+    # spending limit count it as spent (audit H4).
+    estimate_inr: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal(0))
 
 
 class ResearchRun(UUIDPk, Timestamped, TenantScoped, Base):

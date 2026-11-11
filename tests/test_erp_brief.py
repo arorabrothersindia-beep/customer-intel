@@ -11,12 +11,20 @@ import pytest
 from sqlalchemy import select
 
 from app.db.session import system_session
+from app.intake.erp import parse_date
 from app.intake.records import CleanRecord
 from app.llm.router import Completion
-from app.models import Claim, Customer, Evidence, ImportBatch, Report, ResearchRun
+from app.models import Claim, Customer, DataQualityIssue, Evidence, ImportBatch, Report, ResearchRun
 from app.pii.crypto import PiiCipher
 from app.pii.vault import build_pii_row
-from app.reports.erp_facts import recency, spoken_name, tailoring
+from app.reports.erp_facts import (
+    Recency,
+    add_erp_claims,
+    history_of,
+    recency,
+    spoken_name,
+    tailoring,
+)
 from tests.factories import Seed, seed_tenant
 from tests.test_reports_e2e import _client as login  # pyright: ignore[reportPrivateUsage]
 from tests.test_reports_e2e import run_pipeline, save_profile_via_ui
@@ -24,10 +32,13 @@ from tests.test_reports_e2e import run_pipeline, save_profile_via_ui
 pytestmark = pytest.mark.usefixtures("db_clean")
 
 TODAY = dt.date(2026, 10, 29)
+ERP_COLUMNS = {"Name": "company_name", "Last Sales": "last_sale"}  # an ERP file
 
 
 def test_recency() -> None:
-    assert recency(None, TODAY) == "never"
+    # No date is "never" only when the file said so (a blank Last Sales cell); else unknown (H2).
+    assert recency(None, TODAY) == "unknown"
+    assert recency(None, TODAY, blank_is_never=True) == "never"
     assert recency(dt.date(2025, 11, 20), TODAY) == "recent"
     assert recency(dt.date(2023, 1, 9), TODAY) == "lapsed"
 
@@ -45,14 +56,17 @@ def test_tailoring_by_segment_and_history(
     kind: str, last_sale: dt.date | None, expect: list[str], avoid: list[str]
 ) -> None:
     customer = Customer(segment_kind=kind, last_sale_on=last_sale)
-    text = tailoring(customer, TODAY, "LGD USA")
+    history = recency(last_sale, TODAY, blank_is_never=True)  # the file's Last Sales column
+    text = tailoring(customer, TODAY, "LGD USA", history)
     assert all(word in text for word in expect), text
     assert not any(word in text for word in avoid), text
     assert text.startswith("The caller is from LGD USA.")
 
 
 def test_a_new_account_is_introduced_by_the_sellers_own_name() -> None:
-    text = tailoring(Customer(segment_kind="retailer", last_sale_on=None), TODAY, "LGD USA")
+    text = tailoring(
+        Customer(segment_kind="retailer", last_sale_on=None), TODAY, "LGD USA", "never"
+    )
     assert "introduce LGD USA" in text
     assert "Forever" not in text
 
@@ -108,7 +122,8 @@ class ErpPitchModel:
 def _seed_erp_only(seed: Seed, cipher: PiiCipher) -> uuid.UUID:
     with system_session() as db:
         batch = ImportBatch(tenant_id=seed.tenant_id, uploaded_by=seed.admin_id, file_name="f.xlsx",
-                            row_count=1, status="imported", research_status="running")  # fmt: skip
+                            row_count=1, status="imported", research_status="running",
+                            column_map=ERP_COLUMNS)  # fmt: skip
         db.add(batch)
         db.flush()
         customer = Customer(
@@ -200,3 +215,55 @@ def test_rerunning_the_report_replaces_record_facts(cipher: PiiCipher) -> None:
     assert any(t.startswith("Last ordered from us on 01 September 2026") for t in texts)
     assert latest is not None
     assert (latest.pitch or {})["recency"] == "recent"
+
+
+def _record_claims(
+    seed: Seed, column_map: dict[str, Any], unreadable: bool
+) -> tuple[Recency, list[str]]:
+    """One customer with no last-sale date, from a file with this column map; (history, claims)."""
+    with system_session() as db:
+        batch = ImportBatch(tenant_id=seed.tenant_id, uploaded_by=seed.admin_id, file_name="f.csv",
+                            row_count=1, status="imported", column_map=column_map)  # fmt: skip
+        db.add(batch)
+        db.flush()
+        customer = Customer(tenant_id=seed.tenant_id, batch_id=batch.id, source_row=2,
+                            kind="company", company_name="Acme Gems", company_key="acme gems",
+                            segment="Retailers", quality_score=60, status="ready")  # fmt: skip
+        db.add(customer)
+        db.flush()
+        if unreadable:
+            db.add(DataQualityIssue(tenant_id=seed.tenant_id, customer_id=customer.id,
+                                    code="INVALID_DATE", field="last_sale", severity="info",
+                                    suggestion="A date could not be read"))  # fmt: skip
+        run = ResearchRun(tenant_id=seed.tenant_id, customer_id=customer.id, batch_id=batch.id)
+        db.add(run)
+        db.flush()
+        claims = [c.text for c in add_erp_claims(db, customer, run)]
+        return history_of(db, customer, TODAY), claims
+
+
+@pytest.mark.parametrize(
+    ("column_map", "unreadable", "history"),
+    [
+        ({"Name": "company_name"}, False, "unknown"),  # no Last Sales column in the file
+        ({"Name": "company_name", "Last Sales": "last_sale"}, True, "unknown"),  # "1st of May"
+        ({"Name": "company_name", "Last Sales": "last_sale"}, False, "never"),  # a blank cell
+    ],
+)
+def test_no_order_is_a_fact_only_when_the_file_says_so(
+    column_map: dict[str, Any], unreadable: bool, history: str
+) -> None:
+    """Audit H2: a list without a Last Sales column, or a date that could not be read, must not
+    become a verified "no order from us" claim, a "never ordered" pitch or score."""
+    seed = seed_tenant("A", "a@a.test")
+    found, claims = _record_claims(seed, column_map, unreadable)
+    assert found == history
+    assert ("Has no order from us on record." in claims) == (history == "never")
+    angle = tailoring(Customer(segment_kind="retailer"), TODAY, "LGD USA", found)
+    assert ("never ordered" in angle) == (history == "never")
+
+
+def test_short_us_and_slashed_dates_are_read() -> None:
+    assert parse_date("1/5/23") == dt.date(2023, 1, 5)
+    assert parse_date("5-Jan-23") == dt.date(2023, 1, 5)
+    assert parse_date("2023/01/05") == dt.date(2023, 1, 5)

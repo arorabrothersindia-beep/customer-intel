@@ -65,7 +65,7 @@ class BatchBroker(Protocol):
 
     def enqueue(
         self, key: BatchKey, request_hash: str, *, task: str, model: str,
-        prompt_version: str, request: dict[str, Any],
+        prompt_version: str, request: dict[str, Any], estimate_inr: Decimal,
     ) -> None: ...  # fmt: skip
 
     def mark_charged(self, item_id: uuid.UUID) -> bool:
@@ -292,7 +292,8 @@ class Router:
                 answer = self.batch.lookup(batch_key, request_hash)
                 if answer is None:
                     self.batch.enqueue(batch_key, request_hash, task=task, model=model,
-                                       prompt_version=prompt_version, request=request)  # fmt: skip
+                                       prompt_version=prompt_version, request=request,
+                                       estimate_inr=estimate)  # fmt: skip
                     raise AwaitingBatchError(task)
                 if answer.status == "pending":
                     raise AwaitingBatchError(task)
