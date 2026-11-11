@@ -9,6 +9,14 @@
   <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ static_url('app.css') }}">
   <link rel="stylesheet" href="{{ static_url('shell.css') }}">
+  {# Without scripts the phone drawer cannot open, so its links sit above the page instead.
+     A <noscript> style, not a .js class, so the drawer never flashes open while scripts load. #}
+  <noscript><style>
+    @media (max-width: 899px) {
+      .sidebar { position: static; height: auto; width: auto; transform: none; visibility: visible; border-right: 0; }
+      .menu-toggle { display: none; }
+    }
+  </style></noscript>
   <script src="{{ static_url('app.js') }}" defer></script>
   <script src="{{ static_url('help.js') }}" defer></script>
   {% block head %}{% endblock %}

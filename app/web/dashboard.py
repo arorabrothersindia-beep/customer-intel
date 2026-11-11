@@ -38,7 +38,6 @@ SPEND_DAYS = 14
 PERIODS = (7, 30, 90)  # the Dashboard's period control (D78): briefings, calls and spend
 FIT_BUCKETS = ((0, 19), (20, 39), (40, 59), (60, 79), (80, 100))
 STRONG_FIT = 60
-EN_DASH = chr(0x2013)  # ranges read "60-79", as in print
 
 # Chart frame (SVG user units; the SVG scales to its card through viewBox).
 CHART_W, CHART_H = 560, 210
@@ -319,7 +318,7 @@ def _bars(
 def fit_chart(scores: Sequence[int | None]) -> tuple[Chart, int]:
     counts = [sum(1 for s in scores if s is not None and lo <= s <= hi) for lo, hi in FIT_BUCKETS]
     top = nice_ceiling(max(counts, default=0))
-    names = [f"{lo}{EN_DASH}{hi}" for lo, hi in FIT_BUCKETS]
+    names = [f"{lo} to {hi}" for lo, hi in FIT_BUCKETS]  # ranges read "60 to 79" (DESIGN.md)
     bars = [
         Bar(
             x,

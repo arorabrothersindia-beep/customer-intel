@@ -165,6 +165,9 @@ def test_a_review_session_reads_as_one_line() -> None:
 def test_fit_buckets_add_up_and_strong_fits_are_green() -> None:
     chart, strong = fit_chart([5, 19, 20, 59, 60, 79, 80, 100, None])
     assert [n for _, n in chart.rows] == ["2", "1", "1", "2", "2"]
+    # Ranges in words, never a dash (DESIGN.md).
+    names = [name for _, name in chart.x_labels]
+    assert names == ["0 to 19", "20 to 39", "40 to 59", "60 to 79", "80 to 100"]
     assert strong == 4
     assert [b.tone for b in chart.bars] == ["accent", "accent", "accent", "positive", "positive"]
     assert all(b.y + b.h == pytest.approx(170) for b in chart.bars)

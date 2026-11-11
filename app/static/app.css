@@ -65,6 +65,8 @@
   --shadow-lift: 0 14px 30px rgba(14, 26, 46, 0.10), 0 2px 6px rgba(14, 26, 46, 0.06);
   --sheen: rgba(35, 64, 176, 0.07);  /* a faint sapphire glow under the pointer */
   --glint: rgba(255, 255, 255, 0.7);
+  --run-shine: rgba(255, 255, 255, 0.45);  /* the light that runs along a research progress bar */
+  --shadow-panel-lift: 0 3px 8px -1px rgba(14, 26, 46, 0.04), 0 1px 2px -1px rgba(14, 26, 46, 0.05);  /* feature tour panels */
   /* The dashboard's sapphire band (D96): navy into sapphire, a lit corner, frosted figures. */
   --hero-bg: radial-gradient(700px 300px at 85% -40%, rgba(123, 143, 220, 0.55), transparent 70%),
              linear-gradient(135deg, #0e1a2e 0%, #172c80 55%, #2340b0 100%);
@@ -1012,7 +1014,7 @@ table.data .cname { display: block; font-weight: 600; }
 .fact:target { background: var(--selected); box-shadow: 0 0 0 8px var(--selected); border-radius: 2px; }
 
 /* Source preview: hovering or focusing a [n] shows the quote behind it. */
-.cite-pop { position: fixed; z-index: 80; max-width: min(360px, calc(100vw - 32px)); padding: 12px 16px; pointer-events: none;
+.cite-pop { position: fixed; z-index: 80; max-width: min(360px, calc(100% - 32px)); padding: 12px 16px; pointer-events: none;
             background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-overlay);
             font-size: 13px; line-height: 1.5; color: var(--ink); }
 .cite-pop p { margin: 0; }
@@ -1047,7 +1049,7 @@ span.step-arrow { background: var(--selected); color: var(--ink-4); }
 .step-arrow .icon { font-size: 18px; }
 .step-dot { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 14px; height: 14px; padding: 0;
   border-radius: 999px; background: var(--border-strong); color: transparent; font-size: 0; overflow: hidden; white-space: nowrap;
-  transition: background-color 300ms var(--ease), min-width 300ms var(--spring), height 300ms var(--spring), padding 300ms var(--spring); }
+  transition: background-color 300ms var(--ease); }  /* the size changes at once: never animate width or height */
 .step-dot:hover { background: var(--ink-4); text-decoration: none; }
 .step-dot.done { background: var(--accent); }
 /* A 24px hit area around the 14px dot (D47): a transparent border outside the painted dot. */
@@ -1190,7 +1192,7 @@ a.kpi:hover { border-color: var(--border-strong); color: var(--ink); text-decora
               linear-gradient(65deg, transparent 66%, var(--hero-facet) 66.2%, transparent 80%),
               linear-gradient(155deg, transparent 74%, var(--hero-facet) 74.2%, transparent 88%); }
 .dash-hero .page-head { margin-bottom: 22px; }
-.eyebrow-date { margin: 0 0 6px; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--on-hero-3); }
+.eyebrow-date { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--on-hero-3); }
 .dash-hero h1.display { color: var(--on-hero); font-size: 32px; letter-spacing: -0.025em; }
 .dash-hero .lede { color: var(--on-hero-2); }
 .dash-hero .lede .sep { background: var(--hero-line-strong); }
@@ -1433,7 +1435,7 @@ main:has(.dash-hero) { background: var(--canvas-glow); }
 .run-now-line.leaving { opacity: 0; transform: translateY(-10px); }
 .run-bar.is-running { position: relative; overflow: hidden; }
 .run-bar.is-running::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  background: linear-gradient(90deg, transparent, var(--run-shine), transparent);
   transform: translateX(-100%); animation: run-shimmer 2.4s linear infinite; }
 @keyframes run-shimmer { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) {
@@ -1454,8 +1456,7 @@ main:has(.dash-hero) { background: var(--canvas-glow); }
 .ft-card-text h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.012em; }
 .ft-card-text p { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
 .ft-panel { display: flex; flex-direction: column; gap: var(--s4); flex: 1; min-height: 340px; padding: var(--s5); border-radius: 22px;
-  background: var(--surface); box-shadow: 0 3px 8px -1px rgba(23, 23, 23, 0.04), 0 1px 2px -1px rgba(23, 23, 23, 0.05),
-  0 0 0 1px var(--border-subtle); }
+  background: var(--surface); box-shadow: var(--shadow-panel-lift), 0 0 0 1px var(--border-subtle); }
 .ft-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-2); }
 .ft-panel-head > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
 .ft-panel-head .icon { color: var(--accent); font-size: 15px; }
@@ -1552,7 +1553,7 @@ a.ft-foot:hover { background: var(--selected); color: var(--ink); text-decoratio
 
 /* Toasts (D77): bottom corner, one line, Undo where it can be undone, a 10-second timer. */
 .toasts { position: fixed; z-index: 90; right: max(20px, env(safe-area-inset-right, 0px)); bottom: max(20px, env(safe-area-inset-bottom, 0px));
-  display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 32px)); pointer-events: none; }
+  display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100% - 32px)); pointer-events: none; }
 .toast { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 14px; overflow: hidden; pointer-events: auto;
   border-radius: 12px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-overlay); animation: toast-in 220ms var(--spring); }
 .toast p { flex: 1; margin: 0; font-size: 14px; line-height: 1.4; }
@@ -1584,7 +1585,7 @@ tr[data-preview].is-previewed > td { background: var(--blue-tint); }
 tr[data-preview]:hover .preview-btn, .preview-btn:focus-visible { opacity: 1; }
 .preview-btn:hover { border-color: var(--border); color: var(--ink); background: var(--surface); }
 @media (hover: none) { .preview-btn { opacity: 0.7; } }
-dialog.sheet { position: fixed; inset: 0 0 0 auto; width: min(480px, 100vw); height: 100%; max-height: none; max-width: none; margin: 0; padding: 0;
+dialog.sheet { position: fixed; inset: 0 0 0 auto; width: min(480px, 100%); height: 100%; max-height: none; max-width: none; margin: 0; padding: 0;
   border: 0; border-left: 1px solid var(--border); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-overlay);
   animation: sheet-in 240ms var(--spring); }
 dialog.sheet::backdrop { background: var(--scrim); }
@@ -1608,12 +1609,12 @@ dialog.sheet.loading::after { content: "Loading…"; display: block; padding: va
 @media (prefers-reduced-motion: reduce) { dialog.sheet { animation: none; } }
 
 /* Keyboard shortcut sheet (D78). */
-dialog.keys-sheet { width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 720px); padding: var(--s5) var(--s6) var(--s6);
+dialog.keys-sheet { width: min(560px, calc(100% - 32px)); max-height: min(80vh, 720px); padding: var(--s5) var(--s6) var(--s6);
   border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-overlay); }
 dialog.keys-sheet::backdrop { background: var(--scrim); }
 .keys-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .keys-head .subtitle { margin: 0; }
-dialog.keys-sheet h3 { margin: 18px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+dialog.keys-sheet h3 { margin: 18px 0 8px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
 dialog.keys-sheet dl { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
 dialog.keys-sheet dt { white-space: nowrap; color: var(--ink-3); }
 dialog.keys-sheet dd { margin: 0; }
@@ -1632,7 +1633,7 @@ dialog.keys-sheet kbd, .palette kbd { display: inline-block; min-width: 22px; pa
 @media (max-width: 520px) { .insight { flex-wrap: wrap; } .insight .btn { order: 3; } }
 
 /* Notification centre (D79): tabs, new markers, Keep or Not theirs right in the panel. */
-.notify-panel { width: min(400px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 80px)); overflow-y: auto; padding: 0; }
+.notify-panel { max-height: min(560px, calc(100vh - 80px)); overflow-y: auto; padding: 0; }  /* width: shell.css */
 .nc-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; background: var(--surface);
   border-bottom: 1px solid var(--border-subtle); }
 .nc-head strong { flex: 1; }
@@ -1688,7 +1689,7 @@ table.customers[data-hide~="list"] .col-list, table.customers[data-hide~="websit
 table.customers[data-hide~="brief"] .col-brief { display: none; }
 table.customers.compact td { padding-top: 6px; padding-bottom: 6px; }
 table.customers.compact .sub { display: none; }
-.sb-heading { margin: 16px 12px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+.sb-heading { margin: 16px 12px 4px; font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
 .is-collapsed .sb-heading { display: none; }
 
 /* Reports page (D81). */
@@ -1834,7 +1835,7 @@ table.customers.compact .sub { display: none; }
 @media (prefers-reduced-motion: reduce) { .spinner, .typing i { animation: none; } }
 
 /* ---------- Help tips (D87): hover or tab to anything with data-help ---------- */
-.help-tip { position: fixed; z-index: 95; max-width: min(300px, calc(100vw - 16px)); padding: var(--s2) var(--s3);
+.help-tip { position: fixed; z-index: 95; max-width: min(300px, calc(100% - 16px)); padding: var(--s2) var(--s3);
             border-radius: 8px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-overlay);
             font-size: 13px; line-height: 1.45; pointer-events: none; opacity: 0; transform: translateY(2px);
             transition: opacity .12s ease, transform .12s ease; }

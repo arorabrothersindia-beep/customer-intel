@@ -99,6 +99,10 @@
 .avatar-button { list-style: none; cursor: pointer; border-radius: 50%; }
 .avatar-button::-webkit-details-marker { display: none; }
 .notify-panel { width: 320px; }
+/* On a phone the bell's panel spans the screen under the top bar, 12px in from each edge. */
+@media (max-width: 480px) {
+  .notify-panel { position: fixed; top: calc(var(--nav-h) + 6px); left: 12px; right: 12px; width: auto; max-width: none; }
+}
 .notify-panel a { align-items: flex-start; }
 .notify-panel a .icon { margin-top: 2px; }
 .notify-panel a b { display: block; font-weight: 500; }
