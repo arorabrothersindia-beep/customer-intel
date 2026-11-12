@@ -37,37 +37,14 @@
 </section>
 {% endif %}
 
+{# The calling framework (D101): the same 15 sections as the briefing, with sources. #}
 <section>
-  <h2>Summary</h2>
-  {% if v.summary %}<p>{{ v.summary.text }}{{ refs(v.summary.refs) }}</p>
-  {% else %}<p class="muted">No summary: not enough verified facts.</p>{% endif %}
-</section>
-
-<section>
-  <h2>Opportunities</h2>
-  {% if v.opportunities %}
-  <ol class="opps">
-  {% for o in v.opportunities %}
-    <li><b>{{ o.title }}</b> <span class="pill product">{{ o.product_name }} ({{ o.product_ref }})</span>
-      {% if o.inferred %}<span class="pill warning">inferred</span>{% endif %}
-      <p>{{ o.rationale }}{{ refs(o.refs) }}</p></li>
+  <h2>Call plan</h2>
+  {% if not v.opener and not v.talking_points %}<p class="muted">No pitch: see the research notes.</p>{% endif %}
+  {% for sec in build_plan(v) %}
+  <h3>{{ sec.n }}. {{ sec.title }} <span class="muted">{{ sec.purpose }}</span></h3>
+  <ul class="plan">{% for l in sec.lines %}<li>{% if l.label %}<b>{{ l.label }}:</b> {% endif %}<span class="plan-text">{{ l.text }}</span>{{ refs(l.refs) }}</li>{% endfor %}</ul>
   {% endfor %}
-  </ol>
-  {% else %}<p class="muted">No opportunities could be backed by facts and matched to a product.</p>{% endif %}
-</section>
-
-<section>
-  <h2>Pitch</h2>
-  {% if v.opener %}<p class="opener">{{ v.opener.text }}{{ refs(v.opener.refs) }}</p>{% endif %}
-  {% if v.talking_points %}
-  <h3>Talking points</h3>
-  <ul>{% for p in v.talking_points %}<li>{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>
-  {% endif %}
-  {% if v.objections %}
-  <h3>Likely objections</h3>
-  <dl>{% for o in v.objections %}<dt>“{{ o.objection }}”</dt><dd>{{ o.response }}{{ refs(o.refs) }}</dd>{% endfor %}</dl>
-  {% endif %}
-  {% if not v.opener and not v.talking_points %}<p class="muted">No pitch: see gaps below.</p>{% endif %}
 </section>
 
 {% if v.stats %}

@@ -117,11 +117,51 @@ _REGION = re.compile(
 )
 
 
+_US_STATES = {
+    "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA",
+    "colorado": "CO", "connecticut": "CT", "delaware": "DE", "district of columbia": "DC",
+    "florida": "FL", "georgia": "GA", "hawaii": "HI", "idaho": "ID", "illinois": "IL",
+    "indiana": "IN", "iowa": "IA", "kansas": "KS", "kentucky": "KY", "louisiana": "LA",
+    "maine": "ME", "maryland": "MD", "massachusetts": "MA", "michigan": "MI", "minnesota": "MN",
+    "mississippi": "MS", "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV",
+    "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
+    "north carolina": "NC", "north dakota": "ND", "ohio": "OH", "oklahoma": "OK",
+    "oregon": "OR", "pennsylvania": "PA", "rhode island": "RI", "south carolina": "SC",
+    "south dakota": "SD", "tennessee": "TN", "texas": "TX", "utah": "UT", "vermont": "VT",
+    "virginia": "VA", "washington": "WA", "west virginia": "WV", "wisconsin": "WI",
+    "wyoming": "WY", "puerto rico": "PR",
+}  # fmt: skip
+_CA_PROVINCES = {
+    "british columbia": "BC", "alberta": "AB", "saskatchewan": "SK", "manitoba": "MB",
+    "ontario": "ON", "quebec": "QC", "québec": "QC", "new brunswick": "NB",
+    "nova scotia": "NS", "prince edward island": "PE", "newfoundland and labrador": "NL",
+    "newfoundland": "NL", "yukon": "YT", "northwest territories": "NT", "nunavut": "NU",
+}  # fmt: skip
+_POSTCODE = re.compile(r"^(?:\d{4,5}(?:-\d{4})?|[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d)$")
+
+
 def region_of(address: str | None, country: str | None) -> str | None:
-    """US state or Canadian province code from a joined address (State is joined before ZIP)."""
-    if not address or country not in ("US", "CA") or not (match := _REGION.search(address)):
+    """US state or Canadian province code from a joined address: "..., NY, 10036", and also
+    "..., Dallas, TX" without a ZIP or "..., Texas, 75201" spelled out (audit L9)."""
+    if not address or country not in ("US", "CA"):
         return None
-    return match.group(1).upper()
+    if match := _REGION.search(address):
+        return match.group(1).upper()
+    names = _US_STATES if country == "US" else _CA_PROVINCES
+    codes = set(names.values())
+    parts = [p.strip(" .") for p in address.split(",") if p.strip(" .")]
+    while parts and _POSTCODE.match(parts[-1]):
+        parts.pop()  # a trailing ZIP or postcode
+    if not parts:
+        return None
+    if len(parts) < 2:  # a lone part is the street, never the state
+        return None
+    words = parts[-1].split()
+    if words and _POSTCODE.match(words[-1]):
+        words.pop()  # "Dallas TX 75201"
+    if words and words[-1].upper() in codes:  # "Dallas, TX" or "Miami FL"
+        return words[-1].upper()
+    return names.get(" ".join(words).casefold())  # "Texas"
 
 
 def split_emails(value: str | None) -> list[str]:

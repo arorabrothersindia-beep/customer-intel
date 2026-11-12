@@ -10,7 +10,13 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.auth.passwords import WeakPasswordError, hash_password, needs_rehash, verify_password
+from app.auth.passwords import (
+    WeakPasswordError,
+    hash_password,
+    needs_rehash,
+    rehash,
+    verify_password,
+)
 from app.config import Settings
 from app.models import Customer, LoginAttempt, Role, User, UserSession
 
@@ -87,7 +93,7 @@ def sign_in(
         return None
 
     if needs_rehash(user.password_hash):
-        user.password_hash = hash_password(password)
+        user.password_hash = rehash(password)
     token, session_row = _new_session(db, settings, user, ip=ip)
     db.commit()
     return token, _context(user, session_row)
@@ -177,7 +183,7 @@ def create_user(
         tenant_id=tenant_id,
         email=email,
         display_name=clean_display_name(display_name),
-        password_hash=hash_password(password),
+        password_hash=hash_password(password, email),
         role=role,
         # An admin chose it, so the user replaces it at first sign-in. Bootstrap (CLI) doesn't.
         must_change_password=created_by is not None,
@@ -286,7 +292,7 @@ def change_password(
         raise WrongPasswordError("Your current password is not right.")
     if new == current:
         raise WeakPasswordError("Choose a password different from the current one.")
-    user.password_hash = hash_password(new)
+    user.password_hash = hash_password(new, user.email)
     user.must_change_password = False
     others = delete(UserSession).where(UserSession.user_id == user.id)
     if keep_token:

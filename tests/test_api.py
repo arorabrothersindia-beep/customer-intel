@@ -119,3 +119,16 @@ def test_individuals_are_not_researched_unless_switched_on(monkeypatch: pytest.M
         logged = db.scalars(select(AuditLog).where(AuditLog.action == "research.individual")).all()
     assert kinds == {"individual"}
     assert len(logged) == 1
+
+
+def test_reps_get_no_spend_from_the_api() -> None:
+    """Audit L2: spend is for leads and admins on every page, so the JSON API hides it too."""
+    from tests.factories import add_customer
+
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    customer_id = add_customer(seed, "Acme Jewels")
+    rep, _ = _client("rep@a.test")
+    admin, _ = _client("a@a.test")
+    assert "cost_inr" not in rep.get(f"/research/{customer_id}").json()
+    assert "cost_inr" in admin.get(f"/research/{customer_id}").json()

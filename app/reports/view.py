@@ -108,6 +108,24 @@ class ReportView:
     dropped: dict[str, Any] = field(default_factory=dict[str, Any])
     personal_points: list[CitedView] = field(default_factory=list[CitedView])
     call_script: list[CitedView] = field(default_factory=list[CitedView])
+    # The call plan around the pitch (D101); empty on reports written before it.
+    objective: CitedView | None = None
+    gatekeeper: list[CitedView] = field(default_factory=list[CitedView])
+    discovery_questions: list[CitedView] = field(default_factory=list[CitedView])
+    value_proposition: CitedView | None = None
+    advantages: list[CitedView] = field(default_factory=list[CitedView])
+    qualification_questions: list[CitedView] = field(default_factory=list[CitedView])
+    close: CitedView | None = None
+    next_step: str | None = None  # "meeting", "quotation", ... (generate.NEXT_STEPS)
+    email_subject: str = ""
+    email: CitedView | None = None
+    whatsapp: CitedView | None = None
+    next_call: str = ""
+
+    @property
+    def has_plan(self) -> bool:
+        """Written with the call plan (D101); older reports have the pitch parts only."""
+        return bool((self.report.pitch or {}).get("plan"))
 
     @property
     def erp_only(self) -> bool:
@@ -178,6 +196,13 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
     points = [p for p in (cited(i) for i in pitch.get("talking_points", [])) if p]
     personal = [p for p in (cited(i) for i in pitch.get("personal_points", [])) if p]
     script = [p for p in (cited(i) for i in pitch.get("call_script", [])) if p]
+
+    def many(key: str) -> list[CitedView]:
+        items: list[dict[str, Any]] = pitch.get(key) or []
+        return [p for p in (cited(i) for i in items) if p]
+
+    follow: dict[str, Any] = pitch.get("follow_up") or {}
+    close_item: dict[str, Any] | None = pitch.get("close")
     objections: list[dict[str, Any]] = []
     for o in pitch.get("objections", []):
         cids: list[str] = o.get("claims", [])
@@ -232,6 +257,18 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
         dropped=report.dropped,
         personal_points=personal,
         call_script=script,
+        objective=cited(pitch.get("objective")),
+        gatekeeper=many("gatekeeper"),
+        discovery_questions=many("discovery_questions"),
+        value_proposition=cited(pitch.get("value_proposition")),
+        advantages=many("advantages"),
+        qualification_questions=many("qualification_questions"),
+        close=cited(close_item),
+        next_step=(close_item or {}).get("next_step"),
+        email_subject=str(follow.get("email_subject") or ""),
+        email=cited(follow.get("email")),
+        whatsapp=cited(follow.get("whatsapp")),
+        next_call=str(follow.get("next_call") or ""),
     )
 
 

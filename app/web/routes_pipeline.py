@@ -108,8 +108,16 @@ def batch_status(batch_id: uuid.UUID, db: Db, ctx: Auth) -> dict[str, Any]:
         "customers": len(customers),
         "progress": progress,
         "rejected": (batch.rejected_rows or {}).get("rows", []),
-        "cost_inr": str(total),
-        "cost_per_customer_inr": str(round(total / len(customers), 4)) if customers else "0",
+        **(
+            {}  # spend is for leads and admins, as on every page (audit L2)
+            if ctx.role == "rep"
+            else {
+                "cost_inr": str(total),
+                "cost_per_customer_inr": (
+                    str(round(total / len(customers), 4)) if customers else "0"
+                ),
+            }
+        ),
         "ranked": rows,
     }
 

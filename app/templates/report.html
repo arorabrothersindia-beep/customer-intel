@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
+{% from "_call_plan.html" import call_plan %}
 {% block title %}{{ (v.customer.company_name or "Customer")|name_case }} · Briefing{% endblock %}
 {% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [(none, (v.customer.company_name or "Customer")|name_case)]) }}{% endblock %}
 {% macro refs(numbers) %}{% for n in numbers %}<a class="src" href="#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
@@ -68,7 +69,7 @@
           </p>
         </div>
         <div class="actions">
-          {% if v.opener or v.talking_points %}<button type="button" class="btn quiet js-only"{{ help_tip("report.copy_pitch") }} data-copy="pitch-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy pitch</span></button>{% endif %}
+          {% if v.opener or v.talking_points %}<button type="button" class="btn quiet js-only"{{ help_tip("report.copy_pitch") }} data-copy="pitch-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy call plan</span></button>{% endif %}
           <form class="inline" method="post" action="/assistant/customer/{{ c.id }}">{{ ui.csrf() }}<button class="btn quiet"{{ help_tip("report.ask") }}>{{ ui.icon("message") }}Ask Culet</button></form>
           <details class="menu">
             <summary class="btn quiet"{{ help_tip("report.download") }}>{{ ui.icon("download") }}Download</summary>
@@ -175,7 +176,7 @@
       <div class="brief-body">
     {% set n_facts = v.claims_by_field.values()|map("length")|sum %}
     <nav class="briefing-tabs" aria-label="Briefing sections" data-tabs>
-      <a id="tab-pitch" href="#pitch">Pitch</a>
+      <a id="tab-pitch"{{ help_tip("report.call_plan") }} href="#pitch">Call plan</a>
       <a id="tab-calls" href="#calls">Calls{% if calls %} <span class="count">{{ calls|length }}</span>{% endif %}</a>
       <a id="tab-opportunities" href="#opportunities">Products{% if v.opportunities %} <span class="count">{{ v.opportunities|length }}</span>{% endif %}</a>
       <a id="tab-evidence"{{ help_tip("report.evidence_tab") }} href="#evidence">Evidence <span class="count">{{ n_facts }}</span></a>
@@ -184,45 +185,19 @@
     </nav>
 
     <section id="pitch" class="briefing-section tab-panel" aria-labelledby="pitch-title">
-      <h2 id="pitch-title" class="visually-hidden">Pitch</h2>
+      <h2 id="pitch-title" class="visually-hidden">Call plan</h2>
       {% if v.opener or v.talking_points %}
-<pre hidden id="pitch-text">{{ c.company_name or "Customer" }}: pitch
-{% if v.opener %}
-Opener: {{ v.opener.text }}
-{% endif %}{% if v.talking_points %}
-Talking points:
-{% for p in v.talking_points %}{{ loop.index }}. {{ p.text }}
-{% endfor %}{% endif %}{% if v.call_script %}
-Call script:
-{% for p in v.call_script %}{{ loop.index }}. {{ p.text }}
-{% endfor %}{% endif %}{% if v.objections %}
-If they say:
-{% for o in v.objections %}- "{{ o.objection }}": {{ o.response }}
-{% endfor %}{% endif %}</pre>
-      <div class="stack">
-        {% if v.talking_points %}
-        <div class="card">
-          <h3 class="subtitle u-mb-2">Talking points</h3>
-          <ol class="points">{% for p in v.talking_points %}<li data-copy-line="{{ p.text }}"><span>{{ p.text }}{{ refs(p.refs) }}</span></li>{% endfor %}</ol>
-        </div>
-        {% endif %}
-        {% if v.call_script %}
-        <div class="card">
-          <h3 class="subtitle u-mb-4"{{ help_tip("report.call_script") }}>Call script</h3>
-          <ol class="timeline">
-            {% for p in v.call_script %}
-            <li data-copy-line="{{ p.text }}"><span class="label">{% if loop.first %}Greeting{% elif loop.last %}Close{% elif p.text.rstrip().endswith("?") %}Question{% else %}Say{% endif %}</span>{{ p.text }}{{ refs(p.refs) }}</li>
-            {% endfor %}
-          </ol>
-        </div>
-        {% endif %}
-        {% if v.objections %}
-        <section class="card">
-          <h3 class="subtitle u-mb-1"{{ help_tip("report.objections") }}>If they say</h3>
-          <dl class="u-m-0">{% for o in v.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd data-copy-line="{{ o.response }}">{{ o.response }}{{ refs(o.refs) }}</dd></div>{% endfor %}</dl>
-        </section>
-        {% endif %}
+      {% set plan = build_plan(v) %}
+<pre hidden id="pitch-text">{{ plan_text(plan, c.company_name or "Customer") }}</pre>
+      {% if not v.has_plan %}
+      <div class="notice info u-mb-4" role="status">{{ ui.icon("info") }}
+        <div><p>Written before the full call plan: gatekeeper, discovery and qualification questions, value proposition, advantages, close and follow-up come with the next research.</p>
+          {% if auth.role in ("admin", "lead") and v.report.version == latest_version %}
+          <form class="u-mt-2" method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button class="btn small secondary"{{ help_tip("report.add_plan") }}>{{ ui.icon("refresh") }}Add the full call plan now</button></form>
+          {% endif %}</div>
       </div>
+      {% endif %}
+      {{ call_plan(plan, refs) }}
       {% else %}
       {{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. Research notes say what is missing.") }}
       {% endif %}

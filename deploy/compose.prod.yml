@@ -61,8 +61,12 @@ services:
   app:
     <<: *app
     environment:
-      # Only Caddy can reach the app, so its X-Forwarded-For is trusted for client IPs.
-      FORWARDED_ALLOW_IPS: "*"
+      # Client IPs come from X-Forwarded-For only when Caddy sent it: its fixed address on the
+      # edge network, not any container in the stack (audit L11).
+      FORWARDED_ALLOW_IPS: "172.30.0.10"
+    networks:
+      - default
+      - edge
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -95,6 +99,9 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10
     depends_on:
       app:
         condition: service_healthy
@@ -166,6 +173,14 @@ services:
     volumes:
       - ollama_data:/root/.ollama
     logging: *logging
+
+# Caddy and the app alone: Caddy reaches nothing else, and nothing else can pose as Caddy.
+networks:
+  default:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   erasures:

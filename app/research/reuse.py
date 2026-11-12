@@ -12,6 +12,7 @@ summary, opportunities and pitch are copied, re-pointed at this run's copies of 
 import hashlib
 import json
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import select
@@ -115,9 +116,16 @@ def pitch_fingerprint(
     })  # fmt: skip
 
 
-def reuse_pitch(db: Session, report: Report, claims: list[Claim], fingerprint: str) -> bool:
+def reuse_pitch(
+    db: Session,
+    report: Report,
+    claims: list[Claim],
+    fingerprint: str,
+    before_write: Callable[[], None] | None = None,
+) -> bool:
     """Fill `report` from the newest earlier report written from the same inputs. False (and
-    nothing changed) when there is none, or its facts can no longer be matched."""
+    nothing changed) when there is none, or its facts can no longer be matched. Only reads
+    until a match is found; `before_write` then runs first (it saves the report itself)."""
     earlier = next(
         (
             r
@@ -148,6 +156,8 @@ def reuse_pitch(db: Session, report: Report, claims: list[Claim], fingerprint: s
         remap[old_id] = new.id
         old_ids[label] = str(new.id)
     pitch["claim_ids"] = old_ids
+    if before_write is not None:
+        before_write()
     report.summary = earlier.summary
     report.summary_claims = list(earlier.summary_claims)
     report.pitch = pitch

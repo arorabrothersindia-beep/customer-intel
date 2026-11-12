@@ -33,6 +33,9 @@ def _batch_or_404(db: Db, batch_id: uuid.UUID) -> ImportBatch:
     return batch
 
 
+MAX_CAP_INR = 10_000_000  # one crore: far above any batch, well inside Numeric(12,2) (L8)
+
+
 def _parse_cap(value: str) -> Decimal | None:
     value = value.strip()
     if not value:
@@ -41,9 +44,13 @@ def _parse_cap(value: str) -> Decimal | None:
         cap = Decimal(value)
     except InvalidOperation as exc:
         raise BatchControlError("Enter the spending limit as a number of rupees") from exc
+    if not cap.is_finite():  # "NaN" and "Infinity" parse, then crashed the comparison (L8)
+        raise BatchControlError("Enter the spending limit as a number of rupees")
     if cap <= 0:
         raise BatchControlError("The spending limit must be more than zero")
-    return cap
+    if cap > MAX_CAP_INR:
+        raise BatchControlError(f"The spending limit can be at most {MAX_CAP_INR:,} rupees")
+    return cap.quantize(Decimal("0.01"))
 
 
 @router.post("/batches/{batch_id}/research", dependencies=[Csrf])

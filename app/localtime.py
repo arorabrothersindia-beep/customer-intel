@@ -36,9 +36,24 @@ _COUNTRY = {
     "HK": "Asia/Hong_Kong", "SG": "Asia/Singapore", "TH": "Asia/Bangkok", "CN": "Asia/Shanghai",
     "JP": "Asia/Tokyo", "IL": "Asia/Jerusalem", "BE": "Europe/Brussels", "NL": "Europe/Amsterdam",
     "DE": "Europe/Berlin", "FR": "Europe/Paris", "IT": "Europe/Rome", "ES": "Europe/Madrid",
-    "CH": "Europe/Zurich", "AT": "Europe/Vienna", "AU": "Australia/Sydney",
-    "NZ": "Pacific/Auckland", "ZA": "Africa/Johannesburg", "MX": "America/Mexico_City",
-    "CA": "America/Toronto", "CY": "Asia/Nicosia",
+    "CH": "Europe/Zurich", "AT": "Europe/Vienna",
+    "NZ": "Pacific/Auckland", "ZA": "Africa/Johannesburg", "CY": "Asia/Nicosia",
+    # Overseas buyers' countries with one time zone (audit L9).
+    "SA": "Asia/Riyadh", "KW": "Asia/Kuwait", "QA": "Asia/Qatar", "BH": "Asia/Bahrain",
+    "OM": "Asia/Muscat", "TR": "Europe/Istanbul", "KR": "Asia/Seoul", "TW": "Asia/Taipei",
+    "MY": "Asia/Kuala_Lumpur", "PH": "Asia/Manila", "VN": "Asia/Ho_Chi_Minh",
+    "LK": "Asia/Colombo", "BD": "Asia/Dhaka", "PK": "Asia/Karachi", "NP": "Asia/Kathmandu",
+    "LB": "Asia/Beirut", "JO": "Asia/Amman", "EG": "Africa/Cairo", "KE": "Africa/Nairobi",
+    "NG": "Africa/Lagos", "SE": "Europe/Stockholm", "DK": "Europe/Copenhagen",
+    "NO": "Europe/Oslo", "FI": "Europe/Helsinki", "PL": "Europe/Warsaw", "PT": "Europe/Lisbon",
+    "GR": "Europe/Athens", "CZ": "Europe/Prague", "HU": "Europe/Budapest",
+    "LU": "Europe/Luxembourg", "MC": "Europe/Monaco",
+}  # fmt: skip
+# Several zones: a time only with the region (Sydney is not Perth, Toronto not Vancouver).
+_AU = {
+    "NSW": "Australia/Sydney", "VIC": "Australia/Melbourne", "QLD": "Australia/Brisbane",
+    "SA": "Australia/Adelaide", "WA": "Australia/Perth", "TAS": "Australia/Hobart",
+    "ACT": "Australia/Sydney", "NT": "Australia/Darwin",
 }  # fmt: skip
 OPEN_HOUR, CLOSE_HOUR = 9, 18  # business hours, Monday to Friday
 
@@ -103,8 +118,10 @@ def zone_for(country: str | None, region: str | None) -> str | None:
         return _US[region]
     if country == "CA" and region in _CA:
         return _CA[region]
-    if country == "US":
-        return None  # several zones; better nothing than a wrong time
+    if country == "AU" and region in _AU:
+        return _AU[region]
+    if country in ("US", "CA", "AU", "MX", "BR", "RU", "ID", "AR"):
+        return None  # several zones; better nothing than a wrong time (audit L9)
     return _COUNTRY.get(country)
 
 

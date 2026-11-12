@@ -27,8 +27,9 @@ from app.models import (
     SocialPost,
     Source,
 )
+from app.reports.call_plan import build_plan
 from app.reports.erp_facts import ERP_FIELD
-from app.reports.view import CitedView, ReportView
+from app.reports.view import ReportView
 from app.sources.base import as_dict
 
 
@@ -64,10 +65,6 @@ def render_docx(v: ReportView) -> bytes:
         run.font.size = Pt(8.5)
         run.font.color.rgb = RGBColor(0x5C, 0x65, 0x77)
 
-    def cited(item: CitedView | None, style: str | None = None) -> None:
-        if item:
-            doc.add_paragraph(item.text + refs(item.refs), style=style)
-
     c = v.customer
     doc.add_heading(c.company_name or "Customer", level=0)
     place = " ".join(filter(None, (c.city, c.country)))
@@ -79,32 +76,18 @@ def render_docx(v: ReportView) -> bytes:
         "Inferred = suggested or read from an image."
     )
 
-    doc.add_heading("Summary", level=1)
-    if v.summary:
-        cited(v.summary)
-    else:
-        muted("No summary: not enough verified facts.")
-
-    doc.add_heading("Opportunities", level=1)
-    for o in v.opportunities:
-        p = doc.add_paragraph(style="List Number")
-        p.add_run(o.title).bold = True
-        p.add_run(f"  ({o.product_name}, {o.product_ref}){'  inferred' if o.inferred else ''}")
-        doc.add_paragraph(o.rationale + refs(o.refs))
-    if not v.opportunities:
-        muted("No opportunities could be backed by facts and matched to a product.")
-
-    doc.add_heading("Pitch", level=1)
-    cited(v.opener)
-    if v.talking_points:
-        doc.add_heading("Talking points", level=2)
-        for point in v.talking_points:
-            cited(point, "List Bullet")
-    if v.objections:
-        doc.add_heading("Likely objections", level=2)
-        for o in v.objections:
-            doc.add_paragraph().add_run(f"“{o['objection']}”").bold = True
-            doc.add_paragraph(str(o["response"]) + refs(o.get("refs", [])))
+    # The calling framework (D101): the same 15 sections as the briefing, with sources.
+    doc.add_heading("Call plan", level=1)
+    if not v.opener and not v.talking_points:
+        muted("No pitch: see the research notes.")
+    for section in build_plan(v):
+        doc.add_heading(f"{section.n}. {section.title}", level=2)
+        muted(section.purpose)
+        for line in section.lines:
+            p = doc.add_paragraph(style="List Bullet")
+            if line.label:
+                p.add_run(f"{line.label}: ").bold = True
+            p.add_run(line.text + refs(line.refs))
 
     doc.add_heading("Business profile and sources", level=1)
     for label, items in v.claims_by_field.items():
@@ -235,7 +218,7 @@ def to_xlsx(header: list[str], rows: list[list[Any]], title: str) -> bytes:
     if sheet is None:  # pragma: no cover - a new workbook always has one sheet
         raise RuntimeError("no worksheet")
     sheet.title = title[:31]
-    sheet.append(header)
+    sheet.append([cell(h) for h in header])  # headers can come from an upload (audit L1)
     for c in sheet[1]:
         c.font = Font(bold=True)
     for row in rows:

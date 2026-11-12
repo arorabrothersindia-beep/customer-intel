@@ -21,6 +21,7 @@ from app.fmt import inr, local, name_case
 from app.localtime import local_time, opens_for_team
 from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
+from app.reports.call_plan import build_plan, plan_text
 from app.research.jewelry import TRADE_TONES, TRADE_TOPICS
 from app.social.urls import platform_name
 from app.web.customer_table import website_waiting
@@ -106,7 +107,11 @@ def download_name(subject: str | None, what: str, extension: str) -> str:
 
 
 def safe_next(value: str, fallback: str, prefix: str = "/") -> str:
-    """Only same-site relative paths under `prefix`, so a form can't bounce the user elsewhere."""
+    """Only same-site relative paths under `prefix`, so a form can't bounce the user elsewhere.
+    No whitespace or control characters: browsers drop them, so "/<tab>/evil.test" became
+    "//evil.test" in a link (audit L3)."""
+    if any(ord(ch) < 0x21 or ch == "\x7f" for ch in value):
+        return fallback
     if value.startswith(prefix) and not value.startswith("//") and "\\" not in value:
         return value
     return fallback
@@ -228,6 +233,8 @@ templates.env.globals["undo_target"] = undo_target  # pyright: ignore[reportArgu
 templates.env.globals["without_done"] = without_done  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly
 templates.env.globals["help_tip"] = help_tip  # pyright: ignore[reportArgumentType]
+templates.env.globals["build_plan"] = build_plan  # pyright: ignore[reportArgumentType]
+templates.env.globals["plan_text"] = plan_text  # pyright: ignore[reportArgumentType]
 
 
 class LoginRequiredError(Exception):

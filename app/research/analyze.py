@@ -253,11 +253,13 @@ def analyze_step(ctx: StepContext) -> StepResult:
     )
     sink = ledger_sink(ctx)
     gaps: list[str] = []
-    # A rerun (refresh or resume) replaces this run's claims.
-    ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
-
+    # Every model question first, every write after: a delete or an insert here locks rows
+    # (the old claims; the customer, by its key) that a page may need, and a model answer can
+    # take a minute (audit M13).
     by_id = {d.id: d for d in docs}
     tone: dict[str, Any] | None = None
+    claims: list[_Checked] = []
+    seen: list[_Seen] = []
     try:
         extracted = ctx.llm.run(
             "extract",
@@ -284,19 +286,24 @@ def analyze_step(ctx: StepContext) -> StepResult:
             for claim in claims:
                 claim.status = "unverified"
             gaps.append("Analysis failed: claims could not be verified and stay unverified")
-        _store(ctx, claims, by_id)
     except CustomerCapError:
+        claims = []
         gaps.append("Per-customer cost cap reached; analysis is incomplete")
     except LLMUnavailableError:
+        claims = []
         gaps.append("Analysis failed: the language model did not return a usable answer")
 
     try:
-        _images(ctx, docs, budget, sink)
+        seen = _images(ctx, docs, budget, sink)
     except CustomerCapError:
         gaps.append("Per-customer cost cap reached; images were not analyzed")
     except LLMUnavailableError:
         gaps.append("Images could not be analyzed")
 
+    # A rerun (refresh or resume) replaces this run's claims.
+    ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
+    _store(ctx, claims, by_id)
+    _store_images(ctx, seen)
     ctx.db.flush()
     ctx.run.analysis = {
         **content_stats(ctx), **content_summary(ctx), "tone": tone,
@@ -490,13 +497,23 @@ def _store(ctx: StepContext, claims: list[_Checked], by_id: dict[str, Doc]) -> N
             )
 
 
-def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> None:
+@dataclass(frozen=True, slots=True)
+class _Seen:
+    """One thing the model saw in a post's image, kept until the writes after every call."""
+
+    doc: Doc
+    field: str
+    text: str
+    description: str
+
+
+def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> list[_Seen]:
     if ctx.llm is None or not ctx.llm.available("images"):
-        return
+        return []
     with_images = [d for d in docs if d.kind == "post" and d.thumbnail_url]
     with_images = with_images[: ctx.settings.llm_images_per_customer]
     if not with_images:
-        return
+        return []
     content: list[dict[str, Any]] = []
     for doc in with_images:
         content.append({"type": "text", "text": f"Image from post {doc.id}:"})
@@ -512,7 +529,7 @@ def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> No
         batch_key=batch_key_for(ctx),
     )
     by_id = {d.id: d for d in with_images}
-    now = dt.datetime.now(dt.UTC)
+    seen: list[_Seen] = []
     for obs in result.observations:
         doc = by_id.get(obs.doc.strip().upper())
         text = " ".join((obs.claim or "").split())[:500]
@@ -522,12 +539,20 @@ def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> No
             or is_sensitive(f"{text} {obs.description}", ctx.customer.company_name)
         ):
             continue
+        seen.append(_Seen(doc, obs.field, text, obs.description))
+    return seen
+
+
+def _store_images(ctx: StepContext, seen: list[_Seen]) -> None:
+    now = dt.datetime.now(dt.UTC)
+    for item in seen:
+        doc = item.doc
         claim = Claim(
             tenant_id=ctx.customer.tenant_id,
             run_id=ctx.run.id,
             customer_id=ctx.customer.id,
-            field=obs.field,
-            text=text,
+            field=item.field,
+            text=item.text,
             status="inferred",  # FR-13: image-based claims are always inferred
             basis="image",
             self_reported=True,
@@ -544,7 +569,7 @@ def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> No
                 post_id=doc.row_id,
                 quote=None,
                 quote_found=False,
-                image_description=obs.description[:600],
+                image_description=item.description[:600],
                 accessed_at=now,
             )
         )

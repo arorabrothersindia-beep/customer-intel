@@ -188,9 +188,24 @@ def _pitch_text(report: Report | None) -> str:
 
     if said := text_of(pitch.get("opener")):
         lines.append(f"Opener: {said}")
-    for key, label in (("talking_points", "Talking point"), ("call_script", "Script line")):
+    if said := text_of(pitch.get("objective")):
+        lines.append(f"Call objective: {said}")
+    for key, label in (
+        ("gatekeeper", "Gatekeeper line"), ("talking_points", "Talking point"),
+        ("discovery_questions", "Discovery question"), ("advantages", "Our advantage"),
+        ("call_script", "Script line"), ("qualification_questions", "Qualifying question"),
+    ):  # fmt: skip
         items = cast("list[object]", pitch.get(key) or [])
         lines += [f"{label}: {said}" for item in items if (said := text_of(item))]
+    if said := text_of(pitch.get("value_proposition")):
+        lines.append(f"Value proposition: {said}")
+    if said := text_of(pitch.get("close")):
+        lines.append(f"Close: {said}")
+    follow = cast("dict[str, Any]", pitch.get("follow_up") or {})
+    if said := text_of(follow.get("email")):
+        lines.append(f"Follow-up email: {said}")
+    if said := text_of(follow.get("whatsapp")):
+        lines.append(f"Follow-up WhatsApp: {said}")
     for item in cast("list[object]", pitch.get("objections") or []):
         if isinstance(item, dict):
             o = cast("dict[str, Any]", item)

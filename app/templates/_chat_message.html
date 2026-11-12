@@ -1,6 +1,7 @@
 {# One Ask Culet message (D91). Rendered on the page and, by /updates, for the script. Needs
    m (the message), thread and auth. #}
 {% import "_ui.html" as ui with context %}
+{% from "_call_plan.html" import call_plan %}
 {% set b = m.body or {} %}
 {% set chosen = thread.customer_id is not none %}
 <li class="msg msg-{{ m.role }} msg-{{ m.kind }}{% if m.status in ('pending', 'working') %} is-pending{% endif %}" id="m-{{ m.id }}" data-msg="{{ m.id }}" data-status="{{ m.status }}">
@@ -103,6 +104,8 @@
       <ol class="timeline disclosure-body">{% for p in b.call_script %}<li data-copy-line="{{ p.text }}"><span class="label">{{ p.label }}</span>{{ p.text }}</li>{% endfor %}</ol></details>{% endif %}
     {% if b.objections %}<details class="disclosure u-mt-2"><summary class="small">{{ ui.icon("chevron-right") }}If they say</summary>
       <dl class="u-m-0 disclosure-body">{% for o in b.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd data-copy-line="{{ o.response }}">{{ o.response }}</dd></div>{% endfor %}</dl></details>{% endif %}
+    {% if b.plan %}<details class="disclosure u-mt-2"><summary class="small">{{ ui.icon("chevron-right") }}Full call plan, {{ b.plan|length }} steps</summary>
+      <div class="disclosure-body u-mt-3">{{ call_plan(b.plan, none, "chat-plan-" ~ m.id) }}</div></details>{% endif %}
     <a class="textlink small chat-link" href="{{ b.report_url }}">Open full briefing{{ ui.icon("chevron-right") }}</a>
   </div>
 {% elif m.kind == "answer" %}

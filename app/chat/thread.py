@@ -25,6 +25,7 @@ from app.intake.records import CanonicalField, MappedRow
 from app.intake.service import add_one
 from app.models import ChatMessage, ChatThread, Customer, ImportBatch, Report, ResearchRun
 from app.pii.crypto import PiiCipher, field_context
+from app.reports.call_plan import build_plan, plan_dicts
 from app.reports.view import build_view, latest_report
 from app.research.queue import queue_customers
 from app.research.review import ReviewError, resolve_website_review
@@ -419,6 +420,7 @@ def _cards(db: Session, thread: ChatThread, customer: Customer, report: Report) 
         "call_script": script,
         "objections": [{"objection": o.get("objection"), "response": o.get("response")}
                        for o in view.objections],
+        "plan": plan_dicts(build_plan(view)),  # the whole calling framework (D101)
         "report_url": f"/customers/{customer.id}/report",
     })  # fmt: skip
     _text(db, thread, "Ask me anything about them, or how to pitch: for example \"What do "

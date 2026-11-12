@@ -44,6 +44,7 @@ _SECURITY_HEADERS = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Permitted-Cross-Domain-Policies": "none",
+    "X-Robots-Tag": "noindex, nofollow",  # an internal tool: never in search results (L10)
 }
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 _UNLIMITED_PATHS = {"/healthz", "/healthz/worker"}

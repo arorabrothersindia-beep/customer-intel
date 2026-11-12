@@ -1,5 +1,6 @@
 import hmac
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse, Response
@@ -67,6 +68,17 @@ def login_page(request: Request, next: Annotated[str, Query(max_length=2000)] = 
     return render(request, "login.html", None, error=None, next=_next(next))
 
 
+def _cross_site(request: Request) -> bool:
+    """Sign-in has no session yet, so no CSRF token: refuse a form another site posted, by the
+    browser's Sec-Fetch-Site, or an Origin that is not this host (audit L6)."""
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        return True
+    origin = request.headers.get("origin")
+    if origin and origin != "null":
+        return urlsplit(origin).netloc != request.headers.get("host", request.url.netloc)
+    return origin == "null"
+
+
 @router.post("/login")
 def login(
     request: Request,
@@ -76,6 +88,12 @@ def login(
     next: Annotated[str, Form(max_length=2000)] = "",
 ) -> Response:
     back = _next(next)
+    if _cross_site(request):  # login CSRF: another site signing you into its account (L6)
+        response = render(
+            request, "login.html", None, error="Sign in from this page, please.", next=back
+        )
+        response.status_code = 403
+        return response
     try:
         with system_session() as db:
             result = sign_in(db, settings, email=email, password=password, ip=client_ip(request))

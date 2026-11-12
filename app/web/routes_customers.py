@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import exists, func, or_, select
 
-from app import calls
+from app import audit, calls
 from app.admin import deletion
 from app.auth.service import AuthContext
 from app.intake.repair import repair_customer
@@ -267,6 +267,14 @@ def export_filtered(
         me=ctx.user_id,
     )
     rows = batch_rows(db, None, str(request.base_url).rstrip("/"), ids)
+    audit.record(
+        db,
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user_id,
+        action="export.customers_filtered",
+        ip=client_ip(request),
+        details={"rows": len(rows)},
+    )  # fmt: skip  (audit L4)
     db.commit()
     content = to_xlsx(BATCH_COLUMNS, rows, "Customers")
     name = download_name("filtered-customers", "results", "xlsx")
@@ -348,6 +356,14 @@ def bulk_action(
         return _assign(db, ctx, customers, owner, back, ip)
     if action == "export":
         rows = batch_rows(db, None, str(request.base_url).rstrip("/"), [c.id for c in customers])
+        audit.record(
+            db,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
+            action="export.customers_selected",
+            ip=ip,
+            details={"rows": len(rows)},
+        )  # fmt: skip  (audit L4)
         db.commit()
         content = to_xlsx(BATCH_COLUMNS, rows, "Customers")
         name = download_name("selected-customers", "results", "xlsx")

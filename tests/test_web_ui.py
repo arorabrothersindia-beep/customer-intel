@@ -380,7 +380,8 @@ def test_report_offers_the_pitch_as_plain_text() -> None:
     text = re.search(r'<pre hidden id="pitch-text">(.*?)</pre>', page, re.S)
     assert text
     assert 'data-copy="pitch-text"' in page
-    assert "Talking points:\n1. You design lab-grown engagement rings." in text.group(1)
+    # The whole call plan, section by section (D101).
+    assert "\n5. Talking points\n- You design lab-grown engagement rings." in text.group(1)
     assert "<sup" not in text.group(1)  # no source numbers in the copy
 
 

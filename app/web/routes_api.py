@@ -116,7 +116,10 @@ def research_batch(
 
 @router.get("/{customer_id}")
 def research_result_route(customer_id: uuid.UUID, db: Db, ctx: Auth) -> dict[str, Any]:
-    return research_result(customer_id, db)
+    result = research_result(customer_id, db)
+    if ctx.role == "rep":  # spend is for leads and admins, as on every page (audit L2)
+        result.pop("cost_inr", None)
+    return result
 
 
 def research_result(customer_id: uuid.UUID, db: Db) -> dict[str, Any]:

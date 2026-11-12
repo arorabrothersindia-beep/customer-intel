@@ -2,7 +2,7 @@ from decimal import Decimal
 from functools import lru_cache
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, PostgresDsn, SecretStr
+from pydantic import BaseModel, Field, PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["dev", "test", "prod"] = "dev"
+    # The public host name Caddy serves (production .env only). With it set, APP_ENV must say
+    # prod: a lost APP_ENV line would otherwise drop secure cookies and HSTS and open the API
+    # docs without a word (audit L5).
+    domain: str | None = None
     log_level: str = "INFO"
     # Times on screen are shown in this zone (stored times stay UTC). India by default.
     display_timezone: str = "Asia/Kolkata"
@@ -272,6 +276,16 @@ class Settings(BaseSettings):
             fallback = local if local and local != model else route.fallback_model
             return route.model_copy(update={"model": model, "fallback_model": fallback})
         return route
+
+    @model_validator(mode="after")
+    def _production_says_so(self) -> "Settings":
+        if self.domain and self.app_env != "prod":
+            raise ValueError(
+                f"DOMAIN is set ({self.domain}), so this is a public server, but APP_ENV is "
+                f"{self.app_env!r}. Add APP_ENV=prod to the .env: without it cookies are not "
+                "Secure, HSTS is off and the API docs are public."
+            )
+        return self
 
     @property
     def secure_cookies(self) -> bool:

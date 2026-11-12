@@ -54,7 +54,13 @@ def _read_csv(data: bytes) -> list[list[str]]:
         delimiter = dialect.delimiter
     except csv.Error:
         delimiter = ","
-    return [list(row) for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
+    try:
+        return [list(row) for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
+    except csv.Error as exc:  # a cell over the reader's limit, or a broken quote (audit L8)
+        raise IntakeError(
+            "A cell in this file is too large or the CSV is malformed; save it again as CSV "
+            "or upload it as Excel"
+        ) from exc
 
 
 def _read_xlsx(data: bytes, *, max_rows: int) -> list[tuple[int, list[str]]]:

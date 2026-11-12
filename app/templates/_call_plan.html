@@ -1,0 +1,26 @@
+{# The calling framework (D101), the same on the briefing, the call screen and Ask Culet.
+   `sections` are PlanSections or their JSON form; `refs` is the briefing's source-link macro,
+   or none where there are no sources on the page. #}
+{% macro call_plan(sections, refs=none, id_prefix="plan") %}
+<nav class="plan-jump" aria-label="Call plan sections">
+  {% for s in sections %}<a class="chip" href="#{{ id_prefix }}-{{ s.key }}" title="{{ s.title }}"><span class="num">{{ s.n }}</span>{{ s.title }}</a>{% endfor %}
+</nav>
+<ol class="call-plan">
+  {% for s in sections %}
+  <li class="plan-section" id="{{ id_prefix }}-{{ s.key }}">
+    <div class="plan-head">
+      <span class="plan-n num" aria-hidden="true">{{ s.n }}</span>
+      <div class="u-minw-0"><h3 class="subtitle u-m-0">{{ s.title }}</h3><p class="plan-purpose">{{ s.purpose }}</p></div>
+    </div>
+    <ul class="plan-lines{% if s.key in ('script', 'discovery', 'qualify') %} is-flow{% endif %}">
+      {% for l in s.lines %}
+      <li{% if l.say %} data-copy-line="{{ l.text }}"{% endif %}>
+        {% if l.label %}<span class="label">{{ l.label }}</span>{% endif %}
+        <span class="plan-text">{{ l.text }}{% if refs and l.refs %}{{ refs(l.refs) }}{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}

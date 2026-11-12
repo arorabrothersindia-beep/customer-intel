@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+from fastapi.testclient import TestClient
 from openpyxl import Workbook
 from sqlalchemy import func, select, text
 
@@ -21,6 +22,7 @@ from app.db.session import system_session, tenant_session
 from app.intake.erp import parse_date
 from app.intake.parse import IntakeError, read_table
 from app.intake.repair import repair_customer
+from app.main import create_app
 from app.models import (
     AuditLog,
     CallLog,
@@ -633,3 +635,38 @@ def test_retention_clears_old_batch_answers_and_search_cache(cipher: PiiCipher) 
     assert answers["h0"] is None
     assert answers["h1"] is not None  # recent: a retried step may still read it
     assert left == ["b" * 64]
+
+
+def test_export_headers_links_and_customer_exports_are_safe() -> None:
+    """Audit L1, L3: an uploaded header like =HYPERLINK(...) stays text in an export; a `next`
+    with a tab (browsers drop it, making "//evil.test") is refused."""
+    from openpyxl import load_workbook
+
+    from app.reports.exports import to_xlsx
+    from app.web.deps import safe_next
+
+    data = to_xlsx(['=HYPERLINK("https://evil.test","Name")', "City"], [["Acme", "NYC"]], "S")
+    sheet = load_workbook(io.BytesIO(data)).active
+    assert sheet is not None
+    assert str(sheet["A1"].value).startswith("'=")  # text, not a formula
+    assert safe_next("/\t/evil.test", "/customers") == "/customers"
+    assert safe_next("/customers/1/edit\n", "/customers") == "/customers"
+    assert safe_next("/customers?show=ready", "/x") == "/customers?show=ready"
+
+
+def test_customer_exports_are_audited() -> None:
+    """Audit L4: the filtered export (up to 5,000 customers) leaves an audit entry."""
+    from tests.factories import PASSWORD, add_customer
+
+    seed = seed_tenant("A", "a@a.test")
+    add_customer(seed, "Acme Jewels")
+    client = TestClient(create_app(), follow_redirects=False)
+    assert (
+        client.post("/login", data={"email": "a@a.test", "password": PASSWORD}).status_code == 303
+    )
+    assert client.get("/customers/export.xlsx").status_code == 200
+    with system_session() as db:
+        entry = db.scalars(
+            select(AuditLog).where(AuditLog.action == "export.customers_filtered")
+        ).one()
+    assert entry.details == {"rows": 1}

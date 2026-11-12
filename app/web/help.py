@@ -1271,20 +1271,31 @@ HELP: dict[str, tuple[str, str]] = {
         "Downloads everything held on this customer as a JSON file, for a data access "
         "request. The download is recorded.",
     ),
-    "report.call_script": (
-        "Call script",
-        "A short call from greeting to close. Each line is marked Greeting, Say, Question or "
-        "Close, and rests on a checked fact.",
-    ),
     "report.changes": (
         "What changed",
         "What differs from the previous version of this briefing, such as a new opener, "
         "points or products.",
     ),
     "report.copy_pitch": (
-        "Copy pitch",
-        "Copies the opener, talking points, call script and objection answers as plain text, "
-        "ready to paste into notes or an email.",
+        "Copy call plan",
+        "Copies the whole call plan, section by section, as plain text, ready to paste into "
+        "notes or an email.",
+    ),
+    "report.call_plan": (
+        "Call plan",
+        "Fifteen steps in calling order, from company research and the gatekeeper to the "
+        "close, the follow-up and research notes. Lines about the customer rest on checked "
+        "facts.",
+    ),
+    "report.add_plan": (
+        "Add the full call plan",
+        "Writes this briefing again with every call plan section. It costs one pitch, about "
+        "half a rupee, and keeps this version in the history.",
+    ),
+    "brief.call_plan": (
+        "Full call plan",
+        "All fifteen steps of the call plan for this customer, from research to follow-up. "
+        "Lines you can say or send copy with one click.",
     ),
     "report.download": (
         "Download",
@@ -1333,10 +1344,6 @@ HELP: dict[str, tuple[str, str]] = {
     "report.notes_tab": (
         "Research notes",
         "What research could not find, and problems in your uploaded data for this customer.",
-    ),
-    "report.objections": (
-        "If they say",
-        "Likely objections, each with a short answer you can use.",
     ),
     "report.offer_first": (
         "Offer first",
@@ -1850,7 +1857,8 @@ HELP: dict[str, tuple[str, str]] = {
     "assistant.pitch": (
         "Your cold-call pitch",
         "An opener, the points only true of them, talking points, a call script and replies "
-        "to objections, each built from checked facts.",
+        "to objections, each built from checked facts. Open the full call plan for all "
+        "fifteen steps, from the gatekeeper to the follow-up email.",
     ),
     "assistant.general": (
         "General knowledge",

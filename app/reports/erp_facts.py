@@ -8,6 +8,7 @@ person stays in the vault and the pitch addresses them as "[contact]".
 
 import datetime as dt
 import re
+import uuid
 from typing import Literal
 
 from sqlalchemy import delete, exists, select
@@ -123,33 +124,43 @@ def _facts(customer: Customer, today: dt.date, history: Recency) -> list[tuple[s
     return facts
 
 
-def add_erp_claims(db: Session, customer: Customer, run: ResearchRun) -> list[Claim]:
-    """Replace this run's ERP claims with the record as it is now."""
-    old = list(db.scalars(select(Claim.id).where(Claim.run_id == run.id, Claim.field == ERP_FIELD)))
-    if old:
-        db.execute(delete(Claim).where(Claim.id.in_(old)))
+def erp_claims(db: Session, customer: Customer, run: ResearchRun) -> list[tuple[Claim, str]]:
+    """The record as it is now, as claims with their quotes: built, not yet written, so the
+    report step can ask the model first and write after (audit M13)."""
     now = dt.datetime.now(dt.UTC)
-    claims: list[Claim] = []
-    for text, quote in _facts(customer, now.date(), history_of(db, customer, now.date())):
-        claim = Claim(
-            tenant_id=customer.tenant_id, run_id=run.id, customer_id=customer.id,
-            field=ERP_FIELD, text=text, status="verified", basis="erp",
+    return [
+        (Claim(
+            id=uuid.uuid4(), tenant_id=customer.tenant_id, run_id=run.id,
+            customer_id=customer.id, field=ERP_FIELD, text=text, status="verified", basis="erp",
             reasoning="From the uploaded customer file", self_reported=False, observed_at=now,
-        )  # fmt: skip
+        ), quote)
+        for text, quote in _facts(customer, now.date(), history_of(db, customer, now.date()))
+    ]  # fmt: skip
+
+
+def save_erp_claims(db: Session, run: ResearchRun, built: list[tuple[Claim, str]]) -> None:
+    """Replace this run's ERP claims with `built`."""
+    db.execute(delete(Claim).where(Claim.run_id == run.id, Claim.field == ERP_FIELD))
+    for claim, quote in built:
         db.add(claim)
         db.flush()
         db.add(
             Evidence(
-                tenant_id=customer.tenant_id,
+                tenant_id=claim.tenant_id,
                 claim_id=claim.id,
                 source_type="erp",
                 quote=quote[:600],
                 quote_found=True,
-                accessed_at=now,
+                accessed_at=claim.observed_at,
             )
         )
-        claims.append(claim)
-    return claims
+
+
+def add_erp_claims(db: Session, customer: Customer, run: ResearchRun) -> list[Claim]:
+    """Replace this run's ERP claims with the record as it is now."""
+    built = erp_claims(db, customer, run)
+    save_erp_claims(db, run, built)
+    return [claim for claim, _ in built]
 
 
 _LEGAL_SUFFIX = re.compile(

@@ -120,3 +120,53 @@ def test_slow_guessing_across_many_addresses_is_still_stopped() -> None:
         assert _sign_in("admin@a.test", "wrong", ip=f"198.51.100.{attempt // per_place}") is None
     with pytest.raises(RateLimitedError):
         _sign_in("admin@a.test", PASSWORD, ip="10.0.0.1")
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "Password2026!",
+        "aaaaaaaaaaaa",
+        "123456789012",
+        "qwertyuiopas",
+        "Diamonds!!2026",
+        "admin.lgd2026",
+    ],
+)
+def test_common_and_patterned_passwords_are_refused(password: str) -> None:
+    """Audit L7: with two-step sign-in off (D90), the password is the only lock."""
+    from app.auth.passwords import WeakPasswordError, check_strength
+
+    with pytest.raises(WeakPasswordError):
+        check_strength(password, "admin.lgd@lgd.test")
+
+
+def test_a_long_unusual_password_passes_and_old_ones_still_sign_in() -> None:
+    from app.auth.passwords import check_strength, rehash, verify_password
+
+    check_strength("tidal-otter-lantern", "finn@lgd.test")
+    old = rehash("password1234")  # set before the rules: re-hashing does not judge it
+    assert verify_password(old, "password1234")
+
+
+def test_a_sign_in_form_posted_from_another_site_is_refused() -> None:
+    """Audit L6: no session yet, so no CSRF token; the browser's own headers say where the
+    form came from."""
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    seed_tenant("A", "admin@a.test")
+    client = TestClient(create_app(), follow_redirects=False)
+    form = {"email": "admin@a.test", "password": PASSWORD}
+    assert (
+        client.post("/login", data=form, headers={"Sec-Fetch-Site": "cross-site"}).status_code
+        == 403
+    )
+    assert (
+        client.post("/login", data=form, headers={"Origin": "https://evil.test"}).status_code == 403
+    )
+    assert (
+        client.post("/login", data=form, headers={"Origin": "http://testserver"}).status_code == 303
+    )
+    assert client.post("/login", data=form).status_code == 303  # no headers: a script, a test
