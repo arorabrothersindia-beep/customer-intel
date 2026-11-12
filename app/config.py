@@ -212,10 +212,11 @@ class Settings(BaseSettings):
                            fallback_model=None),
         # Haiku writes the pitch too (Finn, 2026-10-30): ~20x cheaper than Sonnet. Medium
         # effort: at low effort a pitch came back empty for a customer with 7 verified facts.
-        # 12k: at 6k Haiku's thinking used it all once and the local model wrote the pitch
-        # (worst case 12k output is about Rs 0.54). LLM_PITCH_MODEL=claude-sonnet-5-5 brings
-        # the stronger tier back.
-        "pitch": LLMRoute(model="claude-haiku-5-5", effort="medium", max_tokens=12000,
+        # 20k: at 6k Haiku's thinking used it all once and the local model wrote the pitch;
+        # the D101 call plan took answers to 11.7k, and 2 of 116 ran out at 12k. Worst case
+        # 20k output is about Rs 0.90. LLM_PITCH_MODEL=claude-sonnet-5-5 brings the stronger
+        # tier back.
+        "pitch": LLMRoute(model="claude-haiku-5-5", effort="medium", max_tokens=20000,
                           fallback_model=None),
         # Ask Culet answers (D91): same model choice as the pitch, shorter answers.
         "chat": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=4000,
