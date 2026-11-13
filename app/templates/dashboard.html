@@ -15,7 +15,7 @@
     <p class="lede">{% if d.latest %}{{ d.latest.batch.file_name }}<span class="sep">, </span>{% if d.latest.running %}{{ d.latest.running }} customer{{ "s" if d.latest.running != 1 }} still researching{% else %}research {{ "complete" if d.latest.total else "not started" }}{% endif %}{% else %}Upload a customer list to start.{% endif %}</p>
   </div>
   <div class="row u-gap-2 u-wrap">
-    <nav class="segmented"{{ help_tip("dashboard.period") }} aria-label="Period for briefings, calls and spend">
+    <nav class="segmented"{{ help_tip("dashboard.period") }} aria-label="Period for briefings, phone calls and spend">
       {% for p in periods %}<a href="/dashboard?days={{ p }}" {% if d.days == p %}aria-current="page"{% endif %}>{{ p }} days</a>{% endfor %}
     </nav>
     <a class="btn secondary" href="/customers">View customers</a>
@@ -23,19 +23,19 @@
   </div>
 </header>
 <section class="kpis" aria-label="Key figures">
-  <div class="kpi tone-aqua"{{ help_tip("dashboard.kpi_customers") }}>
+  <a class="kpi tone-aqua"{{ help_tip("dashboard.kpi_customers") }} href="/customers">
     <span class="kpi-head"><span class="kpi-icon tone-aqua" aria-hidden="true">{{ ui.icon("building") }}</span><span class="kpi-label">Customers</span></span>
     <b class="kpi-value">{{ "{:,}".format(d.customers) }}</b>
     <span class="kpi-note">{% if d.websites.get("confirmed") %}{{ d.websites.get("confirmed") }} with a confirmed website{% else %}In your lists{% endif %}</span>
-  </div>
-  <div class="kpi tone-emerald"{{ help_tip("dashboard.kpi_ready") }}>
+  </a>
+  <a class="kpi tone-emerald"{{ help_tip("dashboard.kpi_ready") }} href="/queue">
     <span class="kpi-head"><span class="kpi-icon tone-emerald" aria-hidden="true">{{ ui.icon("phone") }}</span><span class="kpi-label">Ready to call</span></span>
     <b class="kpi-value">{{ "{:,}".format(d.ready) }}</b>
     {% if d.briefings_recent %}<span class="kpi-note up">{{ ui.icon("arrow-up-right") }}{{ d.briefings_recent }} briefing{{ "s" if d.briefings_recent != 1 }} {{ when }}</span>
     {% else %}<span class="kpi-note">Briefings written</span>{% endif %}
-  </div>
+  </a>
   {% set cw = d.calls_recent %}{% set calls_n = cw.values()|sum %}
-  <a class="kpi tone-peridot"{{ help_tip("dashboard.kpi_calls") }} href="/queue">
+  <a class="kpi tone-peridot"{{ help_tip("dashboard.kpi_calls") }} href="/reports">
     <span class="kpi-head"><span class="kpi-icon tone-peridot" aria-hidden="true">{{ ui.icon("check-circle") }}</span><span class="kpi-label">Calls {{ when }}</span></span>
     <b class="kpi-value">{{ calls_n }}</b>
     <span class="kpi-note">{% if calls_n %}{{ cw.get("reached", 0) + cw.get("meeting", 0) }} spoke with them<span class="sep">, </span>{{ cw.get("meeting", 0) }} meeting{{ "s" if cw.get("meeting", 0) != 1 }}{% else %}Log outcomes on the call screen{% endif %}</span>
@@ -61,7 +61,7 @@
   {% for i in insights %}
   <article class="insight" data-insight="{{ i.key }}">
     <div class="grow"><h2>{{ i.title }}</h2><p>{{ i.text }}</p></div>
-    <a class="btn small secondary" href="{{ i.href }}">{{ i.action }}</a>
+    {% if i.href != "/queue" %}<a class="btn small secondary" href="{{ i.href }}">{{ i.action }}</a>{% endif %}
     <button type="button" class="iconbtn js-only" data-insight-dismiss aria-label="Dismiss: {{ i.title|lower }}">{{ ui.icon("x") }}</button>
   </article>
   {% endfor %}
@@ -110,7 +110,7 @@
     <p class="legend"><span><i class="u-bg-accent"></i>Customers</span><span><i class="u-bg-success"></i>Strong fit (60+)</span></p>
   </figure>
   <figure class="card dash-chart" aria-labelledby="spend-title">
-    <div class="dash-card-head"><h2 class="subtitle" id="spend-title"{{ help_tip("dashboard.spend_chart") }}><span class="head-tile tone-topaz" aria-hidden="true">{{ ui.icon("chart") }}</span>Research spend per day</h2><span class="small muted">Last {{ d.spend.rows|length }} days<span class="sep">, </span>{{ (d.spend_total)|inr(2) }}</span></div>
+    <div class="dash-card-head"><h2 class="subtitle" id="spend-title"{{ help_tip("dashboard.spend_chart") }}><span class="head-tile tone-topaz" aria-hidden="true">{{ ui.icon("chart") }}</span>Research spend per day</h2><span class="small muted">All AI and search spend<span class="sep">, </span>last {{ d.spend.rows|length }} days<span class="sep">, </span>{{ (d.spend_total)|inr(2) }}</span></div>
     {{ charts.line(d.spend, "Research spend per day") }}
     <p class="legend"><span><i class="u-bg-accent"></i>AI and searches, ₹</span>{% if auth.role == "admin" %}<a href="/admin/costs">Costs and failures</a>{% endif %}</p>
   </figure>
@@ -121,7 +121,10 @@
     <div class="dash-card-head"><h2 class="subtitle" id="tasks-title"{{ help_tip("dashboard.tasks") }}><span class="head-tile tone-emerald" aria-hidden="true">{{ ui.icon("check-circle") }}</span>Pending tasks</h2><span class="small muted">{% set todo = d.tasks|selectattr("tone", "in", ["todo", "running"])|list %}{{ "Nothing urgent" if not todo else todo|length ~ " to do" }}</span></div>
     <ul class="tasks">
       {# What needs doing first, what is done last (D97). #}
-      {% for t in (d.tasks|selectattr("tone", "in", ["running", "todo"])|list) + (d.tasks|selectattr("tone", "equalto", "optional")|list) + (d.tasks|selectattr("tone", "equalto", "done")|list) %}
+      {% set open_tasks = (d.tasks|selectattr("tone", "in", ["running", "todo"])|list) + (d.tasks|selectattr("tone", "equalto", "optional")|list) %}
+      {% set done_tasks = d.tasks|selectattr("tone", "equalto", "done")|list %}
+      {% if not open_tasks %}<li class="all-clear">{{ ui.icon("check-circle") }}<span class="task-text"><b>All clear</b><span class="small muted">Nothing needs you right now.</span></span></li>{% endif %}
+      {% for t in open_tasks %}
       <li>
         {% set pill = {"done": ("Done", "green"), "todo": ("To do", "orange"), "running": ("Running", "blue live"), "optional": ("Optional", "")}[t.tone] %}
         {{ ui.badge(pill[0], pill[1]) }}
@@ -130,6 +133,11 @@
       </li>
       {% endfor %}
     </ul>
+    {% if done_tasks %}
+    <details class="disclosure u-mt-3"><summary class="small muted">{{ ui.icon("chevron-right") }}Show finished ({{ done_tasks|length }})</summary>
+      <ul class="tasks disclosure-body">{% for t in done_tasks %}<li>{{ ui.badge("Done", "green") }}<span class="task-text"><b>{{ t.label }}</b><span class="small muted">{{ t.detail }}</span></span><span class="task-count muted">{{ t.count }}</span></li>{% endfor %}</ul>
+    </details>
+    {% endif %}
   </section>
   <section class="card" aria-labelledby="activity-title">
     <div class="dash-card-head"><h2 class="subtitle" id="activity-title"{{ help_tip("dashboard.activity") }}><span class="head-tile tone-peridot" aria-hidden="true">{{ ui.icon("refresh") }}</span>Recent activity</h2></div>

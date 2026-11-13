@@ -33,7 +33,7 @@
         {% endfor %}
       </ul>
       {% else %}
-      {{ ui.empty("shield", "No opt-outs", "Add one when a customer asks not to be contacted or researched.") }}
+      {{ ui.empty("shield", "No opt-outs", "Add one when a customer asks not to be contacted or researched.", compact=true) }}
       {% endif %}
     </div>
     {% if pending %}
@@ -126,7 +126,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  {{ ui.empty("check-circle", "No requests", "Erasure requests appear here once someone asks.") }}
+  {{ ui.empty("check-circle", "No requests", "Erasure requests appear here once someone asks.", compact=true) }}
   {% endif %}
 </section>
 {% endblock %}

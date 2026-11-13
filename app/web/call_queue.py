@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Any, cast
 from urllib.parse import urlencode
 
 from sqlalchemy import ColumnElement, and_, exists, false, func, or_, select
@@ -109,6 +110,8 @@ class CallQueue:
     segments: list[str] = field(default_factory=list[str])
     states: list[str] = field(default_factory=list[str])
     uploads: int = 0  # uploaded lists with briefings, not counting Ask Culet's (D104)
+    # What is only true of each customer, from their latest briefing (D106).
+    hooks: dict[uuid.UUID, str] = field(default_factory=dict[uuid.UUID, str])
 
     @property
     def ref(self) -> QueueRef:
@@ -285,6 +288,7 @@ def load_queue(
         lists=[(bid, name) for bid, name in names.items() if bid in with_reports], link=link,
     )  # fmt: skip
     _count_facts(db, result.rows)
+    result.hooks = _hooks(db, [r.customer.id for r in result.rows])
     chat = set(db.scalars(select(ImportBatch.id).where(ImportBatch.is_chat.is_(True))))
     result.uploads = len(with_reports - chat)
     result.show_all = show_all
@@ -357,6 +361,34 @@ def due_follow_ups(db: Session, *, owner: uuid.UUID | None = None) -> list[dt.da
     if owner is not None:
         query = query.where(mine_or_free(owner))
     return [day for day in db.scalars(query) if day is not None]
+
+
+def _hooks(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """Each customer's first "Only for them" point from their latest briefing, cut to one line,
+    so rows with the same fit reasons still read apart in the queue (D106)."""
+    if not ids:
+        return {}
+    newest = (
+        select(Report.customer_id, func.max(Report.version).label("v"))
+        .where(Report.customer_id.in_(ids))
+        .group_by(Report.customer_id)
+        .subquery()
+    )
+    hooks: dict[uuid.UUID, str] = {}
+    for customer_id, pitch in db.execute(
+        select(Report.customer_id, Report.pitch).join(
+            newest, (Report.customer_id == newest.c.customer_id) & (Report.version == newest.c.v)
+        )
+    ).all():
+        points: list[object] = list((pitch or {}).get("personal_points") or [])
+        first = points[0] if points else None
+        text = (
+            str(cast("dict[str, Any]", first).get("text") or "") if isinstance(first, dict) else ""
+        )
+        text = text.replace("[contact]", "").strip()
+        if text:
+            hooks[customer_id] = text if len(text) <= 90 else text[:88].rsplit(" ", 1)[0] + "…"
+    return hooks
 
 
 def _count_facts(db: Session, rows: Sequence[QueueRow]) -> None:

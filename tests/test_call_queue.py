@@ -61,8 +61,10 @@ def test_the_queue_puts_the_best_fit_first_and_says_why() -> None:
     order = [page.index(name) for name in ("Top Fit Diamonds", "Low Fit Jewels", "Not Scored Yet")]
     assert order == sorted(order)
     assert "No Briefing Co" not in page
-    assert "Already sells lab-grown diamonds, wholesaler: buys in volume" in page  # top two
-    assert "3 checked facts" in page
+    # The top reason only, beside what is only true of them (D106).
+    assert "Already sells lab-grown diamonds" in page
+    assert "Already sells lab-grown diamonds, wholesaler: buys in volume" not in page
+    assert "3 verified facts" in page
     assert "Needs your decision" not in page  # staff only
     assert "Spend this month" not in page
 
@@ -87,7 +89,7 @@ def test_leads_see_what_waits_on_them_and_each_tenant_only_its_own() -> None:
     assert "Needs your decision" in page
     assert "Maybe Gems" in page
     assert "50% match" in page
-    assert "Spend this month" in page
+    assert "Spend this month" not in page  # on the dashboard and Costs (D106)
 
 
 def test_an_empty_queue_points_leads_to_an_upload() -> None:

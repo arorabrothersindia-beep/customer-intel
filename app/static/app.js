@@ -116,12 +116,15 @@
 
   // Confirmation in a styled dialog (window.confirm where <dialog> is missing). The question
   // comes from data-confirm on the form or data-confirm-form on the button, as before.
-  const ask = (question, danger) => new Promise((resolve) => {
+  // The OK button says what happens (D106): data-confirm-ok, else the button's own words.
+  const ask = (question, danger, okLabel) => new Promise((resolve) => {
     if (typeof HTMLDialogElement !== "function") { resolve(window.confirm(question)); return; }
     const dialog = document.createElement("dialog");
     dialog.className = "confirm-dialog";
     const text = document.createElement("p");
+    text.id = "confirm-question-" + Date.now();
     text.textContent = question;
+    dialog.setAttribute("aria-labelledby", text.id);
     const actions = document.createElement("div");
     actions.className = "confirm-actions";
     const cancel = document.createElement("button");
@@ -131,7 +134,7 @@
     const ok = document.createElement("button");
     ok.type = "button";
     ok.className = danger ? "btn danger" : "btn";
-    ok.textContent = "Continue";
+    ok.textContent = okLabel || "Continue";
     actions.append(cancel, ok);
     dialog.append(text, actions);
     document.body.append(dialog);
@@ -157,7 +160,10 @@
       const submitter = event.submitter;
       const danger = (submitter || form.querySelector("button")).classList.contains("danger") ||
         (submitter || form.querySelector("button")).classList.contains("danger-text");
-      ask(question, danger).then((yes) => {
+      const button = submitter || form.querySelector("button");
+      const okLabel = form.getAttribute("data-confirm-ok") || button?.getAttribute("data-confirm-ok") ||
+        (button?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+      ask(question, danger, okLabel).then((yes) => {
         if (!yes) return;
         confirmed.add(form);
         form.requestSubmit(submitter || undefined);
@@ -877,8 +883,37 @@
   });
 
   // Choosing a saved mapping applies it at once.
-  document.querySelectorAll("select[data-autosubmit], input[data-autosubmit]").forEach((select) => {
-    select.addEventListener("change", () => select.form.submit());
+  // Filters apply at once for a mouse or a tap. From the keyboard (arrow keys move through the
+  // options) they apply on Enter or on leaving the field, and focus comes back to it after the
+  // reload (D106). Check boxes apply at once: Space is a deliberate choice.
+  const REFOCUS = "culet:refocus";
+  const applyFilter = (control) => {
+    try { if (control.id) window.sessionStorage.setItem(REFOCUS, control.id); } catch { /* no storage */ }
+    control.form.submit();
+  };
+  document.querySelectorAll("input[data-autosubmit]").forEach((box) => {
+    box.addEventListener("change", () => applyFilter(box));
+  });
+  document.querySelectorAll("select[data-autosubmit]").forEach((select) => {
+    let byKeys = false;
+    let pending = false;
+    select.addEventListener("pointerdown", () => { byKeys = false; });
+    select.addEventListener("keydown", (event) => {
+      byKeys = true;
+      if (event.key === "Enter" && pending) { event.preventDefault(); applyFilter(select); }
+    });
+    select.addEventListener("change", () => { if (byKeys) pending = true; else applyFilter(select); });
+    select.addEventListener("blur", () => { if (pending) applyFilter(select); });
+  });
+  try {
+    const refocus = window.sessionStorage.getItem(REFOCUS);
+    window.sessionStorage.removeItem(REFOCUS);
+    const control = refocus && document.getElementById(refocus);
+    if (control && control.matches("[data-autosubmit]")) control.focus({ preventScroll: true });
+  } catch { /* no storage: focus starts at the top, as before */ }
+  // On a phone the queue's filters fold away unless one is set (D106).
+  document.querySelectorAll("[data-filter-fold]").forEach((fold) => {
+    if (window.matchMedia("(max-width: 640px)").matches && !fold.hasAttribute("data-chosen")) fold.open = false;
   });
   // Export a table as CSV: button[data-export-csv="#table-id"][data-filename].
   document.querySelectorAll("[data-export-csv]").forEach((button) => {

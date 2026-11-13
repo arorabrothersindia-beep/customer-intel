@@ -10,7 +10,6 @@
 {% set needs_fix = status_counts.get("needs_fix", 0) %}
 
 {% block content %}
-<p class="crumbs"><a href="/batches">Lists</a> / {{ batch.file_name }}</p>
 <header class="list-head intro">
   <div class="u-minw-0">
     <div class="title-row"><h1>{{ batch.file_name }}</h1><span{{ help_tip("batch.status") }}>{{ ui.research_badge(batch.research_status) }}</span></div>
@@ -18,16 +17,18 @@
   </div>
   {% if can_edit %}
   <div class="actions">
+    {# One menu for every file of this list (D106), saying which one carries contact details. #}
     <details class="menu">
-      <summary class="btn quiet"{{ help_tip("batch.export") }}>{{ ui.icon("download") }}Export</summary>
-      <div class="menu-panel">
-        <a href="/batches/{{ batch.id }}/export.xlsx"{{ help_tip("batch.export_results") }}>{{ ui.icon("sheet") }}Results as Excel</a>
-        <a href="/batches/{{ batch.id }}/export.csv"{{ help_tip("batch.export_results") }}>{{ ui.icon("doc") }}Results as CSV</a>
+      <summary class="btn secondary"{{ help_tip("batch.export") }}>{{ ui.icon("download") }}Download{{ ui.icon("chevron-down") }}</summary>
+      <div class="menu-panel" style="min-width:300px">
+        {% if ready_n %}<a href="/batch/{{ batch.id }}/export"{{ help_tip("batch.researched_excel") }}>{{ ui.icon("sheet") }}<span>Your file with research and contact details<span class="tiny muted u-block">Excel, each download is logged</span></span></a>
+        <hr>{% endif %}
+        <a href="/batches/{{ batch.id }}/export.xlsx"{{ help_tip("batch.export_results") }}>{{ ui.icon("sheet") }}<span>Research only, no contacts<span class="tiny muted u-block">Excel</span></span></a>
+        <a href="/batches/{{ batch.id }}/export.csv"{{ help_tip("batch.export_results") }}>{{ ui.icon("doc") }}<span>Research only, no contacts<span class="tiny muted u-block">CSV</span></span></a>
         <hr>
         <a href="/batches/{{ batch.id }}/needs-fixing.csv"{{ help_tip("batch.needs_fixing_csv") }}>{{ ui.icon("alert") }}Rows that need fixing</a>
       </div>
     </details>
-    {% if ready_n %}<a class="btn secondary" href="/batch/{{ batch.id }}/export"{{ help_tip("batch.researched_excel") }}>{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
   </div>
   {% endif %}
 </header>

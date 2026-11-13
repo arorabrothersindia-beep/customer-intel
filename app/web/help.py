@@ -114,7 +114,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "shell.search": (
         "Search customers",
-        "Finds customers by company name, city, country, website or A/c ID across all your "
+        "Finds customers by company name, city, country, website or account ID across all your "
         "lists, and shows the matches on the Customers page.",
     ),
     "shell.sidebar_collapse": (
@@ -340,7 +340,7 @@ HELP: dict[str, tuple[str, str]] = {
     "brief.best_product": (
         "Best product to offer",
         "The product from your product list that fits them best, and why. Inferred means no "
-        "fully checked fact backs it, so confirm it on the call.",
+        "verified fact backs it, so confirm it on the call.",
     ),
     "brief.copy_email": (
         "Follow-up email",
@@ -378,6 +378,16 @@ HELP: dict[str, tuple[str, str]] = {
         "Optional, up to 1,000 characters. It shows in the queue and on the briefing's Calls "
         "tab, so the next person who calls knows what was said.",
     ),
+    "brief.local_time": (
+        "Their time",
+        "The time where they are, and whether it is business hours there. Outside hours it "
+        "says when they open, in your time.",
+    ),
+    "brief.gatekeeper": (
+        "If someone else answers",
+        "Lines for reception or staff: who you are, and asking for the owner or the person "
+        "who buys. From the call plan's gatekeeper script.",
+    ),
     "brief.objections": (
         "If they say",
         "Likely objections, each with a short answer. Open one to see the reply.",
@@ -385,7 +395,7 @@ HELP: dict[str, tuple[str, str]] = {
     "brief.only_for_them": (
         "Only for them",
         "The three points most specific to this customer, ones that would not fit any other "
-        "business. Each rests on a checked fact.",
+        "business. Each rests on a verified fact.",
     ),
     "brief.order_history": (
         "Order history",
@@ -439,13 +449,13 @@ HELP: dict[str, tuple[str, str]] = {
         "tone or writing the pitch.",
     ),
     "costs.calls": (
-        "Model and source calls",
-        "Every call research made to a language model or to a search or social source in the "
-        "period.",
+        "AI and search requests",
+        "Every request research made to a language model or to a search or social source in "
+        "the period. Phone calls to customers are not counted here.",
     ),
     "costs.calls_failed": (
-        "Calls failed",
-        "Share of those calls that returned an error. Highlighted once it reaches the "
+        "Requests failed",
+        "Share of those requests that returned an error. Highlighted once it reaches the "
         "source-failure alert level given below.",
     ),
     "costs.customers_failed": (
@@ -1124,8 +1134,8 @@ HELP: dict[str, tuple[str, str]] = {
         "wrote them, and how reps rated them.",
     ),
     "quality.chat_facts": (
-        "Backed by checked facts",
-        "Answer sentences that cite a checked fact from the briefing. The rest is general "
+        "Backed by verified facts",
+        "Answer sentences that cite a verified fact from the briefing. The rest is general "
         "sales advice, which the chat marks as such.",
     ),
     "quality.chat_rated": (
@@ -1246,11 +1256,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Show one type of customer only, such as retailer or wholesaler, as named in the "
         "segment column of your uploaded file.",
     ),
-    "queue.spend": (
-        "Spend this month",
-        "What research has cost so far this calendar month across all lists, in rupees: web "
-        "searches, reading pages and writing briefings.",
-    ),
     "queue.state": (
         "State",
         "Show customers in one US state or Canadian province only, taken from the address in "
@@ -1325,8 +1330,8 @@ HELP: dict[str, tuple[str, str]] = {
     "report.fit": (
         "Fit score",
         "How well this customer suits you, 0 to 100, from their order history, segment, a "
-        "confirmed website and checked trade facts. Why fit on the Pitch tab lists every "
-        "point.",
+        "confirmed website and verified trade facts. The Why fit card beside the briefing lists "
+        "every point.",
     ),
     "report.fix_records": (
         "Fix in your records",
@@ -1352,7 +1357,7 @@ HELP: dict[str, tuple[str, str]] = {
     "report.only_for_them": (
         "Only for them",
         "The three points most specific to this customer, ones that would not fit any other "
-        "business. Each rests on a checked fact.",
+        "business. Each rests on a verified fact.",
     ),
     "report.open_with": (
         "Open with",
@@ -1366,7 +1371,7 @@ HELP: dict[str, tuple[str, str]] = {
     "report.products": (
         "Products to offer",
         "Products from your product list that fit this customer, best first, with the reason. "
-        "Inferred means no fully checked fact backs it, so confirm it on the call.",
+        "Inferred means no verified fact backs it, so confirm it on the call.",
     ),
     "report.profile_card": (
         "Company profile",
@@ -1420,7 +1425,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "report.summary": (
         "Summary",
-        "A short overview written only from checked facts. The small numbers link to each "
+        "A short overview written only from verified facts. The small numbers link to each "
         "fact and the page it came from.",
     ),
     "report.their_time": (
@@ -1551,6 +1556,11 @@ HELP: dict[str, tuple[str, str]] = {
         "web address, and your phone, postcode or city on the page. 80% or more is accepted "
         "on its own.",
     ),
+    "review_websites.optional": (
+        "Optional websites",
+        "Customers we found no website for. Each has a briefing from your record already; "
+        "paste their website and research adds a full one from their own site.",
+    ),
     "review_websites.rail": (
         "Waiting for a decision",
         "Customers research is waiting on come first, best match first, then optional ones "
@@ -1582,8 +1592,8 @@ HELP: dict[str, tuple[str, str]] = {
         "website. They are noted in the briefing.",
     ),
     "run_trace.model_calls": (
-        "Model calls",
-        "Every language model call for this run. Tokens are the text sent and returned; "
+        "AI requests",
+        "Every language model request for this run. Tokens are the text sent and returned; "
         "invalid means the answer couldn't be read.",
     ),
     "run_trace.outcome": (
@@ -1592,8 +1602,8 @@ HELP: dict[str, tuple[str, str]] = {
         "a model answer. Budget: paused at a spending limit. Failed: errored.",
     ),
     "run_trace.source_calls": (
-        "Source calls",
-        "Every call to a search or social source for this run: what was asked, how many "
+        "Search requests",
+        "Every request to a search or social source for this run: what was asked, how many "
         "results came back, the status, time and cost.",
     ),
     "run_trace.status": (
@@ -1802,7 +1812,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "assistant.open_briefing": (
         "Open briefing",
-        "The full briefing for this customer: every checked fact with its source, products to "
+        "The full briefing for this customer: every verified fact with its source, products to "
         "offer, calls and research notes.",
     ),
     "assistant.offline": (
@@ -1857,7 +1867,7 @@ HELP: dict[str, tuple[str, str]] = {
     "assistant.pitch": (
         "Your cold-call pitch",
         "An opener, the points only true of them, talking points, a call script and replies "
-        "to objections, each built from checked facts. Open the full call plan for all "
+        "to objections, each built from verified facts. Open the full call plan for all "
         "fifteen steps, from the gatekeeper to the follow-up email.",
     ),
     "assistant.general": (

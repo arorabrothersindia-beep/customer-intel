@@ -1,5 +1,14 @@
 {# Getting-started checklist (D77). Expects gs (onboarding.Checklist). Steps tick themselves
    off from what has happened; Hide sets a cookie for this browser. #}
+{% if gs.done >= 5 and gs.next %}
+{# Nearly done (D106): one line with the next step, not five ticked rows. #}
+<section class="card getting-started is-compact" aria-labelledby="gs-title" data-getting-started>
+  <div class="gs-head">
+    <p class="u-m-0"><b id="gs-title"{{ help_tip("getting_started.checklist") }}>Getting started</b><span class="sep">, </span><span class="small muted">{{ gs.done }} of {{ gs.total }} done</span><span class="sep">, </span><a href="{{ gs.next.href }}">Next: {{ gs.next.label|lower }}{{ ui.icon("chevron-right") }}</a></p>
+    <button type="button" class="btn small quiet js-only"{{ help_tip("getting_started.hide") }} data-gs-hide>Hide</button>
+  </div>
+</section>
+{% else %}
 <section class="card getting-started" aria-labelledby="gs-title" data-getting-started>
   <div class="gs-head">
     <div>
@@ -19,3 +28,4 @@
     {% endfor %}
   </ol>
 </section>
+{% endif %}

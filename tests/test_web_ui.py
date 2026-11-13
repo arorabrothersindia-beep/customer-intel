@@ -711,10 +711,11 @@ def test_review_counts_only_websites_that_hold_a_customer_up() -> None:
     assert 'Websites<span class="count">2</span>' in page  # not 3: one is already briefed
     assert '<span class="visually-hidden">, 2 waiting</span>' in page
     assert "2 waiting" in page
-    assert "1 optional, no website found" in page
-    # The briefed customer is still offered, after the ones that wait.
-    assert page.index("optional, no website found") < page.index(f"<b>{briefed_name}</b>")
-    assert "Optional: they already have a briefing from your record" in page
+    assert "<b>1 optional</b>" in page  # the rail links to the optional table (D105)
+    # The briefed customer is still offered, in the compact table after the ones that wait.
+    optional = page.index("Optional: add a website for a full briefing")
+    assert page.index('class="card review-card"') < optional < page.index(f"<b>{briefed_name}</b>")
+    assert "Each already has a briefing from your record" in page
 
 
 def test_review_triage_reads_plainly_and_advances() -> None:

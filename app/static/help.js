@@ -166,6 +166,26 @@
   window.addEventListener("scroll", () => { if (current) hide(); }, { passive: true, capture: true });
   window.addEventListener("resize", () => { if (current) hide(); });
 
+  // A plain label (a heading, a figure, a badge) has no focus and no hover on a touch screen,
+  // so its tip gets a small "About ..." button (D106): a visible "i" on touch screens, and on
+  // a desktop one that shows only when Tab reaches it. Buttons, links and fields with a tip
+  // need none: they open it themselves.
+  const ACTIVE = "a[href], button, input, select, textarea, summary, label, [tabindex]";
+  document.querySelectorAll("[data-help]").forEach((target) => {
+    if (target.matches(ACTIVE) || target.querySelector(ACTIVE) || target.closest("a[href], button, summary, label")) return;
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "help-dot";
+    dot.textContent = "i";
+    dot.setAttribute("aria-label", "About " + (target.dataset.helpTitle || "this").toLowerCase());
+    dot.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (current === target && !tip.hidden) hide(); else show(target);
+    });
+    target.append(dot);
+  });
+
   // The switch in the account menu turns tips off (and on) for this browser.
   const label = (button) => {
     const text = button.querySelector("[data-help-toggle-label]") || button;

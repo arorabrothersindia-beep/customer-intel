@@ -17,37 +17,44 @@
   {% if queue.show_all %}<input type="hidden" name="all" value="1">{% endif %}
   <label class="check toggle"{{ help_tip("queue.now") }}><input type="checkbox" name="now" value="1" data-autosubmit {% if f.now %}checked{% endif %}> Callable now</label>
   <label class="check toggle"{{ help_tip("queue.fresh") }}><input type="checkbox" name="fresh" value="1" data-autosubmit {% if f.fresh %}checked{% endif %}> Not called yet</label>
+  {% set chosen = [queue.list_id, f.segment, f.min_fit, f.state]|select|list|length %}
+  {# The selects fold away on a phone (D106); open by default, so without JS they show. #}
+  <details class="filter-fold" open data-filter-fold{% if chosen %} data-chosen{% endif %}>
+  <summary class="btn small quiet">{{ ui.icon("sort") }}Filters{% if chosen %} ({{ chosen }}){% endif %}</summary>
+  <div class="filter-fold-body">
   {% if queue.lists|length > 1 %}
   <label class="visually-hidden" for="queue-list">List</label>
   <select id="queue-list"{{ help_tip("queue.list") }} name="list" class="small-input" data-autosubmit>
-    <option value="">All lists</option>
+    <option value="">List: all</option>
     {% for id, name in queue.lists %}<option value="{{ id }}" {% if id == queue.list_id %}selected{% endif %}>{{ name }}</option>{% endfor %}
   </select>
   {% elif queue.list_id %}<input type="hidden" name="list" value="{{ queue.list_id }}">{% endif %}
   {% if queue.segments %}
   <label class="visually-hidden" for="queue-segment">Segment</label>
   <select id="queue-segment"{{ help_tip("queue.segment") }} name="segment" class="small-input" data-autosubmit>
-    <option value="">All segments</option>
-    {% for s in queue.segments %}<option {% if s == f.segment %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    <option value="">Segment: all</option>
+    {% for s in queue.segments %}<option value="{{ s }}" {% if s == f.segment %}selected{% endif %}>Segment: {{ s }}</option>{% endfor %}
   </select>
   {% endif %}
   <label class="visually-hidden" for="queue-fit">Fit</label>
   <select id="queue-fit"{{ help_tip("queue.fit") }} name="fit" class="small-input" data-autosubmit>
-    <option value="0">Any fit</option>
-    {% for n in fit_steps %}<option value="{{ n }}" {% if n == f.min_fit %}selected{% endif %}>Fit {{ n }} or more</option>{% endfor %}
+    <option value="0">Fit: any</option>
+    {% for n in fit_steps %}<option value="{{ n }}" {% if n == f.min_fit %}selected{% endif %}>Fit: {{ n }} or more</option>{% endfor %}
   </select>
   {% if queue.states %}
   <label class="visually-hidden" for="queue-state">State</label>
   <select id="queue-state"{{ help_tip("queue.state") }} name="state" class="small-input" data-autosubmit>
-    <option value="">All states</option>
-    {% for s in queue.states %}<option {% if s == f.state|upper %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    <option value="">State: all</option>
+    {% for s in queue.states %}<option value="{{ s }}" {% if s == f.state|upper %}selected{% endif %}>State: {{ s }}</option>{% endfor %}
   </select>
   {% endif %}
   <label class="visually-hidden" for="queue-whose">Whose customers</label>
   <select id="queue-whose"{{ help_tip("queue.whose") }} name="whose" class="small-input" data-autosubmit>
-    <option value="mine" {% if queue.whose == "mine" %}selected{% endif %}>Mine and unassigned</option>
-    <option value="all" {% if queue.whose == "all" %}selected{% endif %}>Everyone's</option>
+    <option value="mine" {% if queue.whose == "mine" %}selected{% endif %}>Whose: mine and unassigned</option>
+    <option value="all" {% if queue.whose == "all" %}selected{% endif %}>Whose: everyone's</option>
   </select>
+  </div>
+  </details>
   <noscript><button class="btn small secondary">Show</button></noscript>
   {% if f.active %}<a class="small" href="{{ queue.link(segment='', fit='', state='', fresh='', now='', page=1) }}">Clear filters</a>{% endif %}
 </form>
@@ -94,9 +101,9 @@
               <span class="top"><span class="name">{{ (c.trading_name or c.company_name or "(no company name)")|name_case }}</span>
                 <span class="place">{{ place(c) or "Location unknown" }}</span>
                 {% if c.website_status == "confirmed" and c.website_source == "search" and (c.website_confidence or 1) < 0.97 %}<span{{ help_tip("queue.check_website") }}>{{ ui.badge("Check website", "orange") }}</span>{% endif %}</span>
-              {% set why = ui.fit_reasons(c.priority_parts) %}
-              {% if why|trim %}<span class="why"{{ help_tip("queue.why") if loop.first else "" }}>{{ why }}</span>{% endif %}
-              <span class="meta-line"><span class="meta"{{ help_tip("queue.facts") if loop.first else "" }}>{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %}<span class="sep">, </span>{{ r.facts }} checked fact{{ "s" if r.facts != 1 }}{% else %}<span class="sep">, </span>from your record{% endif %}{% if not queue.list_id and queue.uploads > 1 %}<span class="sep">, </span>{{ r.list_name }}{% endif %}</span>
+              {% set why = ui.fit_reasons(c.priority_parts, 1, c.resolved_website) %}{% set hook = queue.hooks.get(c.id) %}
+              {% if why|trim or hook %}<span class="why"{{ help_tip("queue.why") if loop.first else "" }}>{{ why }}{% if why|trim and hook %}<span class="sep">, </span>{% endif %}{% if hook %}<span class="hook">“{{ hook }}”</span>{% endif %}</span>{% endif %}
+              <span class="meta-line"><span class="meta"{{ help_tip("queue.facts") if loop.first else "" }}>{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %}<span class="sep">, </span>{{ r.facts }} verified fact{{ "s" if r.facts != 1 }}{% else %}<span class="sep">, </span>from your record{% endif %}{% if not queue.list_id and queue.uploads > 1 %}<span class="sep">, </span>{{ r.list_name }}{% endif %}</span>
               {% set lt = local_time(c) %}{% if lt %}<span class="meta when{{ ' open' if lt.open_now }}"{{ help_tip("queue.local_time") if loop.first else "" }}><i class="open-dot{{ ' on' if lt.open_now }}" aria-hidden="true"></i>{{ lt.clock }} there{% if not lt.open_now %}<span class="sep">, </span>opens {{ opens_for_team(lt) }}{% endif %}</span>{% endif %}</span>
               {{ last_call(r.last_call) }}
             </span>
@@ -148,13 +155,6 @@
       <div class="stack-bar" aria-hidden="true"><span class="ready" style="width: {{ (100 * l.ready / l.total)|round(1) }}%"></span><span class="review" style="width: {{ (100 * l.review / l.total)|round(1) }}%"></span></div>
       <p class="small muted u-mt-3 u-mb-0 u-mx-0"><b class="ink">{{ l.ready }}</b> ready<span class="sep">, </span><b class="ink">{{ l.review }}</b> to review{% if l.running %}<span class="sep">, </span><b class="ink">{{ l.running }}</b> still running{% endif %}{% if l.other %}<span class="sep">, </span><b class="ink">{{ l.other }}</b> without a briefing{% endif %}</p>
       {% else %}<p class="small muted u-m-0">Research has not started.</p>{% endif %}
-    </section>
-    {% endif %}
-    {% if month_spent is not none %}
-    <section class="card">
-      <h2 class="subtitle"{{ help_tip("queue.spend") }}>Spend this month</h2>
-      <p class="big-num">{{ (month_spent)|inr(0) }}</p>
-      {% if auth.role == "admin" %}<a class="small" href="/admin/costs">Costs and failures</a>{% endif %}
     </section>
     {% endif %}
   </aside>

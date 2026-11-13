@@ -19,7 +19,7 @@
       <h2 class="subtitle" id="rp-{{ r.key }}"{{ help_tip("reports." ~ r.key) }}>{{ r.title }}</h2>
       <p class="small muted">{{ r.about }}</p>
     </div>
-    {% if r.rows %}<a class="btn small secondary"{{ help_tip("reports.excel") }} href="/reports/{{ r.key }}.xlsx?days={{ days }}" download>{{ ui.icon("download") }}Excel</a>{% endif %}
+    {% if r.rows %}<a class="btn small secondary"{{ help_tip("reports.excel") }} href="/reports/{{ r.key }}.xlsx?days={{ days }}" download>{{ ui.icon("download") }}Download Excel</a>{% endif %}
   </div>
   {% if r.rows %}
   <div class="table-wrap"><table class="data rp-table">
@@ -36,7 +36,7 @@
     </tbody>
   </table></div>
   {% else %}
-  {{ ui.empty("sheet", "Nothing in the last " ~ days ~ " days", "It fills in as the team calls customers and research runs.") }}
+  {{ ui.empty("sheet", "Nothing in the last " ~ days ~ " days", "It fills in as the team calls customers and research runs.", compact=true) }}
   {% endif %}
 </section>
 {% endfor %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}Settings · Culet{% endblock %}
-{% block page_class %}narrow{% endblock %}
+{% block page_class %}wide-form{% endblock %}
 {% block content %}
 <header class="page-head intro">
   <h1 class="display">Settings</h1>
@@ -53,7 +53,7 @@
       </div>
       {% if history %}
       <div class="table-wrap usage-table"><table class="data" id="usage-history" aria-labelledby="usage-title">
-        <thead><tr><th data-sort="text">Date</th><th class="right" data-sort="num">Calls</th><th class="right" data-sort="num">Failed</th><th class="right" data-sort="num">Cost</th></tr></thead>
+        <thead><tr><th data-sort="text">Date</th><th class="right" data-sort="num">Requests</th><th class="right" data-sort="num">Failed</th><th class="right" data-sort="num">Cost</th></tr></thead>
         <tbody>{% for u in history %}<tr>
           {% set ymd = u.name.split("-") %}<td data-csv="{{ u.name }}" data-value="{{ u.name }}"><time datetime="{{ u.name }}">{{ ymd[2]|int }} {{ ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][ymd[1]|int - 1] }}{% if ymd[0]|int != now_year %} {{ ymd[0] }}{% endif %}</time></td>
           <td class="right num">{{ "{:,}".format(u.calls) }}</td>
@@ -61,7 +61,7 @@
           <td class="right num"><b>{{ (u.cost_inr)|inr(2) }}</b></td>
         </tr>{% endfor %}</tbody>
       </table></div>
-      {% else %}{{ ui.empty("sheet", "No calls in the last " ~ days ~ " days", "Model and source calls appear here once research runs.") }}{% endif %}
+      {% else %}{{ ui.empty("sheet", "No requests in the last " ~ days ~ " days", "AI and search requests appear here once research runs.", compact=true) }}{% endif %}
 
       {% if by_task or by_platform %}
       <details class="disclosure usage-split">
@@ -83,6 +83,8 @@
 
 <form method="post" action="/admin/settings" data-busy="Saving…">
   {{ ui.csrf() }}
+  <div class="settings-grid">
+  <div class="settings-col">
   <section class="section" aria-labelledby="limits-title">
     <div class="section-head"><h2 id="limits-title" class="title">Spending limits</h2></div>
     <div class="tile">
@@ -95,6 +97,17 @@
     </div>
   </section>
 
+  <section class="section" aria-labelledby="ret-title">
+    <div class="section-head"><h2 id="ret-title" class="title"{{ help_tip("settings.retention") }}>Keep data for</h2></div>
+    <div class="tile">
+      <div class="grid-3">
+        <label class="field u-m-0"{{ help_tip("settings.report_days") }}><span>Briefings and facts</span><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field u-m-0"{{ help_tip("settings.post_days") }}><span>Social posts</span><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field u-m-0"{{ help_tip("settings.page_text_days") }}><span>Website text</span><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric"><span class="hint">days</span></label>
+      </div>
+    </div>
+  </section>
+  </div>
   <section class="section" aria-labelledby="sources-title">
     <div class="section-head"><h2 id="sources-title" class="title"{{ help_tip("settings.data_sources") }}>Data sources</h2></div>
     <p class="small muted">Turn a source off to stop using it. Sources are tried in the order shown, and a source without credentials stays off.</p>
@@ -116,17 +129,7 @@
       </li>
     </ul>
   </section>
-
-  <section class="section" aria-labelledby="ret-title">
-    <div class="section-head"><h2 id="ret-title" class="title"{{ help_tip("settings.retention") }}>Keep data for</h2></div>
-    <div class="tile">
-      <div class="grid-3">
-        <label class="field u-m-0"{{ help_tip("settings.report_days") }}><span>Briefings and facts</span><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric"><span class="hint">days</span></label>
-        <label class="field u-m-0"{{ help_tip("settings.post_days") }}><span>Social posts</span><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric"><span class="hint">days</span></label>
-        <label class="field u-m-0"{{ help_tip("settings.page_text_days") }}><span>Website text</span><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric"><span class="hint">days</span></label>
-      </div>
-    </div>
-  </section>
+  </div>
   <div class="form-actions"><button class="btn large">Save settings</button></div>
 </form>
 {% endblock %}

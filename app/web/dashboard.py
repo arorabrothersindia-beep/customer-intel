@@ -444,7 +444,8 @@ def _describe(run: Sequence[AuditLog]) -> tuple[str, str]:
             verb = _SESSIONS[row.action][1]
             counts[verb] = counts.get(verb, 0) + 1
         noun = _SESSIONS[first][2]
-        parts = " and ".join(f"{verb} {n}" for verb, n in counts.items())
+        said = [f"{verb} {n}" for verb, n in counts.items()]
+        parts = said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
         return f"{parts} {noun}{'s' if len(run) > 1 or sum(counts.values()) > 1 else ''}", ""
     one, many, tone = _ACTIONS[first]
     return (one if len(run) == 1 else many.format(n=len(run))), tone

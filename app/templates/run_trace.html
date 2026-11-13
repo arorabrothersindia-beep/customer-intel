@@ -22,21 +22,21 @@
   </table></div>
 </section>
 <section class="section" aria-labelledby="t-src">
-  <div class="section-head"><h2 id="t-src" class="title"{{ help_tip("run_trace.source_calls") }}>Source calls</h2></div>
+  <div class="section-head"><h2 id="t-src" class="title"{{ help_tip("run_trace.source_calls") }}>Search requests</h2></div>
   <div class="table-wrap"><table class="data">
-    <thead><tr><th data-sort="text">Platform</th><th data-sort="text">Source</th><th data-sort="text">Operation</th><th class="right" data-sort="num">Results</th><th data-sort="text">Status</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th></tr></thead>
+    <thead><tr><th data-sort="text">Platform</th><th class="hide-sm" data-sort="text">Source</th><th class="hide-sm" data-sort="text">Operation</th><th class="right" data-sort="num">Results</th><th data-sort="text">Status</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th></tr></thead>
     <tbody>
-    {% for c in provider_calls %}<tr><td>{{ platform_name(c.platform) }}</td><td>{{ c.adapter }}</td><td>{{ c.operation }}</td><td class="right num">{{ c.results }}</td><td>{{ c.status }}{% if c.error_kind %} ({{ c.error_kind }}){% endif %}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">{{ (c.cost_inr)|inr(2) }}</td></tr>
+    {% for c in provider_calls %}<tr><td>{{ platform_name(c.platform) }}</td><td class="hide-sm">{{ c.adapter }}</td><td class="hide-sm">{{ c.operation }}</td><td class="right num">{{ "{:,}".format(c.results or 0) }}</td><td>{{ ui.badge(c.status|capitalize, "green" if c.status == "ok" else "red") }}{% if c.error_kind %} <span class="tiny muted">{{ c.error_kind }}</span>{% endif %}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">{{ (c.cost_inr)|inr(2) }}</td></tr>
     {% else %}<tr><td colspan="7" class="muted">None.</td></tr>{% endfor %}
     </tbody>
   </table></div>
 </section>
 <section class="section" aria-labelledby="t-llm">
-  <div class="section-head"><h2 id="t-llm" class="title"{{ help_tip("run_trace.model_calls") }}>Model calls</h2></div>
+  <div class="section-head"><h2 id="t-llm" class="title"{{ help_tip("run_trace.model_calls") }}>AI requests</h2></div>
   <div class="table-wrap"><table class="data">
-    <thead><tr><th data-sort="text">Task</th><th data-sort="text">Model</th><th class="right" data-sort="num">Tokens in / out</th><th data-sort="text">Status</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th></tr></thead>
+    <thead><tr><th data-sort="text">Task</th><th data-sort="text">Model</th><th class="right hide-sm" data-sort="num">Tokens in / out</th><th data-sort="text">Status</th><th class="right" data-sort="num">Time</th><th class="right" data-sort="num">Cost</th></tr></thead>
     <tbody>
-    {% for c in llm_calls %}<tr><td>{{ c.task|capitalize }}</td><td>{{ c.model }}</td><td class="right num">{{ c.input_tokens }} / {{ c.output_tokens }}</td><td>{{ c.status }}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">{{ (c.cost_inr)|inr(2) }}</td></tr>
+    {% for c in llm_calls %}<tr><td>{{ c.task|capitalize }}</td><td class="u-nobreak">{{ c.model }}</td><td class="right num hide-sm">{{ "{:,}".format(c.input_tokens or 0) }} / {{ "{:,}".format(c.output_tokens or 0) }}</td><td>{{ ui.badge(c.status|capitalize, "green" if c.status == "ok" else "red") }}</td><td class="right num">{{ c.latency_ms }} ms</td><td class="right num">{{ (c.cost_inr)|inr(2) }}</td></tr>
     {% else %}<tr><td colspan="6" class="muted">None.</td></tr>{% endfor %}
     </tbody>
   </table></div>

@@ -34,7 +34,7 @@
     <span class="kpi-note">{{ q.in_review }} waiting in Review, {{ q.no_site }} with no site found</span>
   </div>
 </section>
-<p class="small muted u-mt-3">"Kept" is a person confirming the site the research found. When it falls, the website rules are worth a look; a new benchmark from these decisions: <code>python -m tests.eval.from_reviews</code>.</p>
+<p class="small muted u-mt-3">"Kept" is a person confirming the site the research found. When it falls, the website rules are worth a look.</p>
 
 <section class="section" aria-labelledby="model-title">
   <div class="section-head"><h2 id="model-title" class="title"{{ help_tip("quality.model_answers") }}>Language model answers</h2></div>
@@ -45,7 +45,7 @@
       <td class="right">{% if t.ok_rate < 0.9 %}{{ ui.badge(pct(t.ok_rate), "orange") }}{% else %}<span class="num">{{ pct(t.ok_rate) }}</span>{% endif %}</td>
       <td class="right num">{{ t.invalid }}</td><td class="right num">{{ t.error }}</td></tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}{{ ui.empty("pulse", "No model calls in this period", "Extraction, checking and pitch writing show here as research runs.") }}{% endif %}
+  {% else %}{{ ui.empty("pulse", "No AI requests in this period", "Extraction, checking and call plan writing show here as research runs.", compact=true) }}{% endif %}
 </section>
 
 <section class="section" aria-labelledby="gap-title">
@@ -55,14 +55,14 @@
     <thead><tr><th data-sort="text">Gap</th><th class="right" data-sort="num">Runs</th></tr></thead>
     <tbody>{% for gap, n in q.gaps %}<tr><td>{{ gap|readable }}</td><td class="right num">{{ n }}</td></tr>{% endfor %}</tbody>
   </table></div>
-  {% else %}{{ ui.empty("search", "No gaps in this period", "Runs that finish with something missing list it here.") }}{% endif %}
+  {% else %}{{ ui.empty("search", "No gaps in this period", "Runs that finish with something missing list it here.", compact=true) }}{% endif %}
 </section>
 
 <section class="section" aria-labelledby="fb-title">
   <div class="section-head"><h2 id="fb-title" class="title"{{ help_tip("quality.feedback") }}>Rep feedback</h2></div>
   {% if q.feedback %}
   <ul class="list">{% for verdict, n in q.feedback.items() %}<li><span class="grow">{{ {"useful": "Useful", "wrong": "Wrong", "outdated": "Outdated", "wrong_profile": "Wrong profile"}.get(verdict, ui.humanize(verdict)) }}</span><span class="num">{{ n }}</span></li>{% endfor %}</ul>
-  {% else %}{{ ui.empty("message", "No feedback in this period", "Reps rate facts and flag wrong profiles from a briefing; those ratings show here.") }}{% endif %}
+  {% else %}{{ ui.empty("message", "No feedback in this period", "Reps rate facts and flag wrong profiles from a briefing; those ratings show here.", compact=true) }}{% endif %}
 </section>
 
 {% set c = q.chat %}
@@ -72,7 +72,7 @@
   <ul class="list">
     <li><span class="grow">Answers written</span><span class="num">{{ c.answers }}</span></li>
     <li><span class="grow">Could not answer</span><span class="num">{{ c.failed }}{% if c.failed_rate is not none %} · {{ (c.failed_rate * 100)|round|int }}%{% endif %}</span></li>
-    {% if c.fact_share is not none %}<li><span class="grow"{{ help_tip("quality.chat_facts") }}>Sentences backed by checked facts</span><span class="num">{{ c.fact_parts }} of {{ c.fact_parts + c.general_parts }} · {{ (c.fact_share * 100)|round|int }}%</span></li>{% endif %}
+    {% if c.fact_share is not none %}<li><span class="grow"{{ help_tip("quality.chat_facts") }}>Sentences backed by verified facts</span><span class="num">{{ c.fact_parts }} of {{ c.fact_parts + c.general_parts }} · {{ (c.fact_share * 100)|round|int }}%</span></li>{% endif %}
     <li><span class="grow"{{ help_tip("quality.chat_rated") }}>Rated helpful by reps</span><span class="num">{% if c.helpful_rate is not none %}{{ c.helpful }} of {{ c.helpful + c.wrong }} · {{ (c.helpful_rate * 100)|round|int }}%{% else %}No ratings yet{% endif %}</span></li>
   </ul>
   {% if c.by_model %}
@@ -83,6 +83,6 @@
   <h3 class="subtitle u-mt-3"{{ help_tip("quality.chat_dropped") }}>What the checks removed</h3>
   <ul class="list">{% for reason, n in c.dropped.items() %}<li><span class="grow">{{ reason|capitalize }}</span><span class="num">{{ n }}</span></li>{% endfor %}</ul>
   {% endif %}
-  {% else %}{{ ui.empty("message", "No chat answers in this period", "Answers from Ask Culet, and how reps rated them, show here.") }}{% endif %}
+  {% else %}{{ ui.empty("message", "No chat answers in this period", "Answers from Ask Culet, and how reps rated them, show here.", compact=true) }}{% endif %}
 </section>
 {% endblock %}

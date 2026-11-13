@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}Products · Culet{% endblock %}
-{% block page_class %}narrow{% endblock %}
+{% block page_class %}wide-form{% endblock %}
 {% block content %}
 <header class="page-head intro">
   <h1 class="display">Products</h1>
@@ -11,7 +11,7 @@
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 <form method="post" action="/admin/product-profile" data-busy="Saving…">
   {{ ui.csrf() }}
-  <div class="tile">
+  <div class="tile read-width">
     <label class="field"{{ help_tip("product_profile.offering") }}><span>What you sell</span>
       <textarea id="offering" name="offering" rows="4" required placeholder="Certified lab-grown diamonds, loose and in finished jewellery, for retailers and designers.">{{ form.offering }}</textarea></label>
     <label class="field"{{ help_tip("product_profile.segments") }}><span>Who you sell to</span>

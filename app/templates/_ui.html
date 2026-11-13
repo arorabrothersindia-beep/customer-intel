@@ -92,8 +92,10 @@
 
 {# The reasons behind a fit score, strongest first, as a short sentence. "Has never ordered"
    is true of most prospects and is no reason to call, so it stays in the breakdown only. #}
-{% macro fit_reasons(parts, limit=2) -%}
-{% set items = ((parts or {}).get("parts") or [])|rejectattr("reason", "in", ["has never ordered", "order history not on file"])|sort(attribute="points", reverse=true) %}
+{% macro fit_reasons(parts, limit=2, has_site=none) -%}
+{# "website confirmed" says nothing when the row shows the website (D106). #}
+{% set skip = ["has never ordered", "order history not on file"] + (["website confirmed"] if has_site else []) %}
+{% set items = ((parts or {}).get("parts") or [])|rejectattr("reason", "in", skip)|sort(attribute="points", reverse=true) %}
 {{ items[:limit]|map(attribute="reason")|map("readable")|join(", ")|capitalize }}
 {%- endmacro %}
 
@@ -125,13 +127,23 @@
 <div class="notice {{ tone }}" role="{{ 'alert' if tone == 'error' else 'status' }}">{{ icon(icons.get(tone, "info")) }}<p>{{ text }}</p></div>
 {%- endmacro %}
 
-{% macro empty(icon_name, heading, text, action_href=none, action_label=none) -%}
+{# A form error on its own field (D106): fe is (field name, message) or none. #}
+{% macro invalid(fe, name, hint=none) -%}
+{% if fe and fe[0] == name %} aria-invalid="true" aria-describedby="err-{{ name }}{{ ' ' ~ hint if hint }}"{% elif hint %} aria-describedby="{{ hint }}"{% endif %}
+{%- endmacro %}
+{% macro field_error(fe, name) -%}
+{% if fe and fe[0] == name %}<span class="field-error" id="err-{{ name }}">{{ icon("alert") }}{{ fe[1] }}</span>{% endif %}
+{%- endmacro %}
+
+{# compact: one line for an empty section; the large version is for a page empty as a whole (D106). #}
+{% macro empty(icon_name, heading, text, action_href=none, action_label=none, compact=false) -%}
+{% if compact %}<p class="empty-line">{{ icon(icon_name) }}<span><b>{{ heading }}.</b> {{ text }}{% if action_href %} <a href="{{ action_href }}">{{ action_label }}</a>{% endif %}</span></p>{% else %}
 <div class="empty">
   {{ icon(icon_name) }}
   <h2>{{ heading }}</h2>
   <p>{{ text }}</p>
   {% if action_href %}<a class="btn" href="{{ action_href }}">{{ action_label }}</a>{% endif %}
-</div>
+</div>{% endif %}
 {%- endmacro %}
 
 {# Top-bar breadcrumbs: [(href, label), ...]; the last item is the current page. #}

@@ -125,15 +125,16 @@ def change_password_submit(
     new: Annotated[str, Form(max_length=1024)],
     confirm: Annotated[str, Form(max_length=1024)],
 ) -> Response:
-    def again(error: str) -> Response:
+    def again(error: str, field: str) -> Response:
         response = render(
-            request, "account_password.html", ctx, error=error, required=ctx.must_change_password
-        )
+            request, "account_password.html", ctx, error=error, fe=(field, error),
+            required=ctx.must_change_password,
+        )  # fmt: skip
         response.status_code = 400
         return response
 
     if new != confirm:
-        return again("The new passwords don't match.")
+        return again("The new passwords don't match.", "confirm")
     with tenant_session(ctx.tenant_id) as db:
         user = db.get(User, ctx.user_id)
         if user is None:
@@ -149,7 +150,7 @@ def change_password_submit(
             )
         except (WrongPasswordError, WeakPasswordError) as exc:
             db.commit()  # keeps the audit entry for a wrong current password
-            return again(str(exc))
+            return again(str(exc), "current" if isinstance(exc, WrongPasswordError) else "new")
         db.commit()
     return RedirectResponse(with_done(home_for(ctx.role), "password_changed"), status_code=303)
 

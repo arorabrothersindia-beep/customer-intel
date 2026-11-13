@@ -25,10 +25,19 @@ Admin = Annotated[AuthContext, Depends(require_role("admin"))]
 
 
 def _users_page(
-    request: Request, db: Db, ctx: AuthContext, error: str | None, promote: User | None = None
+    request: Request,
+    db: Db,
+    ctx: AuthContext,
+    error: str | None,
+    promote: User | None = None,
+    fe: tuple[str, str] | None = None,
+    add_form: dict[str, str] | None = None,
 ) -> Response:
     users = db.scalars(select(User).order_by(User.email)).all()
-    response = render(request, "users.html", ctx, users=users, error=error, promote=promote)
+    response = render(
+        request, "users.html", ctx, users=users, error=error, promote=promote, fe=fe,
+        add_form=add_form,
+    )  # fmt: skip
     if error:
         response.status_code = 400
     return response
@@ -62,7 +71,10 @@ def add_user(
         )
     except (UserExistsError, WeakPasswordError) as exc:
         db.rollback()
-        return _users_page(request, db, ctx, str(exc))
+        # The error under its own field; what was typed stays, except the password (D106).
+        field = "email" if isinstance(exc, UserExistsError) else "password"
+        kept = {"email": email, "display_name": display_name, "role": role}
+        return _users_page(request, db, ctx, str(exc), fe=(field, str(exc)), add_form=kept)
     db.commit()
     return RedirectResponse("/admin/users?done=user_added", status_code=303)
 

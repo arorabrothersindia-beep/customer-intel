@@ -135,7 +135,7 @@ def test_dashboard_insights_and_period() -> None:
     assert "1 customer with fit 60 or more has a briefing but no call yet." in page
     assert '<span class="kpi-label">Calls in 30 days</span>' in page
     assert 'href="/dashboard?days=30" aria-current="page"' in page
-    assert "Last 30 days" in page
+    assert "last 30 days" in page  # the spend chart, its scope named (D106)
     assert '<span class="kpi-label">Calls this week</span>' in client.get("/dashboard?days=12").text
 
 
@@ -332,7 +332,7 @@ def test_assigning_customers_scopes_the_queue_and_claims_on_first_call() -> None
     assert f"/customers/{third}/" in queue  # unassigned: anyone's to call
     assert f"/customers/{first}/" not in queue  # Priya's
     assert f"/customers/{first}/" in ravi.get("/queue?whose=all").text
-    assert '<option value="0">Any fit</option>' in queue  # a blank fit was a 422 on submit
+    assert '<option value="0">Fit: any</option>' in queue  # a blank fit was a 422 on submit
     assert ravi.get("/queue?segment=&fit=0&state=&whose=mine").status_code == 200
 
     post_call(ravi, third, outcome="voicemail")  # first call on an unassigned customer

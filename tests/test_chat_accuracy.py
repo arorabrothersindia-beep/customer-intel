@@ -225,7 +225,7 @@ def test_reps_rate_answers_and_the_quality_page_counts_them(cipher: PiiCipher) -
     assert stats.dropped.get("sensitive") == 1
     html = client.get("/admin/quality").text
     assert "Ask Culet answers" in html
-    assert "Sentences backed by checked facts" in html
+    assert "Sentences backed by verified facts" in html
 
 
 def _verified(text: str, field: str = "product") -> Any:

@@ -6,7 +6,7 @@
   <h1 class="display">Users</h1>
   <p class="lede">Reps read briefings and call. Leads also upload lists and review matches. Admins manage products, users and settings.</p>
 </header>
-{% if error %}{{ ui.notice(error, "error") }}{% endif %}
+{% if error and not fe %}{{ ui.notice(error, "error") }}{% endif %}
 {% if promote %}
 <div class="notice warning" role="alert" id="promote">{{ ui.icon("alert") }}
   <div><p>Make <b>{{ promote.display_name or promote.email }}</b> an admin? Admins can add and remove users and change roles, change products, settings and the budget, and erase customer data.</p>
@@ -73,13 +73,13 @@
   <form class="tile" method="post" action="/admin/users" data-busy="Adding…">
     {{ ui.csrf() }}
     <h2 class="subtitle u-mb-5"{{ help_tip("users.add") }}>Add a user</h2>
-    <label class="field"{{ help_tip("users.email") }}><span>Email</span><input id="email" name="email" type="email" required autocomplete="off"></label>
-    <label class="field"{{ help_tip("users.name") }}><span>Name <span class="muted">(optional)</span></span><input id="display_name" name="display_name" maxlength="120" autocomplete="off"></label>
+    <label class="field"{{ help_tip("users.email") }}><span>Email</span><input id="email" name="email" type="email" required autocomplete="off" value="{{ (add_form or {}).get('email', '') }}"{{ ui.invalid(fe, "email") }}>{{ ui.field_error(fe, "email") }}</label>
+    <label class="field"{{ help_tip("users.name") }}><span>Name <span class="muted">(optional)</span></span><input id="display_name" name="display_name" maxlength="120" autocomplete="off" value="{{ (add_form or {}).get('display_name', '') }}"></label>
     <label class="field"{{ help_tip("users.role") }}><span>Role</span>
-      <select id="role" name="role"><option value="rep">Sales rep</option><option value="lead">Sales lead</option><option value="admin">Admin</option></select></label>
+      {% set picked = (add_form or {}).get("role", "rep") %}<select id="role" name="role">{% for value, label in (("rep", "Sales rep"), ("lead", "Sales lead"), ("admin", "Admin")) %}<option value="{{ value }}"{% if value == picked %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label class="field"{{ help_tip("users.temp_password") }}><span>Temporary password</span>
-      <input id="password" name="password" type="password" minlength="12" autocomplete="new-password" required>
-      <span class="hint">At least 12 characters. Share it privately.</span></label>
+      <input id="password" name="password" type="password" minlength="12" autocomplete="new-password" required{{ ui.invalid(fe, "password", "password-hint") }}>{{ ui.field_error(fe, "password") }}
+      <span class="hint" id="password-hint">At least 12 characters. Share it privately.</span></label>
     <button class="btn u-w-full">Add user</button>
   </form>
 </div>

@@ -130,7 +130,7 @@
         <p class="pitch-opener" data-copy-line="{{ v.opener.text|greet(contact) }}">“{{ v.opener.text|greet(contact) }}”{{ refs(v.opener.refs) }}</p>{% endif %}
         {% if v.personal_points %}<p class="eyebrow{% if v.opener %} u-mt-5{% endif %}"{{ help_tip("report.only_for_them") }}>Only for them</p>
         <ul class="glance-points">{% for p in v.personal_points %}<li data-copy-line="{{ p.text|greet(contact) }}">{{ p.text|greet(contact) }}{{ refs(p.refs) }}</li>{% endfor %}</ul>{% endif %}
-        {% if v.erp_only %}<p class="glance-note small muted"{{ help_tip("report.erp_only") }}>{{ ui.badge("ERP-only brief", "orange") }} No website or social facts could be confirmed, so this pitch rests on your customer record alone. Ask the questions; do not assume.</p>{% endif %}
+        {% if v.erp_only %}<p class="glance-note small muted"{{ help_tip("report.erp_only") }}>{{ ui.badge("From your records only", "orange") }} No website or social facts could be confirmed, so this pitch rests on your customer record alone. Ask the questions; do not assume.</p>{% endif %}
       </section>
       {% endif %}
 

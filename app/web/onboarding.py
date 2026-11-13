@@ -60,7 +60,7 @@ def for_user(db: Session, ctx: AuthContext, cookies: Mapping[str, str]) -> Check
         _any(db, ResearchRun.id.is_not(None)),
     )  # fmt: skip
     review = Step(
-        "Decide a first review", "Keep or reject a website the machine was unsure of.",
+        "Check your first website in Review", "Keep or reject a website Culet was unsure of.",
         "/review/websites", _any(db, AuditLog.action.in_(DECIDED)),
     )  # fmt: skip
     called = _any(db, CallLog.user_id == ctx.user_id)
