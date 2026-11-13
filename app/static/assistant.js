@@ -20,7 +20,11 @@
   const lastId = () => list.lastElementChild?.dataset.msg || "";
   const pendingIds = () => Array.from(list.querySelectorAll("[data-status=pending], [data-status=working]"))
     .map((li) => li.dataset.msg).join(",");
-  const atBottom = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 160;
+  // On a wide screen the conversation scrolls in its own panel (D107); on a phone, the page does.
+  const scroller = document.querySelector(".chat-scroll");
+  const atBottom = () => (scroller && scroller.scrollHeight > scroller.clientHeight
+    ? scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 160
+    : window.innerHeight + window.scrollY >= document.body.scrollHeight - 160);
   const toBottom = () => document.getElementById("end")?.scrollIntoView({ block: "end" });
 
   function nodeFrom(html) {

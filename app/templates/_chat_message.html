@@ -5,6 +5,7 @@
 {% set b = m.body or {} %}
 {% set chosen = thread.customer_id is not none %}
 <li class="msg msg-{{ m.role }} msg-{{ m.kind }}{% if m.status in ('pending', 'working') %} is-pending{% endif %}" id="m-{{ m.id }}" data-msg="{{ m.id }}" data-status="{{ m.status }}">
+<span class="msg-role">{{ "You" if m.role == "user" else "Culet" }}</span>
 {% if m.role == "user" %}
   <div class="bubble">
     {% if m.kind == "lookup" %}
