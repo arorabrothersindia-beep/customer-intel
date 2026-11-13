@@ -2,7 +2,7 @@
 {% import "_ui.html" as ui with context %}
 {% from "_call_plan.html" import call_plan %}
 {% block title %}{{ (v.customer.company_name or "Customer")|name_case }} · Call{% endblock %}
-{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [("/customers/" ~ v.customer.id ~ "/report", (v.customer.company_name or "Customer")|name_case), (none, "Call", "phone")]) }}{% endblock %}
+{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [("/customers/" ~ v.customer.id ~ "/report", (v.customer.company_name or "Customer")|name_case), (none, "Call screen", "phone")]) }}{% endblock %}
 {% block content %}
 {% set c = v.customer %}
 {% set opp = v.opportunities[0] if v.opportunities else none %}
@@ -119,7 +119,7 @@
           <textarea id="call_note" name="note" maxlength="1000" rows="3" placeholder="What did they say? What should the next call cover?">{{ call_form.get("note", "") }}</textarea></label>
         </div>
         <button class="btn accent block"{{ help_tip("brief.save_call") }}>Save call</button>
-        <p class="tiny muted js-only kbd-line">Keys: 1 to 6 pick how it went, S saves, N and P change step.</p>
+        <p class="tiny muted js-only kbd-line">Keys: 1 to 6 pick how it went, then S saves; N and P change step. Turn them off in your account menu.</p>
       </form>
       {% endif %}
     </section>

@@ -86,7 +86,10 @@ def home(ctx: Auth) -> Response:
 
 def _lists_page(request: Request, db: Db, ctx: AuthContext, error: str | None) -> Response:
     """Customer lists, with research progress and the first-run checklist."""
-    batches = db.scalars(select(ImportBatch).order_by(ImportBatch.created_at.desc())).all()
+    # Uploads first, newest first; Ask Culet's chat lookups after them (D104).
+    batches = db.scalars(
+        select(ImportBatch).order_by(ImportBatch.is_chat, ImportBatch.created_at.desc())
+    ).all()
     progress: dict[uuid.UUID, tuple[int, int]] = {
         batch_id: (sum(n for s, n in by.items() if s in TERMINAL), sum(by.values()))
         for batch_id, by in customer_run_counts(db).items()

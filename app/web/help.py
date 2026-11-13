@@ -533,7 +533,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "customer_preview.start_call": (
         "Start call",
-        "Opens call mode, which walks you through the call step by step and lets you log the "
+        "Opens the call screen, which walks you through the call step by step and lets you log the "
         "outcome. Logging a call on an unassigned customer makes it yours.",
     ),
     "customer_preview.trade": (
@@ -557,8 +557,8 @@ HELP: dict[str, tuple[str, str]] = {
         "are read from Instagram, Facebook, YouTube and X. Personal profiles aren't allowed.",
     ),
     "customer_row_menu.call_brief": (
-        "Call brief",
-        "Opens call mode: the briefing one step at a time, with the contact details and a "
+        "Start call",
+        "Opens the call screen: the briefing one step at a time, with the contact details and a "
         "place to log the outcome.",
     ),
     "customer_row_menu.edit": (
@@ -577,7 +577,7 @@ HELP: dict[str, tuple[str, str]] = {
         "then updates the analysis and briefing. This adds research cost.",
     ),
     "customer_row_menu.rewrite": (
-        "Rewrite report",
+        "Rewrite briefing",
         "Writes the opportunities and pitch again from the facts already found, for example "
         "after your products change. No new searching; earlier versions are kept.",
     ),
@@ -613,13 +613,13 @@ HELP: dict[str, tuple[str, str]] = {
         "that need fixing, opted out or are in progress. Each one costs money.",
     ),
     "customer_table.bulk_rewrite": (
-        "Rewrite reports",
+        "Rewrite briefings",
         "Writes the briefing again for selected customers that have finished research, from "
         "the facts already found. No new searching.",
     ),
     "customer_table.call": (
         "Call",
-        "Opens call mode for this customer, step by step, where you log how the call went. "
+        "Opens the call screen for this customer, step by step, where you log how the call went. "
         "Logging a call on an unassigned customer makes it yours.",
     ),
     "customer_table.decide": (
@@ -715,7 +715,7 @@ HELP: dict[str, tuple[str, str]] = {
         "several to see customers with all of them; the numbers show how many.",
     ),
     "customer_table.view_report": (
-        "View report",
+        "View briefing",
         "Opens the full briefing, with every fact linked to its source.",
     ),
     "customer_table.views": (
@@ -854,7 +854,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     # feedback
     "feedback.open_report": (
-        "Open the report",
+        "Open the briefing",
         "Opens this customer's report, where the rated fact or flagged profile appears.",
     ),
     "feedback.remove": (
@@ -1013,7 +1013,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "privacy.erase_now": (
         "Erase now",
-        "Permanently deletes the customer, contact details, reports, facts, research, social "
+        "Permanently deletes the customer, contact details, briefings, facts, research, social "
         "profiles, posts, web pages, calls and feedback. Tick the box first.",
     ),
     "privacy.erased": (
@@ -1099,7 +1099,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "product_profile.save": (
         "Save as new version",
-        "Saves these details as the next version. Earlier versions, and reports made from "
+        "Saves these details as the next version. Earlier versions, and briefings made from "
         "them, stay as they were.",
     ),
     "product_profile.segments": (
@@ -1109,7 +1109,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "product_profile.version": (
         "Product versions",
-        "Each save makes a new version. New briefings use the latest one; reports already "
+        "Each save makes a new version. New briefings use the latest one; briefings already "
         "written keep the version they were made with.",
     ),
     # quality
@@ -1742,7 +1742,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "users.role": (
         "Role",
-        "Sales rep reads reports and briefings. Sales lead also uploads lists, runs research "
+        "Sales rep reads briefings and calls. Sales lead also uploads lists, runs research "
         "and reviews matches. Admin can do everything, including users and erasure.",
     ),
     "users.roles_table": (

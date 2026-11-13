@@ -5,7 +5,7 @@
 <header class="page-head queue-head intro">
   <div>
     <h1 class="display">Who to call next</h1>
-    <p class="lede">{% if queue.total %}{{ "{:,}".format(queue.total) }} briefing{{ "s" if queue.total != 1 }} ready, best fit first. Every point in a pitch links to the page it came from.{% elif queue.filters and queue.filters.active %}No briefing matches these filters.{% else %}Briefings appear here as customers are researched, best fit first.{% endif %}</p>
+    <p class="lede">{% if queue.total %}{{ "{:,}".format(queue.total) }} briefing{{ "s" if queue.total != 1 }} ready, best fit first. Every line of a call plan links to the page it came from.{% elif queue.filters and queue.filters.active %}No briefing matches these filters.{% else %}Briefings appear here as customers are researched, best fit first.{% endif %}</p>
   </div>
   {% if staff and queue.list_id %}<a class="btn quiet"{{ help_tip("queue.download_excel") }} href="/batch/{{ queue.list_id }}/export">{{ ui.icon("download") }}Download researched Excel</a>{% endif %}
 </header>
@@ -96,7 +96,7 @@
                 {% if c.website_status == "confirmed" and c.website_source == "search" and (c.website_confidence or 1) < 0.97 %}<span{{ help_tip("queue.check_website") }}>{{ ui.badge("Check website", "orange") }}</span>{% endif %}</span>
               {% set why = ui.fit_reasons(c.priority_parts) %}
               {% if why|trim %}<span class="why"{{ help_tip("queue.why") if loop.first else "" }}>{{ why }}</span>{% endif %}
-              <span class="meta-line"><span class="meta"{{ help_tip("queue.facts") if loop.first else "" }}>{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %}<span class="sep">, </span>{{ r.facts }} checked fact{{ "s" if r.facts != 1 }}{% else %}<span class="sep">, </span>from your record{% endif %}{% if not queue.list_id and queue.lists|length > 1 %}<span class="sep">, </span>{{ r.list_name }}{% endif %}</span>
+              <span class="meta-line"><span class="meta"{{ help_tip("queue.facts") if loop.first else "" }}>{{ (c.resolved_website or "no website found").replace("https://", "").replace("http://", "").rstrip("/") }}{% if r.facts %}<span class="sep">, </span>{{ r.facts }} checked fact{{ "s" if r.facts != 1 }}{% else %}<span class="sep">, </span>from your record{% endif %}{% if not queue.list_id and queue.uploads > 1 %}<span class="sep">, </span>{{ r.list_name }}{% endif %}</span>
               {% set lt = local_time(c) %}{% if lt %}<span class="meta when{{ ' open' if lt.open_now }}"{{ help_tip("queue.local_time") if loop.first else "" }}><i class="open-dot{{ ' on' if lt.open_now }}" aria-hidden="true"></i>{{ lt.clock }} there{% if not lt.open_now %}<span class="sep">, </span>opens {{ opens_for_team(lt) }}{% endif %}</span>{% endif %}</span>
               {{ last_call(r.last_call) }}
             </span>

@@ -10,7 +10,7 @@
   <aside class="assistant-side">
     <section class="card find-card" aria-labelledby="find-title">
       <h1 class="title u-mt-0" id="find-title">Ask Culet</h1>
-      <p class="small muted">Type anything you know about a customer. I'll find them, research them if they're new, and write your cold-call pitch.</p>
+      <p class="small muted">Type anything you know about a customer. I'll find them, research them if they're new, and write your call plan.</p>
       {% if error %}{{ ui.notice(error, "error") }}{% endif %}
       <form method="post" action="/assistant/lookup" class="find-form" data-busy="Looking them up…">
         {{ ui.csrf() }}
@@ -78,7 +78,7 @@
       <ol class="how-steps">
         <li><b>Find</b><span>Matches on any detail, even just a mobile number.</span></li>
         <li><b>Research</b><span>New customers are researched in a few minutes.</span></li>
-        <li><b>Pitch</b><span>Ask follow-ups: “make it shorter”, “what do they sell?”.</span></li>
+        <li><b>Call plan</b><span>Ask follow-ups: “make it shorter”, “what do they sell?”.</span></li>
       </ol>
     </div>
     {% endif %}

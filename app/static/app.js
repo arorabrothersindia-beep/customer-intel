@@ -492,9 +492,13 @@
     const fromHash = location.hash && document.getElementById(location.hash.slice(1));
     if (fromHash && fromHash.matches("[data-card]")) select(fromHash);
     document.addEventListener("keydown", (event) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (keysOff() || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.target.closest("input, textarea, select, [contenteditable]")) return;
       const key = event.key.toLowerCase();
+      // Keep and Reject decide: only from a review card or the page, never from a focused link
+      // or button, where the key was meant for something else (D104).
+      const onCard = event.target === document.body || event.target.matches("[data-card]");
+      if ((key === "a" || key === "r") && !onCard) return;
       const list = cards();
       const at = list.indexOf(current());
       if (key === "j") select(list[Math.min(at + 1, list.length - 1)]);
@@ -542,6 +546,27 @@
         return (x < y ? -1 : x > y ? 1 : 0) * (ascending ? 1 : -1);
       });
       body.append(...rows);
+    });
+  });
+
+  // Single-key shortcuts can be turned off for this browser (D104, WCAG 2.1.4): a stray key or
+  // speech input must not save a call or decide a review. The switch is in the account menu.
+  const KEYS_OFF = "culet:shortcuts-off";
+  const keysOff = () => { try { return window.localStorage.getItem(KEYS_OFF) === "1"; } catch { return false; } };
+  const keysLabel = (button) => {
+    const text = button.querySelector("[data-keys-toggle-label]") || button;
+    text.textContent = keysOff() ? "Turn on keyboard shortcuts" : "Turn off keyboard shortcuts";
+    button.setAttribute("aria-pressed", String(!keysOff()));
+  };
+  document.querySelectorAll("[data-keys-toggle]").forEach((button) => {
+    button.hidden = false;
+    keysLabel(button);
+    button.addEventListener("click", () => {
+      try {
+        if (keysOff()) window.localStorage.removeItem(KEYS_OFF);
+        else window.localStorage.setItem(KEYS_OFF, "1");
+      } catch { /* storage blocked: the shortcuts stay as they are */ }
+      document.querySelectorAll("[data-keys-toggle]").forEach(keysLabel);
     });
   });
 
@@ -595,14 +620,19 @@
   const callForm = document.querySelector("[data-call-form]");
   if (callForm) {
     document.addEventListener("keydown", (event) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (keysOff() || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.target.closest('input:not([type="radio"]), textarea, select, [contenteditable]')) return;
       const key = event.key.toLowerCase();
       const outcomes = callForm.querySelectorAll('input[name="outcome"]');
+      // S saves only from the page itself or an outcome, and only once one is picked (D104).
+      const onPage = event.target === document.body || event.target.matches('input[name="outcome"]');
       if (/^[1-9]$/.test(key) && outcomes[Number(key) - 1]) {
         outcomes[Number(key) - 1].checked = true;
         outcomes[Number(key) - 1].focus();
-      } else if (key === "s") callForm.requestSubmit();
+      } else if (key === "s") {
+        if (!onPage || !callForm.querySelector('input[name="outcome"]:checked')) return;
+        callForm.requestSubmit();
+      }
       else if (key === "n") document.querySelector("[data-key-next]")?.click();
       else if (key === "p") document.querySelector("[data-key-prev]")?.click();
       else return;
@@ -619,7 +649,7 @@
   const shortcuts = [
     ["Everywhere", [["Ctrl K", "Go to a customer, list, page or action"], ["?", "Show these shortcuts"],
       ["Esc", "Close a dialog, sheet or menu"]]],
-    ["Call screen", [["1 to 6", "Pick how the call went"], ["S", "Save the call"], ["N / P", "Next or previous step"]]],
+    ["Call screen", [["1 to 6", "Pick how the call went"], ["S", "Save the call, once you picked how it went"], ["N / P", "Next or previous step"]]],
     ["Review", [["J / K", "Next or previous item"], ["A", "Keep it"], ["R", "Reject it"]]],
     ["Briefing", [["Left / Right", "Move between tabs (when a tab has focus)"]]],
   ];

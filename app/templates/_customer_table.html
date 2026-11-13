@@ -137,7 +137,7 @@
         {% else %}<span class="faint small">Not started</span>{% endif %}
       </td>
       <td class="right c-actions u-nobreak">
-        {% if c.id in cp.reports %}<a class="btn small secondary" href="/customers/{{ c.id }}/report"{{ help_tip("customer_table.view_report") if first_row else "" }}>View report</a>
+        {% if c.id in cp.reports %}<a class="btn small secondary" href="/customers/{{ c.id }}/report"{{ help_tip("customer_table.view_report") if first_row else "" }}>View briefing</a>
         {% if not can_edit %}<a class="btn small quiet" href="/customers/{{ c.id }}/brief"{{ help_tip("customer_table.call") if first_row else "" }}>{{ ui.icon("phone") }}Call</a>{% endif %}
         {% elif run and run.status == "review" and can_edit %}<a class="btn small quiet" href="/review/websites"{{ help_tip("customer_table.decide") if first_row else "" }}>Decide</a>{% endif %}
         {% if can_edit %}
@@ -157,7 +157,7 @@
   <span class="small" data-bulk-count>Select customers to act on several at once.</span>
   <div class="row u-gap-2">
     <button class="btn small" form="bulk-form" name="action" value="research"{{ help_tip("customer_table.bulk_research") }}>{{ ui.icon("play") }}Research</button>
-    <button class="btn small quiet" form="bulk-form" name="action" value="rewrite"{{ help_tip("customer_table.bulk_rewrite") }}>{{ ui.icon("refresh") }}Rewrite reports</button>
+    <button class="btn small quiet" form="bulk-form" name="action" value="rewrite"{{ help_tip("customer_table.bulk_rewrite") }}>{{ ui.icon("refresh") }}Rewrite briefings</button>
     <button class="btn small quiet" form="bulk-form" name="action" value="export"{{ help_tip("customer_table.bulk_export") }}>{{ ui.icon("download") }}Export</button>
     <span class="assign-group"{{ help_tip("customer_table.bulk_assign") }}>
       <label class="visually-hidden" for="bulk-owner">Assign to</label>

@@ -6,7 +6,7 @@
 <header class="page-head intro">
   <h1 class="display">Customer lists</h1>
   {% if can_edit %}<p class="lede">Upload a spreadsheet of existing customers. The tool finds each one's website and social profiles, then writes a sales briefing you can trust, with every fact linked to its source.</p>
-  {% else %}<p class="lede">The customer lists your team has uploaded. Open one to see its customers and their briefings, or go to <a href="{{ home_for(auth.role) }}">reports ready to use</a>.</p>{% endif %}
+  {% else %}<p class="lede">The customer lists your team has uploaded. Open one to see its customers and their briefings, or go to <a href="/queue">the call queue</a>.</p>{% endif %}
 </header>
 
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
@@ -32,7 +32,7 @@
     <li class="{{ 'done' if researched else ('current' if step2 else '') }}">
       <span class="mark">{% if researched %}{{ ui.icon("check") }}{% else %}3{% endif %}</span>
       <h3>Start research</h3>
-      <p>Open the list, check the data and press Start. Reports appear as each customer finishes.</p>
+      <p>Open the list, check the data and press Start. Briefings appear as each customer finishes.</p>
     </li>
   </ol>
 </section>
@@ -64,7 +64,7 @@
         <span class="muted" style="font-size: var(--text-3xl)">{{ ui.icon("sheet") }}</span>
         <span class="grow">
           <span class="primary truncate u-block">{{ b.file_name }}</span>
-          <span class="small muted">{{ b.row_count }} row{{ "s" if b.row_count != 1 }}<span class="sep">, </span>uploaded {{ ui.when(b.created_at, time=false) }}{% if people.get(b.uploaded_by) %} by {{ people[b.uploaded_by] }}{% endif %}{% if reports.get(b.id) %}<span class="sep">, </span>{{ reports[b.id] }} report{{ "s" if reports[b.id] != 1 }}{% endif %}</span>
+          <span class="small muted">{{ b.row_count }} {{ "customer" if b.is_chat else "row" }}{{ "s" if b.row_count != 1 }}<span class="sep">, </span>{% if b.is_chat %}added from Ask Culet{% else %}uploaded {{ ui.when(b.created_at, time=false) }}{% if people.get(b.uploaded_by) %} by {{ people[b.uploaded_by] }}{% endif %}{% endif %}{% if reports.get(b.id) %}<span class="sep">, </span>{{ reports[b.id] }} briefing{{ "s" if reports[b.id] != 1 }}{% endif %}</span>
         </span>
         {% if total %}
         <span class="hide-sm" style="width:140px"{{ help_tip("batches.progress") if loop.first else "" }}>

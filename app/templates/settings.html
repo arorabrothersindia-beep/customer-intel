@@ -112,7 +112,7 @@
       {% endfor %}
       <li>
         <span class="primary" style="min-width:110px">Analysis</span>
-        <label class="check grow"{{ help_tip("settings.llm_enabled") }}><input type="checkbox" class="switch" name="llm_enabled" {% if s.llm_enabled %}checked{% endif %}> Language model writes facts, summary and pitch</label>
+        <label class="check grow"{{ help_tip("settings.llm_enabled") }}><input type="checkbox" class="switch" name="llm_enabled" {% if s.llm_enabled %}checked{% endif %}> Language model writes facts, summary and call plan</label>
       </li>
     </ul>
   </section>
@@ -121,7 +121,7 @@
     <div class="section-head"><h2 id="ret-title" class="title"{{ help_tip("settings.retention") }}>Keep data for</h2></div>
     <div class="tile">
       <div class="grid-3">
-        <label class="field u-m-0"{{ help_tip("settings.report_days") }}><span>Reports and facts</span><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric"><span class="hint">days</span></label>
+        <label class="field u-m-0"{{ help_tip("settings.report_days") }}><span>Briefings and facts</span><input id="rd" name="report_days" value="{{ s.retention.report_days }}" inputmode="numeric"><span class="hint">days</span></label>
         <label class="field u-m-0"{{ help_tip("settings.post_days") }}><span>Social posts</span><input id="pd" name="post_days" value="{{ s.retention.post_days }}" inputmode="numeric"><span class="hint">days</span></label>
         <label class="field u-m-0"{{ help_tip("settings.page_text_days") }}><span>Website text</span><input id="td" name="page_text_days" value="{{ s.retention.page_text_days }}" inputmode="numeric"><span class="hint">days</span></label>
       </div>

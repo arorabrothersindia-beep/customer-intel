@@ -2,10 +2,10 @@
 {% if run and run.status in ("failed", "cancelled") and c.status == "ready" %}
 <form method="post" action="/customers/bulk">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ bulk_next }}"><input type="hidden" name="customer_ids" value="{{ c.id }}"><button name="action" value="research"{{ help_tip("customer_row_menu.try_again") if first_row else "" }}>{{ ui.icon("refresh") }}Try again</button></form>
 {% endif %}
-{% if c.id in cp.reports %}<a href="/customers/{{ c.id }}/brief"{{ help_tip("customer_row_menu.call_brief") if first_row else "" }}>{{ ui.icon("message") }}Call brief</a>{% endif %}
+{% if c.id in cp.reports %}<a href="/customers/{{ c.id }}/brief"{{ help_tip("customer_row_menu.call_brief") if first_row else "" }}>{{ ui.icon("message") }}Start call</a>{% endif %}
 <a href="/customers/{{ c.id }}/edit?next={{ (bulk_next.split('#')[0] ~ '#row-' ~ c.id)|urlencode }}"{{ help_tip("customer_row_menu.edit") if first_row else "" }}>{{ ui.icon("doc") }}Edit details</a>
 {% if c.id in cp.reports and run and run.status not in ("queued", "running") %}
-<form method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button{{ help_tip("customer_row_menu.rewrite") if first_row else "" }}>{{ ui.icon("refresh") }}Rewrite report (creates version {{ cp.reports[c.id] + 1 }})</button></form>
+<form method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button{{ help_tip("customer_row_menu.rewrite") if first_row else "" }}>{{ ui.icon("refresh") }}Rewrite briefing (creates version {{ cp.reports[c.id] + 1 }})</button></form>
 {% endif %}
 {% if cp.profiles.get(c.id) and run and run.status not in ("queued", "running") %}
 <form method="post" action="/customers/{{ c.id }}/refresh-social">{{ ui.csrf() }}<button{{ help_tip("customer_row_menu.refresh_social") if first_row else "" }}>{{ ui.icon("refresh") }}Fetch new social posts</button></form>

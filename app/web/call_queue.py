@@ -108,6 +108,7 @@ class CallQueue:
     filters: QueueFilters = field(default_factory=QueueFilters)
     segments: list[str] = field(default_factory=list[str])
     states: list[str] = field(default_factory=list[str])
+    uploads: int = 0  # uploaded lists with briefings, not counting Ask Culet's (D104)
 
     @property
     def ref(self) -> QueueRef:
@@ -284,6 +285,8 @@ def load_queue(
         lists=[(bid, name) for bid, name in names.items() if bid in with_reports], link=link,
     )  # fmt: skip
     _count_facts(db, result.rows)
+    chat = set(db.scalars(select(ImportBatch.id).where(ImportBatch.is_chat.is_(True))))
+    result.uploads = len(with_reports - chat)
     result.show_all = show_all
     result.filters = f
     result.segments = sorted(
@@ -385,10 +388,11 @@ def _count_facts(db: Session, rows: Sequence[QueueRow]) -> None:
 
 
 def latest_list_progress(db: Session) -> ListProgress | None:
-    """How the newest imported list stands: briefings ready, waiting for review, the rest."""
+    """How the newest uploaded list stands: briefings ready, waiting for review, the rest. Ask
+    Culet's chat-lookups list is not an upload and never counts as the latest (D104)."""
     batch = db.scalar(
         select(ImportBatch)
-        .where(ImportBatch.status == "imported")
+        .where(ImportBatch.status == "imported", ImportBatch.is_chat.is_(False))
         .order_by(ImportBatch.created_at.desc())
         .limit(1)
     )

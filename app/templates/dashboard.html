@@ -38,7 +38,7 @@
   <a class="kpi tone-peridot"{{ help_tip("dashboard.kpi_calls") }} href="/queue">
     <span class="kpi-head"><span class="kpi-icon tone-peridot" aria-hidden="true">{{ ui.icon("check-circle") }}</span><span class="kpi-label">Calls {{ when }}</span></span>
     <b class="kpi-value">{{ calls_n }}</b>
-    <span class="kpi-note">{% if calls_n %}{{ cw.get("reached", 0) + cw.get("meeting", 0) }} spoke with them<span class="sep">, </span>{{ cw.get("meeting", 0) }} meeting{{ "s" if cw.get("meeting", 0) != 1 }}{% else %}Log outcomes in call mode{% endif %}</span>
+    <span class="kpi-note">{% if calls_n %}{{ cw.get("reached", 0) + cw.get("meeting", 0) }} spoke with them<span class="sep">, </span>{{ cw.get("meeting", 0) }} meeting{{ "s" if cw.get("meeting", 0) != 1 }}{% else %}Log outcomes on the call screen{% endif %}</span>
   </a>
   <a class="kpi tone-sapphire"{{ help_tip("dashboard.kpi_waiting") }} href="/review/websites">
     <span class="kpi-head"><span class="kpi-icon tone-sapphire" aria-hidden="true">{{ ui.icon("inbox") }}</span><span class="kpi-label">Waiting on you</span></span>
@@ -75,7 +75,7 @@
          {% if l.running %}data-progress-url="/batches/{{ l.batch.id }}/progress" data-finished="{{ l.ready + l.review + l.other }}"{% endif %}>
   <div class="dash-card-head">
     <h2 class="subtitle" id="overview-title"{{ help_tip("dashboard.overview") }}><span class="head-tile tone-sapphire" aria-hidden="true">{{ ui.icon("pulse") }}</span>Research overview</h2>
-    <a class="small" href="/batches/{{ l.batch.id }}">{{ l.batch.file_name }}<span class="sep">, </span>uploaded {{ ui.when(l.batch.created_at, time=false) }}</a>
+    <a class="small" href="/batches/{{ l.batch.id }}">Latest list: {{ l.batch.file_name }}<span class="sep">, </span>uploaded {{ ui.when(l.batch.created_at, time=false) }}</a>
   </div>
   <div class="dash-overview-grid">
     <div{{ help_tip("dashboard.overview_briefings") }}>

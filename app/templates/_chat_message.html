@@ -94,7 +94,7 @@
   </div>
 {% elif m.kind == "pitch" %}
   <div class="card chat-card pitch-chat"{{ help_tip("assistant.pitch") }}>
-    <p class="eyebrow">Your cold-call pitch</p>
+    <p class="eyebrow">Your call plan</p>
     {% if b.opener %}<p class="pitch-opener" data-copy-line="{{ b.opener|greet }}">“{{ b.opener|greet }}”</p>{% endif %}
     {% if b.personal_points %}<p class="eyebrow u-mt-4">Only for them</p>
     <ul class="glance-points">{% for p in b.personal_points %}<li data-copy-line="{{ p|greet }}">{{ p|greet }}</li>{% endfor %}</ul>{% endif %}

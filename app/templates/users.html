@@ -4,7 +4,7 @@
 {% block content %}
 <header class="page-head intro">
   <h1 class="display">Users</h1>
-  <p class="lede">Reps read reports. Leads also upload lists and review matches. Admins manage products, users and settings.</p>
+  <p class="lede">Reps read briefings and call. Leads also upload lists and review matches. Admins manage products, users and settings.</p>
 </header>
 {% if error %}{{ ui.notice(error, "error") }}{% endif %}
 {% if promote %}
@@ -55,7 +55,7 @@
               </select>
               <button class="btn small secondary">Change</button>
             </div>
-            <p class="tiny muted u-mt-2 u-mb-0 u-mx-0">Rep: reads reports. Lead: also uploads, researches and reviews. Admin: everything, including users and erasure.</p>
+            <p class="tiny muted u-mt-2 u-mb-0 u-mx-0">Rep: reads briefings and calls. Lead: also uploads, researches and reviews. Admin: everything, including users and erasure.</p>
           </form>
           <hr>
           <form method="post" action="/admin/users/{{ u.id }}/active" {% if u.active %}data-confirm="Deactivate {{ u.email }}? They are signed out at once."{% endif %}>
@@ -96,7 +96,7 @@
           ("Download a report as PDF or Word, rate facts", true, true),
           ("Upload lists, check columns, start and pause research", false, true),
           ("Review websites and profiles, fix details, merge duplicates", false, true),
-          ("Rewrite reports, bulk actions, export a list", false, true),
+          ("Rewrite briefings, bulk actions, export a list", false, true),
           ("Products, users and roles, settings and budget", false, false),
           ("Opt-outs, erasure and data export", false, false),
       ) %}
