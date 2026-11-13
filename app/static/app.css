@@ -63,7 +63,7 @@
      tile or chip, the ink is text on that tint (AA). Status colours stay green, amber, red. */
   --sapphire: #2340b0;  --sapphire-tint: #e4eafc; --sapphire-ink: #1b3290;
   --emerald: #11865f;   --emerald-tint: #dff3ea;  --emerald-ink: #0b6046;
-  --amethyst: #7b45c8;  --amethyst-tint: #eee6fb; --amethyst-ink: #5b2e9e;
+  --peridot: #5f7d0c;   --peridot-tint: #edf4d9;  --peridot-ink: #41570a;  /* not violet (D102) */
   --aqua: #1a8a96;      --aqua-tint: #ddf3f5;     --aqua-ink: #0e5f69;
   --ruby: #b8235a;      --ruby-tint: #fbe4ee;     --ruby-ink: #9a1b4a;
   --topaz: #b07709;     --topaz-tint: #fcefd6;    --topaz-ink: #7a4e05;
@@ -368,6 +368,14 @@ details.menu > summary::-webkit-details-marker { display: none; }
 }
 .btn:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-ink); text-decoration: none; }
 .btn:active { background: var(--accent-press); border-color: var(--accent-press); }
+/* Press feedback (D102): a control dips while it is pressed. The `scale` property, not
+   `transform`, so it never fights a hover lift or a tilt; nothing moves under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.btn, .iconbtn, .chip, .chip-link, .view-chip, .url-pill, .segmented a, .filter-tabs a,
+      .preview-btn, .review-card .candidate, .menu-panel a, .menu-panel button):active:not(:disabled) {
+    scale: 0.97;
+  }
+}
 .btn.large { min-height: 44px; padding: 12px 20px; font-size: var(--text-sm); }
 .btn.small { min-height: var(--control-h-sm); padding: 4px 12px; font-size: var(--text-xs); border-radius: 8px; }
 .btn.accent { background: var(--accent); border-color: var(--accent); }
@@ -840,7 +848,7 @@ kbd { font: var(--text-xs)/1 var(--mono); padding: 2px 4px; border: 1px solid va
 /* Jewel tones (D94): a class sets the three shades; the rules below decide where they show. */
 .tone-sapphire { --tone: var(--sapphire); --tone-tint: var(--sapphire-tint); --tone-ink: var(--sapphire-ink); }
 .tone-emerald { --tone: var(--emerald); --tone-tint: var(--emerald-tint); --tone-ink: var(--emerald-ink); }
-.tone-amethyst { --tone: var(--amethyst); --tone-tint: var(--amethyst-tint); --tone-ink: var(--amethyst-ink); }
+.tone-peridot { --tone: var(--peridot); --tone-tint: var(--peridot-tint); --tone-ink: var(--peridot-ink); }
 .tone-aqua { --tone: var(--aqua); --tone-tint: var(--aqua-tint); --tone-ink: var(--aqua-ink); }
 .tone-ruby { --tone: var(--ruby); --tone-tint: var(--ruby-tint); --tone-ink: var(--ruby-ink); }
 .tone-topaz { --tone: var(--topaz); --tone-tint: var(--topaz-tint); --tone-ink: var(--topaz-ink); }
@@ -947,8 +955,11 @@ table.customers td.col-list a:hover { color: var(--accent-ink); }
 .board .col h2 .count { margin-left: auto; color: var(--ink-3); font-weight: 500; }
 .board .col h2 .swatch { width: 8px; height: 8px; border-radius: 50%; }
 .kcard { display: block; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px;
-         color: var(--ink); transition: border-color var(--dur) var(--ease); }
+         color: var(--ink); transition: border-color var(--dur) var(--ease), translate var(--dur) var(--ease); }
 a.kcard:hover { border-color: var(--border-strong); text-decoration: none; color: var(--ink); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  a.kcard:hover { translate: 0 -2px; }  /* a linked card lifts (D102) */
+}
 .kcard .top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .kcard .score { margin: 0; font: 600 var(--text-md)/1.2 var(--font); color: var(--ink);  font-variant-numeric: tabular-nums; }
 .kcard .meta { display: block; margin-top: 4px; font-size: var(--text-xs); color: var(--ink-3); }
@@ -1122,7 +1133,7 @@ table.data .cname { display: block; font-weight: 600; }
 a.step-arrow:hover { background: var(--ink-hover); color: var(--on-ink); text-decoration: none; }
 a.step-arrow.next:hover { background: var(--accent-hover); }
 a.step-arrow:active { transform: scale(0.92); }
-span.step-arrow { background: var(--selected); color: var(--ink-4); }
+span.step-arrow, a.step-arrow[aria-disabled="true"] { background: var(--selected); color: var(--ink-4); pointer-events: none; }
 .step-arrow .icon { font-size: var(--text-lg); }
 .step-dot { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 14px; height: 14px; padding: 0;
   border-radius: 999px; background: var(--border-strong); color: transparent; font-size: 0; overflow: hidden; white-space: nowrap;
@@ -1407,6 +1418,16 @@ main:has(.dash-hero) { background: var(--canvas-glow); }
   .iconbtn { width: 44px; height: 44px; }
   .fact .rate > summary, .textlink { min-height: 44px; align-items: center; }
   table.data td.pick input, table.data th.pick input, .check input { width: 22px; height: 22px; }
+  /* What the rules above missed (D102, measured at 375px with touch): text controls grow to
+     44px; small marks keep their look and get an invisible 44px tap area around them. */
+  .url-pill, .review-card .candidate, details.disclosure > summary { min-height: 44px; }
+  a.u-block, li > a.grow, .dash-card-head > a { display: flex; align-items: center; min-height: 44px; }
+  p.legend a { display: inline-flex; align-items: center; min-height: 44px; }
+  .preview-btn, .task-count, .step-dot, .step-arrow { position: relative; }
+  .preview-btn::after, .task-count::after, .step-dot::after, .step-arrow::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px);
+    height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
 }
 
 /* ---------- Call outcome (call mode) ---------- */
@@ -2020,3 +2041,22 @@ table.customers.compact .sub { display: none; }
 .plan-card > summary { display: flex; gap: 8px; align-items: center; cursor: pointer; list-style: none; }
 .plan-card > summary::-webkit-details-marker { display: none; }
 .plan-card[open] > summary svg { transform: rotate(90deg); }
+
+/* Touch screens, last in the file so these win over the rules above them (D102). */
+@media (pointer: coarse) {
+  .chip-link, .trade-chip, .view-chip, .assign-group .small-input { min-height: 44px; }
+}
+
+/* Call screen on a phone (D103): the contact first, then the steps, then how the call went;
+   the other cards after. The side column's cards join the page's own order. */
+@media (max-width: 860px) {
+  .with-side.call { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .with-side.call > .side { display: contents; }
+  .with-side.call .brief-contact { order: 1; }
+  .with-side.call > .main { order: 2; flex-basis: auto; }
+  .with-side.call .call-outcome { order: 3; }
+  .with-side.call > .side > :not(.brief-contact):not(.call-outcome) { order: 4; }
+  /* Nothing ends up under the floating Previous / Next bar. */
+  html:has(.brief-nav:not(.static)) { scroll-padding-bottom: 96px; }
+  main:has(> .brief-nav:not(.static)), .content:has(.brief-nav:not(.static)) { padding-bottom: 24px; }
+}

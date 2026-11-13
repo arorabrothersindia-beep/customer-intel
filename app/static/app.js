@@ -545,6 +545,51 @@
     });
   });
 
+  // Call steps switch in place (D103): all four are on the page, so the contact shown, the
+  // outcome picked and the note typed stay for the whole call. The links still work without JS.
+  const stepPill = document.querySelector("[data-call-steps]");
+  if (stepPill) {
+    const panels = Array.from(document.querySelectorAll("[data-step-panel]"));
+    const dots = Array.from(stepPill.querySelectorAll("[data-step]"));
+    const prev = stepPill.querySelector("[data-key-prev]");
+    const next = stepPill.querySelector("[data-key-next]");
+    const urlFor = (n) => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("step", String(n));
+      url.searchParams.delete("done");
+      url.searchParams.delete("undo");
+      url.hash = "";
+      return url;
+    };
+    const showStep = (n) => {
+      panels.forEach((p) => { p.hidden = Number(p.dataset.stepPanel) !== n; });
+      dots.forEach((d) => {
+        const at = Number(d.dataset.step);
+        d.classList.toggle("done", at < n);
+        if (at === n) d.setAttribute("aria-current", "step");
+        else d.removeAttribute("aria-current");
+      });
+      [[prev, n - 1], [next, n + 1]].forEach(([arrow, to]) => {
+        const off = to < 1 || to > panels.length;
+        arrow.dataset.go = String(to);
+        if (off) { arrow.setAttribute("aria-disabled", "true"); arrow.setAttribute("tabindex", "-1"); }
+        else {
+          arrow.removeAttribute("aria-disabled"); arrow.removeAttribute("tabindex");
+          arrow.href = urlFor(to).pathname + urlFor(to).search;
+        }
+      });
+      document.querySelectorAll('input[name="step"]').forEach((input) => { input.value = String(n); });
+      window.history.replaceState(null, "", urlFor(n));
+    };
+    stepPill.addEventListener("click", (event) => {
+      const link = event.target.closest("a[data-step], a[data-go]");
+      if (!link) return;
+      event.preventDefault();
+      if (link.getAttribute("aria-disabled") === "true") return;
+      showStep(Number(link.dataset.step || link.dataset.go));
+    });
+  }
+
   // Call mode keys (D72): 1 to 6 pick how the call went, S saves, N and P change step. Keys are
   // ignored while typing, as in Review.
   const callForm = document.querySelector("[data-call-form]");

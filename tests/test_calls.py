@@ -110,17 +110,17 @@ def test_a_logged_call_leaves_the_queue_until_due_and_follow_ups_come_first() ->
     saved = post_call(rep, first, outcome="voicemail", note="Ask for Priya, buyer for melee")
     assert saved.headers["location"].startswith("/queue?done=call_logged&undo=/calls/")
     queue = rep.get("/queue").text
-    assert f"/customers/{first}/report" not in queue  # resting for 3 days
+    assert f"/customers/{first}/brief" not in queue  # resting for 3 days
     assert "1 customer called recently is hidden until due again" in queue
     everyone = rep.get("/queue?all=1").text
-    assert f"/customers/{first}/report" in everyone
+    assert f"/customers/{first}/brief" in everyone
     assert "left a voicemail" in everyone
     assert "Ask for Priya" in everyone
 
     post_call(rep, second, outcome="call_back", follow_up_on=today().isoformat())
     queue = rep.get("/queue").text
     assert "Follow-ups due" in queue
-    assert queue.index(f"/customers/{second}/brief") < queue.index(f"/customers/{third}/report")
+    assert queue.index(f"/customers/{second}/brief") < queue.index(f"/customers/{third}/brief")
     assert queue.count(f"/customers/{second}/") == 1  # only in the follow-ups, not twice
 
     bad = post_call(rep, third, outcome="call_back")
@@ -188,11 +188,11 @@ def test_a_call_logged_by_mistake_is_undone_from_the_toast() -> None:
     undo = re.search(r'<form method="post" action="(/calls/[0-9a-f-]{36}/delete)">', page)
     assert undo
     assert '<input type="hidden" name="next" value="/queue">' in page  # back to the queue
-    assert f"/customers/{first}/report" not in rep.get("/queue").text  # resting after the call
+    assert f"/customers/{first}/brief" not in rep.get("/queue").text  # resting after the call
 
     gone = rep.post(undo.group(1), data={"csrf_token": _csrf(rep, "/queue"), "next": "/queue"})
     assert gone.headers["location"] == "/queue?done=call_removed"
-    assert f"/customers/{first}/report" in rep.get("/queue").text  # due again
+    assert f"/customers/{first}/brief" in rep.get("/queue").text  # due again
     # A toast never offers Undo for a route outside the allowlist.
     assert "toast-undo" not in rep.get("/queue?done=call_logged&undo=/admin/users").text
 
@@ -217,7 +217,7 @@ def test_an_opted_out_customer_is_never_offered_for_a_call() -> None:
 
     queue = rep.get("/queue?all=1").text
     assert f"/customers/{opted_out}/" not in queue  # neither a row nor a follow-up
-    assert f"/customers/{kept}/report" in queue
+    assert f"/customers/{kept}/brief" in queue
     for path in (f"/customers/{opted_out}/brief", f"/customers/{opted_out}/contact"):
         refused = rep.post(path, data={"csrf_token": token})
         assert refused.status_code == 403, path

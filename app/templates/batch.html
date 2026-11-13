@@ -34,7 +34,7 @@
 
 <ol class="steps-strip" aria-label="Where this list stands">
   <li class="done"{{ help_tip("batch.step_uploaded") }}><span class="dot">{{ ui.icon("check") }}</span><span><b>Uploaded</b><span class="sub">{{ "{:,}".format(batch.row_count) }} rows{% if rejected %}, {{ rejected|length }} not imported{% endif %}</span></span></li>
-  <li class="{{ 'attention' if needs_fix or duplicates_total else 'done' }}"{{ help_tip("batch.step_checked") }}><span class="dot">{% if needs_fix or duplicates_total %}!{% else %}{{ ui.icon("check") }}{% endif %}</span>
+  <li class="{{ 'attention' if needs_fix or duplicates_total else 'done' }}"{{ help_tip("batch.step_checked") }}><span class="dot">{% if needs_fix or duplicates_total %}{{ ui.icon("alert") }}{% else %}{{ ui.icon("check") }}{% endif %}</span>
     <span><b>Data checked</b><span class="sub">{% if needs_fix %}<a href="#attention">{{ needs_fix }} need{{ "s" if needs_fix == 1 }} fixing</a>{% elif duplicates_total %}<a href="#attention">{{ duplicates_total }} possible duplicate{{ "s" if duplicates_total != 1 }}</a>{% elif avg_score is not none %}Average quality {{ avg_score }} of 100{% else %}Nothing to fix{% endif %}</span></span></li>
   {% set all_done = finished.total and finished.n == finished.total %}
   <li class="{{ 'done' if all_done else ('current' if finished.total else '') }}"{{ help_tip("batch.step_researched") }}><span class="dot">{% if all_done %}{{ ui.icon("check") }}{% else %}3{% endif %}</span>

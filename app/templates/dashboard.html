@@ -35,8 +35,8 @@
     {% else %}<span class="kpi-note">Briefings written</span>{% endif %}
   </div>
   {% set cw = d.calls_recent %}{% set calls_n = cw.values()|sum %}
-  <a class="kpi tone-amethyst"{{ help_tip("dashboard.kpi_calls") }} href="/queue">
-    <span class="kpi-head"><span class="kpi-icon tone-amethyst" aria-hidden="true">{{ ui.icon("check-circle") }}</span><span class="kpi-label">Calls {{ when }}</span></span>
+  <a class="kpi tone-peridot"{{ help_tip("dashboard.kpi_calls") }} href="/queue">
+    <span class="kpi-head"><span class="kpi-icon tone-peridot" aria-hidden="true">{{ ui.icon("check-circle") }}</span><span class="kpi-label">Calls {{ when }}</span></span>
     <b class="kpi-value">{{ calls_n }}</b>
     <span class="kpi-note">{% if calls_n %}{{ cw.get("reached", 0) + cw.get("meeting", 0) }} spoke with them<span class="sep">, </span>{{ cw.get("meeting", 0) }} meeting{{ "s" if cw.get("meeting", 0) != 1 }}{% else %}Log outcomes in call mode{% endif %}</span>
   </a>
@@ -132,7 +132,7 @@
     </ul>
   </section>
   <section class="card" aria-labelledby="activity-title">
-    <div class="dash-card-head"><h2 class="subtitle" id="activity-title"{{ help_tip("dashboard.activity") }}><span class="head-tile tone-amethyst" aria-hidden="true">{{ ui.icon("refresh") }}</span>Recent activity</h2></div>
+    <div class="dash-card-head"><h2 class="subtitle" id="activity-title"{{ help_tip("dashboard.activity") }}><span class="head-tile tone-peridot" aria-hidden="true">{{ ui.icon("refresh") }}</span>Recent activity</h2></div>
     {% if d.activity %}
     <ol class="activity">
       {% for a in d.activity %}

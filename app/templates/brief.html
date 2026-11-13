@@ -15,9 +15,12 @@
 {% set close = v.close or (script[-1] if script|length > 1 else none) %}
 {% set steps = ("Open", "Talking points", "Ask", "Close") %}
 {% set here = "/customers/" ~ c.id ~ "/brief" %}
+{# From the queue: links and forms carry it, so Previous, Next and Save call follow it (D103). #}
+{% set qs = ("&" ~ ref_q) if ref_q else "" %}
+{% set here_q = here ~ (("?" ~ ref_q) if ref_q else "") %}
 
 <header class="call-head intro">
-  <p class="crumbs u-mt-0 u-mb-2 u-mx-0"><a href="/customers/{{ c.id }}/report"{{ help_tip("brief.full_briefing") }}>{{ ui.icon("chevron-left") }}Full briefing</a>{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }} with reports{% endif %}</p>
+  <p class="crumbs u-mt-0 u-mb-2 u-mx-0"><a href="/customers/{{ c.id }}/report"{{ help_tip("brief.full_briefing") }}>{{ ui.icon("chevron-left") }}Full briefing</a>{% if from_queue %}<span class="sep">, </span>{% if around.position %}{{ around.position }} of {{ around.total }} in your queue{% else %}{{ around.total }} in your queue{% endif %}{% elif around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }} briefings in this list{% endif %}</p>
   <div class="title-row">
     <h1 class="display">{{ (c.company_name or "Customer")|name_case }}</h1>
     {% if c.priority_score is not none %}<span{{ help_tip("brief.fit") }}>{{ ui.badge("Fit " ~ c.priority_score, "blue") }}</span>{% endif %}
@@ -30,46 +33,43 @@
 </header>
 
 <div class="with-side call">
-  <section class="main" aria-labelledby="step-title">
-    <nav class="step-pill"{{ help_tip("brief.steps") }} aria-label="Steps of the call">
-      {% if step > 1 %}<a class="step-arrow" href="{{ here }}?step={{ step - 1 }}" data-key-prev aria-label="Back to {{ steps[step - 2]|lower }}" title="{{ steps[step - 2] }}">{{ ui.icon("chevron-left") }}</a>
-      {% else %}<span class="step-arrow" aria-hidden="true">{{ ui.icon("chevron-left") }}</span>{% endif %}
+  <section class="main" aria-label="Steps of the call">
+    {# All four steps are on the page; the links switch between them without a reload, so the
+       contact shown and the outcome picked stay for the whole call (D103). #}
+    <nav class="step-pill"{{ help_tip("brief.steps") }} aria-label="Steps of the call" data-call-steps>
+      <a class="step-arrow" href="{{ here }}?step={{ [step - 1, 1]|max }}{{ qs }}" data-key-prev data-go="{{ step - 1 }}" aria-label="Previous step" title="Previous step"{% if step == 1 %} aria-disabled="true" tabindex="-1"{% endif %}>{{ ui.icon("chevron-left") }}</a>
       <ol>{% for s in steps %}
-        <li><a class="step-dot{{ ' done' if loop.index < step }}" href="{{ here }}?step={{ loop.index }}" title="{{ s }}"{% if loop.index == step %} aria-current="step"{% endif %}><span class="step-n">{{ loop.index }}</span><span class="step-name">{{ s }}</span></a></li>
+        <li><a class="step-dot{{ ' done' if loop.index < step }}" href="{{ here }}?step={{ loop.index }}{{ qs }}" data-step="{{ loop.index }}" title="{{ s }}"{% if loop.index == step %} aria-current="step"{% endif %}><span class="step-n">{{ loop.index }}</span><span class="step-name">{{ s }}</span></a></li>
       {% endfor %}</ol>
-      {% if step < 4 %}<a class="step-arrow next" href="{{ here }}?step={{ step + 1 }}" data-key-next aria-label="Next: {{ steps[step]|lower }}" title="{{ steps[step] }}">{{ ui.icon("chevron-right") }}</a>
-      {% else %}<span class="step-arrow" aria-hidden="true">{{ ui.icon("chevron-right") }}</span>{% endif %}
+      <a class="step-arrow next" href="{{ here }}?step={{ [step + 1, 4]|min }}{{ qs }}" data-key-next data-go="{{ step + 1 }}" aria-label="Next step" title="Next step"{% if step == 4 %} aria-disabled="true" tabindex="-1"{% endif %}>{{ ui.icon("chevron-right") }}</a>
     </nav>
 
-    <div class="card say">
-      <h2 id="step-title" class="eyebrow">{{ ("Say this", "Talking points", "Ask", "Close")[step - 1] }}</h2>
-      {% if step == 1 %}
-        {% if v.opener %}<p class="say-text" data-copy-line="{{ v.opener.text }}">“{{ v.opener.text }}”</p>
-        {% elif script %}<p class="say-text" data-copy-line="{{ script[0].text }}">“{{ script[0].text }}”</p>
-        {% else %}<p class="muted">No opener could be backed by checked facts. Introduce yourself and ask how they buy today.</p>{% endif %}
-        {% if v.opener %}<p class="small muted u-mt-5 u-mb-0 u-mx-0">Based on {{ v.opener.refs|length }} checked fact{{ "s" if v.opener.refs|length != 1 }}. Every line links to its source in the full briefing.</p>{% endif %}
-      {% elif step == 2 %}
-        {% set all_points = v.talking_points + v.personal_points %}
-        {% if all_points %}
-        <div class="ticks">{% for p in all_points %}<label class="check" data-copy-line="{{ p.text }}"><input type="checkbox"><span>{{ p.text }}</span></label>{% endfor %}</div>
-        <p class="tiny muted u-mt-3 u-mb-0 u-mx-0">Ticks help you keep track during the call; they are not saved.</p>
-        {% else %}<p class="muted">No talking points could be backed by checked facts.</p>{% endif %}
-      {% elif step == 3 %}
-        {% if questions %}<ul class="say-list">{% for q in questions %}<li data-copy-line="{{ q.text }}">{{ q.text }}</li>{% endfor %}</ul>
-        {% else %}<p class="muted">This script has no questions. Ask how they source lab-grown diamonds today.</p>{% endif %}
-      {% else %}
-        {% if v.next_step %}<p class="eyebrow u-mb-2">{{ {"meeting": "Book a meeting", "quotation": "Send a quotation", "samples": "Send samples", "trial": "Agree a trial order", "catalogue": "Send the catalogue", "call back": "Agree a call back"}.get(v.next_step, "") }}</p>{% endif %}
-        {% if close %}<p class="say-text" data-copy-line="{{ close.text }}">“{{ close.text }}”</p>{% else %}<p class="muted">Agree a next step: send the stone list, or book a follow-up call.</p>{% endif %}
-        {% if v.opener or points %}<button type="button" class="btn quiet js-only u-mt-5"{{ help_tip("brief.copy_email") }} data-copy="email-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy a follow-up email</span></button>{% endif %}
-      {% endif %}
+    <div class="card say" data-step-panel="1"{% if step != 1 %} hidden{% endif %}>
+      <h2 class="eyebrow">Say this</h2>
+      {% if v.opener %}<p class="say-text" data-copy-line="{{ v.opener.text|greet(contact) }}">“{{ v.opener.text|greet(contact) }}”</p>
+      {% elif script %}<p class="say-text" data-copy-line="{{ script[0].text|greet(contact) }}">“{{ script[0].text|greet(contact) }}”</p>
+      {% else %}<p class="muted">No opener could be backed by checked facts. Introduce yourself and ask how they buy today.</p>{% endif %}
+      {% if v.opener %}<p class="small muted u-mt-5 u-mb-0 u-mx-0">Based on {{ v.opener.refs|length }} checked fact{{ "s" if v.opener.refs|length != 1 }}. Every line links to its source in the full briefing.</p>{% endif %}
     </div>
-
-    {% if v.opener or v.talking_points %}
-    <details class="card plan-card u-mt-4" id="call-plan">
-      <summary class="subtitle"{{ help_tip("brief.call_plan") }}>{{ ui.icon("chevron-right") }}Full call plan<span class="tiny muted u-fw-400"><span class="sep">, </span>15 steps from research to follow-up</span></summary>
-      <div class="u-mt-4">{{ call_plan(build_plan(v), none, "brief-plan") }}</div>
-    </details>
-    {% endif %}
+    <div class="card say" data-step-panel="2"{% if step != 2 %} hidden{% endif %}>
+      <h2 class="eyebrow">Talking points</h2>
+      {% set all_points = v.talking_points + v.personal_points %}
+      {% if all_points %}
+      <div class="ticks">{% for p in all_points %}<label class="check" data-copy-line="{{ p.text|greet(contact) }}"><input type="checkbox"><span>{{ p.text|greet(contact) }}</span></label>{% endfor %}</div>
+      <p class="tiny muted u-mt-3 u-mb-0 u-mx-0">Ticks help you keep track during the call; they are not saved.</p>
+      {% else %}<p class="muted">No talking points could be backed by checked facts.</p>{% endif %}
+    </div>
+    <div class="card say" data-step-panel="3"{% if step != 3 %} hidden{% endif %}>
+      <h2 class="eyebrow">Ask</h2>
+      {% if questions %}<ul class="say-list">{% for q in questions %}<li data-copy-line="{{ q.text|greet(contact) }}">{{ q.text|greet(contact) }}</li>{% endfor %}</ul>
+      {% else %}<p class="muted">This script has no questions. Ask how they source lab-grown diamonds today.</p>{% endif %}
+    </div>
+    <div class="card say" data-step-panel="4"{% if step != 4 %} hidden{% endif %}>
+      <h2 class="eyebrow">Close</h2>
+      {% if v.next_step %}<p class="eyebrow u-mb-2">{{ {"meeting": "Book a meeting", "quotation": "Send a quotation", "samples": "Send samples", "trial": "Agree a trial order", "catalogue": "Send the catalogue", "call back": "Agree a call back"}.get(v.next_step, "") }}</p>{% endif %}
+      {% if close %}<p class="say-text" data-copy-line="{{ close.text|greet(contact) }}">“{{ close.text|greet(contact) }}”</p>{% else %}<p class="muted">Agree a next step: send the stone list, or book a follow-up call.</p>{% endif %}
+      {% if v.opener or points %}<button type="button" class="btn quiet js-only u-mt-5"{{ help_tip("brief.copy_email") }} data-copy="email-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy a follow-up email</span></button>{% endif %}
+    </div>
   </section>
 
   <aside class="side">
@@ -85,7 +85,7 @@
       </div>
       <p class="tiny muted u-mt-3 u-mb-0 u-mx-0">This view was logged.</p>
       {% else %}
-      <form method="post" action="{{ here }}">
+      <form method="post" action="{{ here_q }}">
         {{ ui.csrf() }}<input type="hidden" name="step" value="{{ step }}">
         <p class="small muted u-mt-0 u-mb-3 u-mx-0">Contact details are encrypted. Showing them is logged.</p>
         <button class="btn secondary block"{{ help_tip("brief.show_contact") }}>{{ ui.icon("eye") }}Show contact</button>
@@ -98,7 +98,7 @@
       {% if calls %}{% set last = calls[0] %}<p class="tiny muted u-mt-0 u-mb-3 u-mx-0">Last call {{ ui.when(last.created_at) }}: {{ outcomes[last.outcome].label|lower }}{% if last.follow_up_on %}<span class="sep">, </span>follow up {{ last.follow_up_on|day }}{% endif %}</p>{% endif %}
       {% if call_error %}{{ ui.notice(call_error, "error") }}{% endif %}
       {% if c.suppressed %}<p class="small muted u-m-0">Opted out: calls are not logged for this customer.</p>{% else %}
-      <form method="post" action="/customers/{{ c.id }}/calls" data-call-form>
+      <form method="post" action="/customers/{{ c.id }}/calls{{ ('?' ~ ref_q) if ref_q else '' }}" data-call-form>
         {{ ui.csrf() }}<input type="hidden" name="step" value="{{ step }}">
         <fieldset class="outcomes"{{ help_tip("brief.outcome") }}>
           <legend class="visually-hidden">Outcome</legend>
@@ -127,7 +127,7 @@
     {% if v.personal_points %}
     <section class="card compact" aria-labelledby="mine-title">
       <h2 id="mine-title" class="subtitle u-mb-2"{{ help_tip("brief.only_for_them") }}>Only for them</h2>
-      <ol class="points">{% for p in v.personal_points[:3] %}<li data-copy-line="{{ p.text }}"><span>{{ p.text }}</span></li>{% endfor %}</ol>
+      <ol class="points">{% for p in v.personal_points[:3] %}<li data-copy-line="{{ p.text|greet(contact) }}"><span>{{ p.text|greet(contact) }}</span></li>{% endfor %}</ol>
     </section>
     {% endif %}
 
@@ -137,7 +137,7 @@
       {% for o in v.objections %}
       <details class="answer">
         <summary>“{{ o.objection }}”</summary>
-        <p class="small" data-copy-line="{{ o.response }}">{{ o.response }}</p>
+        <p class="small" data-copy-line="{{ o.response|greet(contact) }}">{{ o.response|greet(contact) }}</p>
       </details>
       {% endfor %}
     </section>
@@ -164,20 +164,26 @@
   </aside>
 </div>
 
+{% if v.opener or v.talking_points %}
+<details class="card plan-card u-mt-4" id="call-plan">
+  <summary class="subtitle"{{ help_tip("brief.call_plan") }}>{{ ui.icon("chevron-right") }}Full call plan<span class="tiny muted u-fw-400"><span class="sep">, </span>15 steps from research to follow-up</span></summary>
+  <div class="u-mt-4">{{ call_plan(build_plan(v), none, "brief-plan", contact) }}</div>
+</details>
+{% endif %}
+
 {% if v.email %}
-{% set first = contact.contact_name.split()[0] if contact and contact.contact_name else "" %}
 <pre hidden id="email-text">{% if v.email_subject %}Subject: {{ v.email_subject }}
 
-{% endif %}{{ v.email.text|replace("[contact]", first or "there") }}
+{% endif %}{{ v.email.text|greet(contact) }}
 </pre>
 {% elif v.opener or points %}
 <pre hidden id="email-text">Subject: {{ opp.title if opp else "A quick idea for " ~ (c.company_name or "you") }}
 
 Hi{% if contact and contact.contact_name %} {{ contact.contact_name.split()[0] }}{% endif %},
 
-{% if v.opener %}{{ v.opener.text }}
+{% if v.opener %}{{ v.opener.text|greet(contact) }}
 
-{% endif %}{% for p in points %}- {{ p.text }}
+{% endif %}{% for p in points %}- {{ p.text|greet(contact) }}
 {% endfor %}{% if opp %}
 {{ opp.rationale }}
 {% endif %}
@@ -186,10 +192,10 @@ Would a short call this week work?
 {% endif %}
 
 {% if around.previous or around.next %}
-<nav class="brief-nav" aria-label="Other customers in this list">
-  {% if around.previous %}<a class="btn quiet" href="/customers/{{ around.previous }}/brief" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% else %}<span></span>{% endif %}
-  <span class="small muted num">{{ around.position }} / {{ around.total }}</span>
-  {% if around.next %}<a class="btn secondary"{{ help_tip("brief.next_customer") }} href="/customers/{{ around.next }}/brief" rel="next">Next customer{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
+<nav class="brief-nav" aria-label="{{ 'Other customers in your queue' if from_queue else 'Other customers in this list' }}">
+  {% if around.previous %}<a class="btn quiet" href="/customers/{{ around.previous }}/brief{{ ('?' ~ ref_q) if ref_q else '' }}" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% else %}<span></span>{% endif %}
+  <span class="small muted num">{% if around.position %}{{ around.position }} / {{ around.total }}{% endif %}</span>
+  {% if around.next %}<a class="btn secondary"{{ help_tip("brief.next_customer") }} href="/customers/{{ around.next }}/brief{{ ('?' ~ ref_q) if ref_q else '' }}" rel="next">Next customer{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

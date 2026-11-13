@@ -106,6 +106,14 @@ def _word_case(word: str, first: bool) -> str:
     return "".join(out)
 
 
+def greet(text: str | None, contact: object = None) -> str:
+    """A pitch line as the rep says it: "[contact]" becomes the contact's first name once it is
+    shown, otherwise "there" ("Hello there, ..."), never the bare token (D103)."""
+    name = getattr(contact, "contact_name", contact)
+    first = name.split()[0] if isinstance(name, str) and name.strip() else "there"
+    return (text or "").replace("[contact]", first)
+
+
 def name_case(name: str | None) -> str:
     """'77 DIAMONDS LTD' -> '77 Diamonds Ltd'; 'Acme Jewels' and '' unchanged."""
     if not name or any(ch.islower() for ch in name):

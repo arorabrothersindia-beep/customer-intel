@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.auth.service import AuthContext, resolve_session
 from app.config import Settings, get_settings
 from app.db.session import system_session, tenant_session
-from app.fmt import inr, local, name_case
+from app.fmt import greet, inr, local, name_case
 from app.localtime import local_time, opens_for_team
 from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
@@ -58,6 +58,7 @@ DONE_MESSAGES: dict[str, str] = {
     "profile_accept": "Profile accepted. Research continues for that customer.",
     "feedback_removed": "Flag removed.",
     "call_logged": "Call saved. The next customer to call is at the top.",
+    "call_logged_next": "Call saved. This is the next customer in your queue.",
     "call_removed": "Call removed.",
     "profile_reject": "Profile rejected. It won't be used.",
     "website_confirm": "Website confirmed. Research continues for that customer.",
@@ -218,6 +219,7 @@ def jewel(topic: str | None) -> str:
 
 templates.env.filters["ago"] = ago
 templates.env.filters["jewel"] = jewel
+templates.env.filters["greet"] = greet  # "[contact]" in a spoken line (D103)
 templates.env.filters["name_case"] = name_case  # names in capitals, shown in title case (D97)
 templates.env.filters["readable"] = readable
 templates.env.filters["day"] = day

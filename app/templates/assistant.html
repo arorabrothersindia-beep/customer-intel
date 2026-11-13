@@ -50,7 +50,8 @@
     {% if thread %}
     <header class="chat-head">
       <h2 class="title u-m-0 truncate">{{ thread.title }}</h2>
-      {% if thread.customer_id %}<a class="btn small quiet"{{ help_tip("assistant.open_briefing") }} href="/customers/{{ thread.customer_id }}/report">{{ ui.icon("doc") }}Open briefing</a>{% endif %}
+      {% if thread.customer_id %}<span class="row u-gap-2"><a class="btn small quiet"{{ help_tip("assistant.open_briefing") }} href="/customers/{{ thread.customer_id }}/report">{{ ui.icon("doc") }}Open briefing</a>
+        <a class="btn small accent" href="/customers/{{ thread.customer_id }}/brief">{{ ui.icon("phone") }}Start call</a></span>{% endif %}
     </header>
     <div class="worker-notice" data-worker-notice{% if not worker_down %} hidden{% endif %}>{{ ui.notice("The research worker isn't running, so research and answers are waiting. On this computer, run start.bat (or the Culet desktop shortcut).", "warning") }}</div>
     <ol class="chat" data-chat aria-live="polite">

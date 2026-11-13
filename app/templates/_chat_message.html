@@ -95,18 +95,21 @@
 {% elif m.kind == "pitch" %}
   <div class="card chat-card pitch-chat"{{ help_tip("assistant.pitch") }}>
     <p class="eyebrow">Your cold-call pitch</p>
-    {% if b.opener %}<p class="pitch-opener" data-copy-line="{{ b.opener }}">“{{ b.opener }}”</p>{% endif %}
+    {% if b.opener %}<p class="pitch-opener" data-copy-line="{{ b.opener|greet }}">“{{ b.opener|greet }}”</p>{% endif %}
     {% if b.personal_points %}<p class="eyebrow u-mt-4">Only for them</p>
-    <ul class="glance-points">{% for p in b.personal_points %}<li data-copy-line="{{ p }}">{{ p }}</li>{% endfor %}</ul>{% endif %}
+    <ul class="glance-points">{% for p in b.personal_points %}<li data-copy-line="{{ p|greet }}">{{ p|greet }}</li>{% endfor %}</ul>{% endif %}
     {% if b.talking_points %}<p class="eyebrow u-mt-4">Talking points</p>
-    <ol class="points">{% for p in b.talking_points %}<li data-copy-line="{{ p }}"><span>{{ p }}</span></li>{% endfor %}</ol>{% endif %}
+    <ol class="points">{% for p in b.talking_points %}<li data-copy-line="{{ p|greet }}"><span>{{ p|greet }}</span></li>{% endfor %}</ol>{% endif %}
     {% if b.call_script %}<details class="disclosure u-mt-3"><summary class="small">{{ ui.icon("chevron-right") }}Call script</summary>
-      <ol class="timeline disclosure-body">{% for p in b.call_script %}<li data-copy-line="{{ p.text }}"><span class="label">{{ p.label }}</span>{{ p.text }}</li>{% endfor %}</ol></details>{% endif %}
+      <ol class="timeline disclosure-body">{% for p in b.call_script %}<li data-copy-line="{{ p.text|greet }}"><span class="label">{{ p.label }}</span>{{ p.text|greet }}</li>{% endfor %}</ol></details>{% endif %}
     {% if b.objections %}<details class="disclosure u-mt-2"><summary class="small">{{ ui.icon("chevron-right") }}If they say</summary>
-      <dl class="u-m-0 disclosure-body">{% for o in b.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd data-copy-line="{{ o.response }}">{{ o.response }}</dd></div>{% endfor %}</dl></details>{% endif %}
+      <dl class="u-m-0 disclosure-body">{% for o in b.objections %}<div class="objection"><dt>“{{ o.objection }}”</dt><dd data-copy-line="{{ o.response|greet }}">{{ o.response|greet }}</dd></div>{% endfor %}</dl></details>{% endif %}
     {% if b.plan %}<details class="disclosure u-mt-2"><summary class="small">{{ ui.icon("chevron-right") }}Full call plan, {{ b.plan|length }} steps</summary>
       <div class="disclosure-body u-mt-3">{{ call_plan(b.plan, none, "chat-plan-" ~ m.id) }}</div></details>{% endif %}
-    <a class="textlink small chat-link" href="{{ b.report_url }}">Open full briefing{{ ui.icon("chevron-right") }}</a>
+    <div class="row u-gap-2 u-mt-3">
+      {% if b.report_url and b.report_url.endswith("/report") %}<a class="btn small accent" href="{{ b.report_url[:-7] }}/brief">{{ ui.icon("phone") }}Start call</a>{% endif %}
+      <a class="textlink small chat-link" href="{{ b.report_url }}">Open full briefing{{ ui.icon("chevron-right") }}</a>
+    </div>
   </div>
 {% elif m.kind == "answer" %}
   <div class="card chat-card answer">

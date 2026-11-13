@@ -48,7 +48,7 @@ def test_filters_narrow_the_queue_and_survive_in_every_link(
 
     def shown(query: str) -> set[object]:
         page = admin.get(f"/queue?{query}").text
-        return {cid for cid in (first, second, third) if f"/customers/{cid}/report" in page}
+        return {cid for cid in (first, second, third) if f"/customers/{cid}/brief" in page}
 
     assert shown("segment=Retailers") == {first, third}
     assert shown("fit=80") == {first, second}

@@ -403,7 +403,10 @@ def test_call_mode_walks_through_the_call_one_step_at_a_time(cipher: PiiCipher) 
     assert f'href="{url}?step=3"' in points  # Next: ask
     ask = rep.get(f"{url}?step=3").text
     assert '<li data-copy-line="Which ring styles sell best for you?">' in ask
-    step_card = ask.split('id="call-plan"')[0]  # the full plan below holds every line (D101)
+    # All four steps are on the page (D103); only the asked one is shown.
+    step_card = ask.split('data-step-panel="3"')[1].split('data-step-panel="4"')[0]
+    assert step_card.startswith(">")  # not hidden
+    assert 'data-step-panel="1" hidden' in ask
     assert "Hi, I&#39;m calling about your bridal launch." not in step_card  # not a question
     assert "Copy a follow-up email" in rep.get(f"{url}?step=4").text
     assert rep.get(f"{url}?step=5").status_code == 422

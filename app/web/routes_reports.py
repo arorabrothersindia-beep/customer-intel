@@ -25,6 +25,7 @@ from app.reports.exports import (
 )
 from app.reports.profile import latest_profile
 from app.reports.view import (
+    Neighbours,
     build_view,
     latest_post,
     latest_report,
@@ -35,7 +36,7 @@ from app.reports.view import (
 from app.research.company_profile import build_profile
 from app.research.jewelry import TRADE_TOPICS, trade_topics
 from app.research.queue import regenerate_report
-from app.web import owners
+from app.web import call_queue, owners
 from app.web.deps import (
     Auth,
     Cipher,
@@ -197,6 +198,48 @@ def _profile_flags(db: Db, customer_id: uuid.UUID) -> dict[uuid.UUID, Feedback]:
 CallStep = Annotated[int, Query(ge=1, le=4)]
 
 
+def queue_ref(
+    from_: Annotated[str, Query(alias="from", max_length=10)] = "",
+    list_id: Annotated[uuid.UUID | None, Query(alias="list")] = None,
+    segment: Annotated[str, Query(max_length=120)] = "",
+    fit: Annotated[int, Query(ge=0, le=100)] = 0,
+    state: Annotated[str, Query(max_length=8)] = "",
+    fresh: bool = False,
+    now: bool = False,
+    whose: Annotated[str, Query(max_length=10)] = "",
+    show_all: Annotated[bool, Query(alias="all")] = False,
+) -> call_queue.QueueRef | None:
+    """The queue the rep came from, if any: the call screen then steps through it (D103)."""
+    if from_ != "queue":
+        return None
+    filters = call_queue.QueueFilters(
+        segment=segment, min_fit=fit, state=state, fresh=fresh, now=now
+    )
+    return call_queue.QueueRef(list_id, filters, whose, show_all)
+
+
+FromQueue = Annotated[call_queue.QueueRef | None, Depends(queue_ref)]
+
+
+def _in_queue(
+    db: Db, ctx: AuthContext, customer: Customer, ref: call_queue.QueueRef
+) -> tuple[Neighbours, list[uuid.UUID]]:
+    """Where a customer sits in the rep's queue. One not in it (just called, or filtered out)
+    has no position and Next is the top of the queue."""
+    order = call_queue.queue_order(
+        db, ref, user_id=ctx.user_id, staff=ctx.role in ("admin", "lead")
+    )
+    if customer.id not in order:
+        return Neighbours(None, order[0] if order else None, 0, len(order)), order
+    at = order.index(customer.id)
+    return Neighbours(
+        order[at - 1] if at > 0 else None,
+        order[at + 1] if at + 1 < len(order) else None,
+        at + 1,
+        len(order),
+    ), order
+
+
 def _brief_page(
     request: Request,
     db: Db,
@@ -206,12 +249,16 @@ def _brief_page(
     step: int = 1,
     call_error: str | None = None,
     call_form: dict[str, str] | None = None,
+    ref: call_queue.QueueRef | None = None,
 ) -> Response:
     """Call mode: one step of the call at a time (open, talking points, ask, close), with the
-    contact, objections, the best opportunity and the call outcome always beside it."""
+    contact, objections, the best opportunity and the call outcome always beside it. From the
+    queue, Previous and Next follow the queue (D103); otherwise the customer's list."""
+    around = _in_queue(db, ctx, customer, ref)[0] if ref else report_neighbours(db, customer)
     response = render(
         request, "brief.html", ctx, v=_view(db, customer), contact=contact,
-        post=latest_post(db, customer.id), around=report_neighbours(db, customer),
+        post=latest_post(db, customer.id), around=around, from_queue=ref is not None,
+        ref_q=ref.query() if ref else "",
         batch=db.get(ImportBatch, customer.batch_id), step=step,
         calls=calls.history(db, customer.id, limit=3), outcomes=calls.OUTCOMES,
         today=(day := calls.today()), presets=calls.follow_up_presets(day),
@@ -224,9 +271,10 @@ def _brief_page(
 
 @router.get("/customers/{customer_id}/brief")
 def brief_page(
-    request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID, step: CallStep = 1
-) -> Response:
-    return _brief_page(request, db, ctx, _customer(db, customer_id), None, step)
+    request: Request, db: Db, ctx: Auth, ref: FromQueue, customer_id: uuid.UUID,
+    step: CallStep = 1,
+) -> Response:  # fmt: skip
+    return _brief_page(request, db, ctx, _customer(db, customer_id), None, step, ref=ref)
 
 
 @router.post("/customers/{customer_id}/brief", dependencies=[Csrf])
@@ -235,6 +283,7 @@ def brief_reveal_contact(
     db: Db,
     ctx: Auth,
     cipher: Cipher,
+    ref: FromQueue,
     customer_id: uuid.UUID,
     step: Annotated[int, Form(ge=1, le=4)] = 1,
 ) -> Response:
@@ -244,7 +293,7 @@ def brief_reveal_contact(
         purpose="call_prep",
     )  # fmt: skip
     db.commit()  # the PII view is audited even if rendering fails later
-    return _brief_page(request, db, ctx, customer, contact, step)
+    return _brief_page(request, db, ctx, customer, contact, step, ref=ref)
 
 
 @router.post("/customers/{customer_id}/calls", dependencies=[Csrf])
@@ -252,14 +301,18 @@ def log_call(
     request: Request,
     db: Db,
     ctx: Auth,
+    ref: FromQueue,
     customer_id: uuid.UUID,
     outcome: Annotated[str, Form(max_length=20)] = "",
     note: Annotated[str, Form(max_length=2000)] = "",
     follow_up_on: Annotated[str, Form(max_length=10)] = "",
     step: Annotated[int, Form(ge=1, le=4)] = 1,
 ) -> Response:
-    """Record how a call went; the customer leaves the queue until they are due again."""
+    """Record how a call went; the customer leaves the queue until they are due again. From
+    the queue, the next customer's call screen opens (D103): the queue order is read before
+    the call is saved, since a called customer then rests and leaves it."""
     customer = _contactable(_customer(db, customer_id))
+    following = _in_queue(db, ctx, customer, ref)[0].next if ref else None
     try:
         when = dt.date.fromisoformat(follow_up_on) if follow_up_on else None
         call = calls.log_call(
@@ -272,9 +325,14 @@ def log_call(
         db.rollback()
         message = str(exc) if isinstance(exc, calls.CallLogError) else "Enter a valid date"
         form = {"outcome": outcome, "note": note, "follow_up_on": follow_up_on}
-        return _brief_page(request, db, ctx, customer, None, step, message, form)
+        return _brief_page(request, db, ctx, customer, None, step, message, form, ref=ref)
     db.commit()
     undo = f"/calls/{call.id}/delete"
+    if ref is not None and following is not None:
+        next_call = f"/customers/{following}/brief?{ref.query()}"
+        return RedirectResponse(
+            with_done(next_call, "call_logged_next", undo=undo), status_code=303
+        )
     return RedirectResponse(with_done("/queue", "call_logged", undo=undo), status_code=303)
 
 

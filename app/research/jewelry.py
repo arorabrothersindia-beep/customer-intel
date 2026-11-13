@@ -38,7 +38,7 @@ TRADE_TONES: dict[str, str] = {
     "natural_diamonds": "sapphire",
     "loose_diamonds": "aqua",
     "bridal": "ruby",
-    "fine_jewelry": "amethyst",
+    "fine_jewelry": "peridot",
     "watches": "topaz",
 }
 

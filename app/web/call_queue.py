@@ -45,6 +45,31 @@ class QueueFilters:
         return bool(self.segment or self.min_fit or self.state or self.fresh or self.now)
 
 
+@dataclass(frozen=True)
+class QueueRef:
+    """A queue as the rep sees it (list, filters, whose, resting shown or not), carried from the
+    queue to the call screen in the URL, so Previous, Next and Save call follow the queue's
+    own order (D103)."""
+
+    list_id: uuid.UUID | None = None
+    filters: QueueFilters = QueueFilters()
+    whose: str = ""
+    show_all: bool = False
+
+    def query(self) -> str:
+        f = self.filters
+        params: dict[str, object] = {
+            "from": "queue", "list": self.list_id or "", "segment": f.segment,
+            "fit": f.min_fit or "", "state": f.state, "fresh": 1 if f.fresh else "",
+            "now": 1 if f.now else "", "whose": self.whose, "all": 1 if self.show_all else "",
+        }  # fmt: skip
+        return urlencode({k: v for k, v in params.items() if v not in ("", None)})
+
+    def owner(self, user_id: uuid.UUID, staff: bool) -> uuid.UUID | None:
+        whose = self.whose if self.whose in ("mine", "all") else ("all" if staff else "mine")
+        return user_id if whose == "mine" else None
+
+
 @dataclass
 class QueueRow:
     customer: Customer
@@ -85,6 +110,14 @@ class CallQueue:
     states: list[str] = field(default_factory=list[str])
 
     @property
+    def ref(self) -> QueueRef:
+        return QueueRef(self.list_id, self.filters, self.whose, self.show_all)
+
+    def call_link(self, customer_id: uuid.UUID) -> str:
+        """The call screen for a row, remembering this queue (D103)."""
+        return f"/customers/{customer_id}/brief?{self.ref.query()}"
+
+    @property
     def first(self) -> int:
         return (self.page - 1) * PAGE_SIZE + 1 if self.rows else 0
 
@@ -123,17 +156,29 @@ def _matches(
     return conds
 
 
-def load_queue(
-    db: Session,
-    *,
-    list_id: uuid.UUID | None,
-    page: int,
-    for_staff: bool,
-    show_all: bool = False,
-    filters: QueueFilters | None = None,
-    owner: uuid.UUID | None = None,
-) -> CallQueue:
-    f = filters or QueueFilters()
+@dataclass
+class _Scope:
+    base: list[ColumnElement[bool]]  # every customer that could ever be in a queue
+    scope: list[ColumnElement[bool]]  # the ranked part: after the resting and follow-up cut
+    in_view: list[ColumnElement[bool]]  # this list, these filters, this person, before the cut
+    narrowing: list[ColumnElement[bool]]  # the filters and the person alone
+    called: dict[uuid.UUID, CallLog]
+    due: set[uuid.UUID]
+    resting: set[uuid.UUID]
+    today: dt.date
+
+
+# Best fit first; the name and the row break ties, so the order is the same on every load.
+_ORDER = (
+    Customer.priority_score.desc().nulls_last(), func.lower(Customer.company_name),
+    Customer.source_row,
+)  # fmt: skip
+
+
+def _scope(
+    db: Session, *, list_id: uuid.UUID | None, f: QueueFilters, owner: uuid.UUID | None,
+    show_all: bool,
+) -> _Scope:  # fmt: skip
     has_report = exists().where(Report.customer_id == Customer.id)
     # FR-24: an opted-out customer is never in the queue or its follow-ups.
     base = [Customer.status != "merged", Customer.suppressed.is_(False), has_report]
@@ -151,21 +196,62 @@ def load_queue(
         cid for cid, c in called.items() if c.follow_up_on is not None and c.follow_up_on <= today
     }
     resting = {cid for cid, c in called.items() if calls.due_on(c) > today}
-    in_view = list(scope)  # this list, these filters, this person: before the resting cut
+    in_view = list(scope)
     out_of_list: set[uuid.UUID] = due if show_all else due | resting
     if out_of_list:
         scope.append(Customer.id.notin_(out_of_list))
+    return _Scope(base, scope, in_view, narrowing, called, due, resting, today)
+
+
+def _due_rows(db: Session, s: _Scope, list_id: uuid.UUID | None) -> list[Customer]:
+    """The follow-ups due, oldest date first, then best fit: they lead the queue."""
+    if not s.due:
+        return []
+    follow = db.scalars(
+        select(Customer).where(
+            Customer.id.in_(s.due), Customer.status != "merged", Customer.suppressed.is_(False),
+            *([Customer.batch_id == list_id] if list_id is not None else []), *s.narrowing,
+        )
+    ).all()  # fmt: skip
+    return sorted(
+        follow,
+        key=lambda c: (s.called[c.id].follow_up_on or s.today, -(c.priority_score or 0)),
+    )
+
+
+def queue_order(db: Session, ref: QueueRef, *, user_id: uuid.UUID, staff: bool) -> list[uuid.UUID]:
+    """Every customer of this queue in calling order: follow-ups due first, then the ranked
+    customers, as the queue page lists them across all its pages (D103)."""
+    s = _scope(
+        db, list_id=ref.list_id, f=ref.filters, owner=ref.owner(user_id, staff),
+        show_all=ref.show_all,
+    )  # fmt: skip
+    ranked = db.scalars(select(Customer.id).where(*s.scope).order_by(*_ORDER)).all()
+    return [c.id for c in _due_rows(db, s, ref.list_id)] + list(ranked)
+
+
+def load_queue(
+    db: Session,
+    *,
+    list_id: uuid.UUID | None,
+    page: int,
+    for_staff: bool,
+    show_all: bool = False,
+    filters: QueueFilters | None = None,
+    owner: uuid.UUID | None = None,
+) -> CallQueue:
+    f = filters or QueueFilters()
+    s = _scope(db, list_id=list_id, f=f, owner=owner, show_all=show_all)
+    base, scope, in_view, called = s.base, s.scope, s.in_view, s.called
+    due, resting = s.due, s.resting
+    has_report = exists().where(Report.customer_id == Customer.id)
     total = db.scalar(select(func.count()).select_from(Customer).where(*scope)) or 0
     pages = max(1, -(-total // PAGE_SIZE))
     page = min(max(page, 1), pages)
     customers = db.scalars(
         select(Customer)
         .where(*scope)
-        .order_by(
-            Customer.priority_score.desc().nulls_last(),
-            func.lower(Customer.company_name),
-            Customer.source_row,
-        )
+        .order_by(*_ORDER)
         .offset((page - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE)
     ).all()
@@ -217,19 +303,10 @@ def load_queue(
         else 0
     )
     if due:
-        follow = db.scalars(
-            select(Customer).where(
-                Customer.id.in_(due), Customer.status != "merged", Customer.suppressed.is_(False),
-                *([Customer.batch_id == list_id] if list_id is not None else []), *narrowing,
-            )
-        ).all()  # fmt: skip
-        rows = [QueueRow(c, 0, names.get(c.batch_id, "List"), called[c.id]) for c in follow]
-        rows.sort(
-            key=lambda r: (
-                called[r.customer.id].follow_up_on or today,
-                -(r.customer.priority_score or 0),
-            )
-        )
+        rows = [
+            QueueRow(c, 0, names.get(c.batch_id, "List"), called[c.id])
+            for c in _due_rows(db, s, list_id)
+        ]
         _count_facts(db, rows)
         result.follow_ups = rows
     if for_staff:
