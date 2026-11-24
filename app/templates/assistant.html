@@ -3,6 +3,7 @@
 {% block title %}{% if thread %}{{ thread.title }} · {% endif %}Ask Culet · Culet{% endblock %}
 {% block head %}
 <script src="{{ static_url('assistant.js') }}" defer></script>
+<script src="{{ static_url('screenshot.js') }}" defer></script>
 {% if thread and live.waiting %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}
 {% endblock %}
 {% block content %}
@@ -61,24 +62,40 @@
           <button type="button" class="chip" data-suggest="{{ s }}">{{ s }}</button>
           {% endfor %}
         </div>
+        <form method="post" action="/assistant/lookup" enctype="multipart/form-data" class="shot-form" data-shot-form data-busy="Reading the screenshot…" hidden>
+          {{ ui.csrf() }}
+          <input type="file" name="image" accept="image/*" class="visually-hidden" tabindex="-1" data-shot-input>
+          <div class="shot-preview" data-shot-preview hidden>
+          <img alt="" data-shot-img>
+          <span class="grow small"><b data-shot-name>Screenshot</b><span class="tiny muted u-block">Read by AI to find the company, then dropped. Never stored.</span></span>
+          <button class="btn small accent">{{ ui.icon("search") }}Look up this screenshot</button>
+          <button type="button" class="btn small quiet" data-shot-clear>{{ ui.icon("x") }}<span class="visually-hidden">Remove the screenshot</span></button>
+        </div>
+        </form>
         <form class="composer" method="post" action="/assistant/{{ thread.id }}/ask" data-chat-post data-composer{{ help_tip("assistant.question") }}>
           {{ ui.csrf() }}
           <label class="visually-hidden" for="question">Ask about this customer</label>
           <textarea id="question" name="question" rows="1" maxlength="1000" placeholder="{{ 'Ask about them, or how to pitch them…' if can_ask else 'Pick a customer above first…' }}"{% if not can_ask %} disabled{% endif %}></textarea>
           <div class="composer-bar">
-            <span class="tiny muted hide-sm">Enter sends, Shift+Enter for a new line</span>
+            <span class="row u-gap-2"><button type="button" class="btn small quiet" data-shot-pick{{ help_tip("assistant.screenshot") }}>{{ ui.icon("image") }}<span class="hide-sm">Screenshot</span></button><span class="tiny muted hide-sm">Enter sends, Shift+Enter for a new line, Ctrl+V pastes a screenshot</span></span>
             <button class="btn accent small"{% if not can_ask %} disabled{% endif %}>{{ ui.icon("arrow-up-right") }}<span>Ask</span><kbd class="hide-sm" aria-hidden="true">↵</kbd></button>
           </div>
         </form>
       </div>
       {% else %}
       {% set more = form.get('country') or error %}
-      <form method="post" action="/assistant/lookup" class="composer-box find-form" data-busy="Looking them up…">
+      <form method="post" action="/assistant/lookup" enctype="multipart/form-data" class="composer-box find-form" data-busy="Looking them up…" data-shot-form data-shot-busy="Reading the screenshot…">
         {{ ui.csrf() }}
         {% if error %}{{ ui.notice(error, "error") }}{% endif %}
         <div class="composer-main"{{ help_tip("assistant.company") }}>
           <label class="visually-hidden" for="company">Company name</label>
-          <input id="company" name="company" maxlength="300" autocomplete="organization" value="{{ form.get('company', '') }}" placeholder="Company name, e.g. Shree Ganesh Jewellers">
+          <input id="company" name="company" maxlength="300" autocomplete="organization" value="{{ form.get('company', '') }}" placeholder="Company name, or paste a screenshot (Ctrl+V)">
+          <label class="btn small quiet shot-pick"{{ help_tip("assistant.screenshot") }}>{{ ui.icon("image") }}<span class="hide-sm">Screenshot</span><input type="file" name="image" accept="image/*" class="visually-hidden" data-shot-input></label>
+        </div>
+        <div class="shot-preview" data-shot-preview hidden>
+          <img alt="" data-shot-img>
+          <span class="grow small"><b data-shot-name>Screenshot</b><span class="tiny muted u-block">Read by AI to find the company, then dropped. Never stored.</span></span>
+          <button type="button" class="btn small quiet" data-shot-clear>{{ ui.icon("x") }}<span class="visually-hidden">Remove the screenshot</span></button>
         </div>
         <details class="find-more"{% if more %} open{% endif %}>
           <summary class="small">{{ ui.icon("plus") }}Add a mobile, website, email or address</summary>
@@ -96,7 +113,7 @@
           </div>
         </details>
         <div class="composer-bar">
-          <span class="tiny muted">Mobile numbers, emails and addresses only find the customer; they never go to the AI or to search.</span>
+          <span class="tiny muted">Typed mobile numbers, emails and addresses only find the customer; they never go to the AI or to search. A screenshot is read by AI, never stored, and its contact details never go to search.</span>
           <button class="btn accent small"{{ help_tip("assistant.find") }}>{{ ui.icon("search") }}Find customer</button>
         </div>
       </form>

@@ -97,6 +97,27 @@
     </div>
   </section>
 
+  <section class="section" aria-labelledby="orders-title">
+    <div class="section-head"><h2 id="orders-title" class="title"{{ help_tip("settings.order_values") }}>Typical order values</h2></div>
+    <div class="tile">
+      <p class="small muted u-mt-0">What a typical customer of each type buys from you. Business potential uses these, scaled by a customer's stores and price level, to estimate their first order and yearly value. Leave a row empty and that type gets no estimate.</p>
+      <label class="field"><span>Currency</span>
+        <select name="order_currency">{% for c in order_currencies %}<option{% if c == s.order_currency %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+      <div class="table-wrap">
+        <table class="data order-values">
+          <thead><tr><th>Customer type</th><th>First order</th><th>Yearly</th></tr></thead>
+          <tbody>
+          {% for key, label in customer_types.items() %}{% set v = s.order_values.get(key) %}
+          <tr><td>{{ label }}</td>
+            <td><input name="first_order_{{ key }}" inputmode="decimal" aria-label="{{ label }}: first order" value="{{ v.first_order if v and v.first_order is not none else '' }}" placeholder="e.g. 5000"></td>
+            <td><input name="yearly_{{ key }}" inputmode="decimal" aria-label="{{ label }}: yearly" value="{{ v.yearly if v and v.yearly is not none else '' }}" placeholder="e.g. 40000"></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <section class="section" aria-labelledby="ret-title">
     <div class="section-head"><h2 id="ret-title" class="title"{{ help_tip("settings.retention") }}>Keep data for</h2></div>
     <div class="tile">
@@ -126,6 +147,10 @@
       <li>
         <span class="primary" style="min-width:110px">Analysis</span>
         <label class="check grow"{{ help_tip("settings.llm_enabled") }}><input type="checkbox" class="switch" name="llm_enabled" {% if s.llm_enabled %}checked{% endif %}> Language model writes facts, summary and call plan</label>
+      </li>
+      <li>
+        <span class="primary" style="min-width:110px">Speed</span>
+        <label class="check grow"{{ help_tip("settings.batch_ai") }}><input type="checkbox" class="switch" name="batch_ai" {% if s.batch_ai %}checked{% endif %}> Half-price mode for lists: AI costs half, each customer takes 20 to 40 minutes instead of 1 to 2</label>
       </li>
     </ul>
   </section>

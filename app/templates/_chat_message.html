@@ -72,6 +72,43 @@
     </div>
     {% endif %}
   </div>
+{% elif m.kind == "screenshot_read" %}
+  {# What was read in a pasted screenshot (D111). Contact details are masked here. #}
+  <div class="card chat-card shot-read"{{ help_tip("assistant.screenshot_read") }}>
+    <p class="small u-mt-0 u-mb-2"><b>I read {{ b.kind }}</b>{% if b.confidence == "low" %} {{ ui.badge("Hard to read", "orange") }}{% endif %}</p>
+    <dl class="profile-rows">
+      {% if b.company %}<div><dt>{{ ui.icon("building") }}Company</dt><dd>{{ b.company }}</dd></div>{% endif %}
+      {% if b.website %}<div><dt>{{ ui.icon("external") }}Website</dt><dd>{{ b.website }}</dd></div>{% endif %}
+      {% if b.email %}<div><dt>{{ ui.icon("message") }}Email</dt><dd>{{ b.email }}{% if b.more_emails %} <span class="tiny muted">+{{ b.more_emails }} more</span>{% endif %}</dd></div>{% endif %}
+      {% if b.phone %}<div><dt>{{ ui.icon("phone") }}Phone</dt><dd>{{ b.phone }}{% if b.more_phones %} <span class="tiny muted">+{{ b.more_phones }} more</span>{% endif %}</dd></div>{% endif %}
+      {% if b.address %}<div><dt>{{ ui.icon("pin") }}Address</dt><dd>Read, kept private</dd></div>{% endif %}
+      {% if b.country %}<div><dt>{{ ui.icon("pin") }}Country</dt><dd>{{ b.country }}</dd></div>{% endif %}
+      {% if b.socials %}<div><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for s in b.socials %}<span class="badge">{{ s }}</span>{% endfor %}</dd></div>{% endif %}
+    </dl>
+    {% if b.other %}<p class="tiny muted u-mt-2 u-mb-0">Also on it: {{ b.other|join("; ") }}</p>{% endif %}
+    <p class="tiny muted u-mt-2 u-mb-0">Phone numbers, emails and addresses only find the customer and are checked on their own website; they never go to web search.</p>
+    {% if b.also %}
+    <div class="u-mt-3"><p class="small u-m-0"><b>Also in the screenshot</b></p>
+      <div class="row u-gap-2 u-mt-2 shot-also">
+        {% for a in b.also %}
+        <form method="post" action="/assistant/lookup">{{ ui.csrf() }}<input type="hidden" name="company" value="{{ a.company or '' }}"><input type="hidden" name="website" value="{{ a.website or '' }}"><input type="hidden" name="country" value="{{ a.country or '' }}"><button class="btn small secondary">{{ ui.icon("search") }}Look up {{ a.company or a.website }}</button></form>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+{% elif m.kind == "details_checked" %}
+  {# Each detail read in the screenshot, checked against the research (D111). #}
+  <div class="card chat-card"{{ help_tip("assistant.details_checked") }}>
+    <p class="small u-mt-0 u-mb-2"><b>What the research confirmed</b></p>
+    <ul class="checked-rows">
+      {% for r in b.rows %}
+      <li><span class="tiny muted">{{ r.label }}</span><span class="small">{{ r.value }}</span>
+        <span class="small">{{ ui.badge({"confirmed": "Confirmed", "matched": "Matched", "different": "Different", "researched": "Researched", "unconfirmed": "Not confirmed"}[r.verdict] or r.verdict, {"confirmed": "green", "matched": "green", "different": "orange", "researched": "", "unconfirmed": ""}[r.verdict] or "") }}
+        {% if r.note %}<span class="tiny muted">{{ r.note }}</span>{% endif %}{% if r.url %} <a class="tiny" href="{{ r.url }}" target="_blank" rel="noopener noreferrer nofollow">source</a>{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
 {% elif m.kind == "profile" %}
   <div class="card chat-card profile-chat"{{ help_tip("assistant.profile") }}>
     <div class="row u-justify-between u-items-start u-gap-3">
@@ -88,6 +125,7 @@
       <div><dt>{{ ui.icon("box") }}With us</dt><dd>{{ b.with_us }}</dd></div>
       {% if b.social %}<div><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in b.social %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}
     </dl>
+    {% if b.potential %}<p class="small u-mt-2 u-mb-0"><b>Potential:</b> {{ b.potential|capitalize }}<span class="sep">, </span><b>Priority:</b> {{ (b.priority or "low")|capitalize }} <a class="tiny" href="{{ b.report_url }}#potential">why</a></p>{% endif %}
     {% if b.interest %}
     <p class="small u-mt-2 u-mb-0"><b>Interest:</b> {{ b.interest|join("; ") }}</p>
     {% endif %}

@@ -17,6 +17,7 @@ import datetime as dt
 import logging
 import re
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any, cast
 
 from pydantic import BaseModel, Field
@@ -37,6 +38,7 @@ from app.models import (
     Source,
     Tenant,
 )
+from app.reports import assessment
 from app.reports.call_plan import NEXT_STEP_LABELS as NEXT_STEPS
 from app.reports.erp_facts import (
     ERP_FIELD,
@@ -57,7 +59,7 @@ from app.research.website import TRADE_WORDS
 
 log = logging.getLogger(__name__)
 
-PITCH_VERSION = "pitch-2026-11-25.1"  # what their posts show (D109)
+PITCH_VERSION = "pitch-2026-11-25.2"  # with the business potential assessment (D112)
 MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
@@ -638,20 +640,45 @@ def _report(
             ledger(call)
 
         prompt = build_prompt(claims, profile, guidance, social)
+        key = batch_key_for(ctx)
 
         def ask(text: str) -> PitchOut:
             return ctx.llm.run(  # type: ignore[union-attr]  # checked above
                 "pitch", system=PITCH_SYSTEM, content=[{"type": "text", "text": text}],
                 output=PitchOut, prompt_version=PITCH_VERSION, budget=budget, sink=sink,
-                batch_key=batch_key_for(ctx),
+                batch_key=key,
             )  # fmt: skip
 
-        out = ask(prompt)
-        verified = sum(1 for c in claims.values() if c.status == "verified")
-        if len(out.talking_points) < MIN_POINTS and verified >= MIN_POINTS:
-            # Found on Finn's run: Sonnet sometimes answered with an opener only, despite 12
-            # verified facts. Ask once more, saying what was missing.
-            out = ask(prompt + RETRY_NOTE)
+        def ask_assessment() -> assessment.AssessOut | None:
+            """Business potential (D112) from the same facts; a pitch never waits on it
+            failing. Its own sink: the pitch's model check reads `answered_by`."""
+            try:
+                return ctx.llm.run(  # type: ignore[union-attr]  # checked above
+                    "assess", system=assessment.ASSESS_SYSTEM,
+                    content=[{"type": "text", "text": prompt}], output=assessment.AssessOut,
+                    prompt_version=assessment.ASSESS_VERSION, budget=budget, sink=ledger,
+                    batch_key=key,
+                )  # fmt: skip
+            except (LLMUnavailableError, CustomerCapError):
+                return None
+
+        # Live: the assessment is written while the pitch is (D110). In a batch run the step
+        # is entered once per round, so it is asked after the pitch, as one more request.
+        pool = ThreadPoolExecutor(max_workers=1) if key is None else None
+        assess_job: Future[assessment.AssessOut | None] | None = (
+            pool.submit(ask_assessment) if pool else None
+        )
+        try:
+            out = ask(prompt)
+            verified = sum(1 for c in claims.values() if c.status == "verified")
+            if len(out.talking_points) < MIN_POINTS and verified >= MIN_POINTS:
+                # Found on Finn's run: Sonnet sometimes answered with an opener only, despite
+                # 12 verified facts. Ask once more, saying what was missing.
+                out = ask(prompt + RETRY_NOTE)
+            assessed = assess_job.result() if assess_job else ask_assessment()
+        finally:
+            if pool is not None:
+                pool.shutdown(wait=True)
     except CustomerCapError:  # a first pitch call may have been paid before the cap (audit M9)
         return StepResult(
             cost_inr=budget.spent_inr, gaps=["Per-customer cost cap reached; pitch was skipped"]
@@ -733,7 +760,28 @@ def _report(
         )
     personal = [p for p in (check.cited("personal_points", t) for t in out.personal_points) if p]
     script = [p for p in (check.cited("call_script", t) for t in out.call_script) if p]
+    verified_web = sum(
+        1 for c in claims.values() if c.status == "verified" and c.field != ERP_FIELD
+    )
+
+    def keep(part: str, point: assessment.Point) -> dict[str, Any] | None:
+        """An assessment line kept only if a verified fact backs it and says it."""
+        got = check.cited(part, Cited(text=point.text, claims=point.claims, factual=True))
+        if got is None:
+            return None
+        web = [claims[i].text for i in got["claims"] if claims[i].field != ERP_FIELD]
+        if web and not citation_supported(got["text"], web, customer.company_name):
+            check.drop(part, f"cited facts do not say this: {got['text'][:120]}")
+            return None
+        return got
+
+    assessed_view = (
+        assessment.checked(assessed, keep, refs, verified_web, erp_only) if assessed else None
+    )
+    if assessed is None:
+        gaps.append("Business potential could not be assessed this time")
     pitch: dict[str, Any] = {
+        "assessment": assessed_view,
         "opener": check.cited("opener", out.opener),
         "talking_points": points[:MAX_POINTS],
         "personal_points": personal[:PERSONAL_POINTS],

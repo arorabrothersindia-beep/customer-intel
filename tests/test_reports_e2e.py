@@ -50,15 +50,20 @@ class PitchModel:
     name = "fake"
 
     def __init__(self) -> None:
-        self.requests: list[dict[str, Any]] = []
+        self.requests: list[dict[str, Any]] = []  # pitch requests
+        self.assessed: list[dict[str, Any]] = []  # business potential requests (D112)
 
     def complete(self, **kw: Any) -> Completion:
-        self.requests.append(kw)
         text: str = kw["content"][0]["text"]
         ids = dict(re.findall(r"^(C\d+) \[\w+\] \(\w+\) (.*)$", text, re.M))
         rings = next(cid for cid, t in ids.items() if "engagement rings" in t)
         bridal = next(cid for cid, t in ids.items() if "bridal" in t)
         image = next(cid for cid, t in ids.items() if "solitaire" in t)
+        if kw["system"].startswith("You assess one business"):
+            self.assessed.append(kw)
+            return Completion(json.dumps(assessment_answer(rings, bridal, image)), "end_turn",
+                              3000, 800)  # fmt: skip
+        self.requests.append(kw)
         data: dict[str, Any] = {
             "summary": {"text": "Acme designs lab-grown engagement rings in San Francisco.",
                         "claims": [rings], "factual": True},
@@ -107,6 +112,47 @@ class PitchModel:
             ],
         }  # fmt: skip
         return Completion(json.dumps(data), "end_turn", 4000, 1500)
+
+
+def assessment_answer(rings: str, bridal: str, image: str) -> dict[str, Any]:
+    """A business potential answer with mistakes the checks must catch (D112)."""
+
+    def found(text: str, ids: list[str]) -> dict[str, Any]:
+        return {"status": "found", "points": [{"text": text, "claims": ids}]}
+
+    none: dict[str, Any] = {"status": "not_available", "points": []}
+    return {
+        "prospecting": found("They design lab-grown engagement rings.", [rings]),
+        "purchasing": {"status": "limited", "points": [
+            {"text": "They buy about $50,000 of stones a year.", "claims": [rings]},  # money
+        ]},
+        "gaps": found("Their bridal collection needs solitaire centre stones.", [bridal]),
+        "demand": found("Their bridal collection launched recently.", [bridal]),
+        "suppliers": {"status": "found", "points": [
+            {"text": "They buy from a supplier in Antwerp.", "claims": ["C99"]},  # unknown fact
+        ]},
+        "cross_sell": found("Their solitaire photos suggest halo settings.", [image]),  # inferred
+        "repeat": found("Their bridal collection suggests regular orders.", [bridal]),
+        "partnership": none,
+        "growth": none,
+        "potential": "high",
+        "potential_reason": {"text": "They design lab-grown engagement rings.",
+                             "claims": [rings]},
+        "priority": "high",
+        "priority_reason": {"text": "Their bridal collection launched recently.",
+                            "claims": [bridal]},
+        "capacity": "medium",
+        "capacity_reason": None,
+        "offers": [
+            {"product_ref": "lgd-sol", "reason": {"text": "Their bridal collection needs "
+                                                          "solitaires.", "claims": [bridal]}},
+            {"product_ref": "GOLD-BAR", "reason": {"text": "Invented.", "claims": [rings]}},
+        ],
+        "immediate": [{"text": "Offer solitaires for their bridal collection.",
+                       "claims": [bridal]}],
+        "repeat_level": "medium",
+        "partnership_level": "unknown",
+    }  # fmt: skip
 
 
 def seed_customer_with_claims(seed: Seed, cipher: PiiCipher) -> uuid.UUID:

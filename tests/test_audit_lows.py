@@ -136,7 +136,7 @@ def test_the_report_writes_nothing_while_the_pitch_is_written(cipher: PiiCipher)
     assert save_profile_via_ui(login("admin@lgd.test")) == 303
     model = _Watching(PitchModel())
     run_pipeline(model)
-    assert model.writing == [0]
+    assert model.writing == [0, 0]  # the pitch and the business potential (D112)
     with system_session() as db:
         report = db.scalars(select(Report)).one()
         assert report.summary  # the answer still reached the report

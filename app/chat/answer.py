@@ -470,11 +470,11 @@ def _answer(
         ) or Decimal(0)
         left = month_left(db, tenant) if tenant is not None else None
     budget = Budget(settings.chat_cap_inr - Decimal(spent), left)
-    ledger = _ledger(tenant_id, context.customer_id)
+    write = ledger(tenant_id, context.customer_id)
     answered_by: list[str] = []
 
     def sink(call: CallLog) -> None:
-        ledger(call)
+        write(call)
         if call.status == "ok":
             answered_by.append(call.model)
 
@@ -523,7 +523,7 @@ def _history(db: Any, thread_id: uuid.UUID, *, before: dt.datetime) -> list[str]
     return lines
 
 
-def _ledger(tenant_id: uuid.UUID, customer_id: uuid.UUID) -> Any:
+def ledger(tenant_id: uuid.UUID, customer_id: uuid.UUID | None) -> Any:
     """Every chat model call goes to the cost ledger, so it counts toward the month."""
 
     def write(call: CallLog) -> None:

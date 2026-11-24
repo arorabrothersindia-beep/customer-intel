@@ -179,6 +179,7 @@
     <nav class="briefing-tabs" aria-label="Briefing sections" data-tabs>
       <a id="tab-pitch"{{ help_tip("report.call_plan") }} href="#pitch">Call plan</a>
       <a id="tab-calls" href="#calls">Calls{% if calls %} <span class="count">{{ calls|length }}</span>{% endif %}</a>
+      <a id="tab-potential"{{ help_tip("report.potential_tab") }} href="#potential">Potential{% if v.assessment %} <span class="count">{{ {"high": "High", "medium": "Med", "low": "Low"}[v.assessment.potential] }}</span>{% endif %}</a>
       <a id="tab-opportunities" href="#opportunities">Products{% if v.opportunities %} <span class="count">{{ v.opportunities|length }}</span>{% endif %}</a>
       <a id="tab-evidence"{{ help_tip("report.evidence_tab") }} href="#evidence">Evidence <span class="count">{{ n_facts }}</span></a>
       {% if v.stats %}<a id="tab-activity" href="#activity">Social</a>{% endif %}
@@ -223,6 +224,86 @@
         </ul>
         {% else %}<p class="small muted u-m-0">No calls logged yet.</p>{% endif %}
       </div>
+    </section>
+
+    {% set A = v.assessment %}
+    <section id="potential" class="briefing-section tab-panel" aria-labelledby="potential-title">
+      <div class="section-head"><h2 id="potential-title" class="title"{{ help_tip("report.potential") }}>Business potential</h2></div>
+      {% if A %}
+      {% set tones = {"high": "green", "medium": "orange", "low": "", "unknown": ""} %}
+      {% set words = {"high": "High", "medium": "Medium", "low": "Low", "unknown": "Not known"} %}
+      <div class="potential-grid">
+        <div class="tile compact potential-rating">
+          <p class="tiny muted u-m-0">Overall potential</p>
+          <p class="u-m-0">{{ ui.badge(words[A.potential], tones[A.potential], "big") }}</p>
+          {% if A.potential_reason %}<p class="small u-mb-0">{{ A.potential_reason.text }}{{ refs(A.potential_reason.refs) }}</p>{% endif %}
+        </div>
+        <div class="tile compact potential-rating">
+          <p class="tiny muted u-m-0">Prospecting priority</p>
+          <p class="u-m-0">{{ ui.badge(words[A.priority], tones[A.priority], "big") }}</p>
+          {% if A.priority_reason %}<p class="small u-mb-0">{{ A.priority_reason.text }}{{ refs(A.priority_reason.refs) }}</p>{% endif %}
+        </div>
+        <div class="tile compact potential-rating">
+          <p class="tiny muted u-m-0">Purchasing capacity</p>
+          <p class="u-m-0">{{ ui.badge(words[A.capacity], tones[A.capacity], "big") }}</p>
+          {% if A.capacity_reason %}<p class="small u-mb-0">{{ A.capacity_reason.text }}{{ refs(A.capacity_reason.refs) }}</p>{% else %}<p class="small muted u-mb-0">Not available: nothing found shows their buying power.</p>{% endif %}
+        </div>
+        <div class="tile compact potential-rating">
+          <p class="tiny muted u-m-0">Repeat orders and partnership</p>
+          <p class="small u-m-0">Repeat orders {{ ui.badge(words[A.repeat_level or "unknown"], tones[A.repeat_level or "unknown"]) }}</p>
+          <p class="small u-m-0">Long-term partnership {{ ui.badge(words[A.partnership_level or "unknown"], tones[A.partnership_level or "unknown"]) }}</p>
+          <p class="tiny muted u-mb-0">See the findings below for the evidence.</p>
+        </div>
+      </div>
+
+      {% set E = trade.estimate %}
+      <div class="tile compact u-mt-4 estimate"{{ help_tip("report.estimate") }}>
+        <h3 class="subtitle u-mb-2">Revenue opportunity {{ ui.badge("Estimate", "orange") }}</h3>
+        {% if E and E.available %}
+        <dl class="estimate-rows">
+          {% if E.first_order %}<div><dt>First order</dt><dd>{{ E.currency }} {{ "{:,.0f}".format(E.first_order[0]) }} to {{ "{:,.0f}".format(E.first_order[1]) }}</dd></div>{% endif %}
+          {% if E.yearly %}<div><dt>Yearly</dt><dd>{{ E.currency }} {{ "{:,.0f}".format(E.yearly[0]) }} to {{ "{:,.0f}".format(E.yearly[1]) }}</dd></div>{% endif %}
+          {% if E.orders_a_year %}<div><dt>Orders a year</dt><dd>About {{ E.orders_a_year }}</dd></div>{% endif %}
+          <div><dt>Treated as</dt><dd>{{ E.customer_type }}</dd></div>
+        </dl>
+        <p class="tiny muted u-mb-0">Assumptions: {{ E.assumptions|join("; ") }}. Not a figure from the customer.</p>
+        {% else %}
+        <p class="small muted u-m-0">Not available. {{ E.reason if E else "" }}{% if auth and auth.role == "admin" %} <a href="/admin/settings#orders-title">Set typical order values</a>{% endif %}</p>
+        {% endif %}
+      </div>
+
+      {% if A.offers or A.immediate %}
+      <div class="grid-2 u-mt-4 u-items-start">
+        {% if A.offers %}
+        <div class="tile compact">
+          <h3 class="subtitle u-mb-2">What to offer</h3>
+          <ul class="small u-m-0 u-pl-5">{% for o in A.offers %}<li><b>{{ o.name }}</b> <span class="tiny muted">{{ o.ref }}</span>{% if o.reason %}: {{ o.reason.text }}{{ refs(o.reason.refs) }}{% endif %}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+        {% if A.immediate %}
+        <div class="tile compact">
+          <h3 class="subtitle u-mb-2">Immediate opportunities</h3>
+          <ul class="small u-m-0 u-pl-5">{% for p in A.immediate %}<li>{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <div class="findings u-mt-4">
+        {% set status_words = {"found": ("Verified", "green"), "limited": ("Indicators only", "orange"), "not_available": ("Not available", "")} %}
+        {% for f in A.findings %}{% set sw = status_words.get(f.status, ("", "")) %}
+        <div class="finding">
+          <div class="finding-head"><b>{{ f.label }}</b>{{ ui.badge(sw[0], sw[1]) }}</div>
+          {% if f.points %}
+          <ul class="small u-m-0 u-pl-5">{% for p in f.points %}<li>{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>
+          {% else %}<p class="small muted u-m-0">Nothing in their website, posts or your records shows this.</p>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% if A.notes %}<p class="tiny muted u-mt-3">{{ A.notes|join(". ") }}.</p>{% endif %}
+      {% else %}
+      {{ ui.empty("target", "Not assessed yet", "Business potential is written with the next refresh of this briefing.") }}
+      {% endif %}
     </section>
 
     <section id="opportunities" class="briefing-section tab-panel" aria-labelledby="opp-title">

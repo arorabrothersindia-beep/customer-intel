@@ -1,6 +1,8 @@
 """The fact checker is asked again for claims it skipped (found on Finn's run: 1 of 25 answered)."""
 
 import json
+import threading
+import time
 from decimal import Decimal
 from typing import Any
 
@@ -73,5 +75,39 @@ def test_a_long_list_is_checked_in_groups_and_each_answer_lands_on_its_claim() -
     unchecked = _verify(Router(model, get_settings()), claims, Budget(Decimal(15), None),
                         lambda call: None)  # fmt: skip
     assert unchecked == 0
-    assert model.counts == [10, 10, 5]
+    assert sorted(model.counts) == [5, 10, 10]  # asked at once in a live run (D110)
     assert [c.status for c in claims] == ["verified" if n % 2 else "inferred" for n in range(1, 26)]
+
+
+class Slow(Grouped):
+    """Answers like Grouped, but each answer takes a moment, and records how many overlap."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lock = threading.Lock()
+        self.running = 0
+        self.most = 0
+
+    def complete(self, **kw: Any) -> Completion:
+        with self.lock:
+            self.running += 1
+            self.most = max(self.most, self.running)
+        time.sleep(0.2)
+        try:
+            return super().complete(**kw)
+        finally:
+            with self.lock:
+                self.running -= 1
+
+
+def test_live_groups_are_asked_at_once_and_charged_once_each() -> None:
+    claims = [_claim(f"Fact {n} verified.") for n in range(1, 31)]
+    model = Slow()
+    budget = Budget(Decimal(15), None)
+    started = time.monotonic()
+    _verify(Router(model, get_settings()), claims, budget, lambda call: None)
+    assert model.most == 3  # three groups of ten at the same time
+    assert time.monotonic() - started < 0.55  # not three waits one after another
+    assert len(budget.calls) == 3
+    assert budget.spent_inr == sum((c.cost_inr for c in budget.calls), Decimal(0))
+    assert all(c.status == "verified" for c in claims)

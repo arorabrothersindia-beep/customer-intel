@@ -21,6 +21,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal
@@ -265,6 +266,15 @@ def analyze_step(ctx: StepContext) -> StepResult:
     tone: dict[str, Any] | None = None
     claims: list[_Checked] = []
     seen: list[_Seen] = []
+    key = batch_key_for(ctx)
+    name = ctx.customer.company_name
+    # D110: in a live run the post images are read while the facts are extracted and checked
+    # (they need none of it). In a batch run the step is entered again for every round, so the
+    # images wait for the last entry, as before, and are asked once.
+    pool = ThreadPoolExecutor(max_workers=1) if key is None else None
+    image_job: Future[tuple[list[_Seen], str | None]] | None = (
+        pool.submit(_images_or_gap, ctx, docs, budget, sink, name) if pool else None
+    )
     try:
         extracted = ctx.llm.run(
             "extract",
@@ -274,12 +284,12 @@ def analyze_step(ctx: StepContext) -> StepResult:
             prompt_version=prompts.EXTRACT_VERSION,
             budget=budget,
             sink=sink,
-            batch_key=batch_key_for(ctx),
+            batch_key=key,
         )
-        claims = _check_quotes(extracted.claims[:MAX_CLAIMS], by_id, ctx.customer.company_name)
+        claims = _check_quotes(extracted.claims[:MAX_CLAIMS], by_id, name)
         tone = _tone(ctx, extracted.tone, by_id)
         try:
-            unchecked = _verify(ctx.llm, claims, budget, sink, batch_key_for(ctx))
+            unchecked = _verify(ctx.llm, claims, budget, sink, key)
             if unchecked:
                 # Said, so the run is not "complete" and a later run does not reuse a thin
                 # result (out-6): the checker once answered 2 of 30 and 28 found quotes stayed
@@ -297,13 +307,15 @@ def analyze_step(ctx: StepContext) -> StepResult:
     except LLMUnavailableError:
         claims = []
         gaps.append("Analysis failed: the language model did not return a usable answer")
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=True)  # never leave the image thread behind, even on an error
 
-    try:
-        seen = _images(ctx, docs, budget, sink)
-    except CustomerCapError:
-        gaps.append("Per-customer cost cap reached; images were not analyzed")
-    except LLMUnavailableError:
-        gaps.append("Images could not be analyzed")
+    seen, image_gap = (
+        image_job.result() if image_job else _images_or_gap(ctx, docs, budget, sink, name)
+    )
+    if image_gap:
+        gaps.append(image_gap)
 
     # A rerun (refresh or resume) replaces this run's claims.
     ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
@@ -423,8 +435,10 @@ def _verify(
                    sink, batch_key)  # fmt: skip
     skipped = [n for n in range(1, len(candidates) + 1) if n not in verdicts]
     if skipped:
+        # Asked live even in a batch run (D110): a whole batch round, 5 to 7 minutes, for the
+        # few facts the checker skipped cost more time than the half price saved.
         _ask_in_groups(router, [candidates[n - 1] for n in skipped], skipped, verdicts, budget,
-                       sink, batch_key)  # fmt: skip
+                       sink, None)  # fmt: skip
     unchecked = 0
     for number, claim in enumerate(candidates, start=1):
         verdict = verdicts.get(number)
@@ -442,6 +456,7 @@ def _verify(
 
 
 VERIFY_GROUP = 10
+VERIFY_THREADS = 4  # groups asked at once in a live run
 
 
 def _ask_in_groups(
@@ -456,8 +471,28 @@ def _ask_in_groups(
     """Ask about `claims` (whose numbers in the full list are `numbers`) VERIFY_GROUP at a
     time, filling `verdicts`. In a list run every group is queued before the run waits, so
     the groups share one batch round instead of waiting one after another."""
+    starts = list(range(0, len(claims), VERIFY_GROUP))
+    if batch_key is None and len(starts) > 1:
+        # Live: the groups are asked at once (D110), about 5 seconds instead of 5 per group.
+        with ThreadPoolExecutor(max_workers=min(VERIFY_THREADS, len(starts))) as pool:
+            jobs = [
+                pool.submit(_ask_verdicts, router, claims[s : s + VERIFY_GROUP], budget, sink, None)
+                for s in starts
+            ]
+        failure: Exception | None = None
+        for start, job in zip(starts, jobs, strict=True):
+            try:
+                answers = job.result()
+            except (CustomerCapError, LLMUnavailableError) as exc:
+                failure = failure or exc
+                continue
+            for n, verdict in answers.items():
+                verdicts[numbers[start + n - 1]] = verdict
+        if failure is not None:
+            raise failure
+        return
     waiting: AwaitingBatchError | None = None
-    for start in range(0, len(claims), VERIFY_GROUP):
+    for start in starts:
         group = claims[start : start + VERIFY_GROUP]
         try:
             answers = _ask_verdicts(router, group, budget, sink, batch_key)
@@ -542,7 +577,21 @@ class _Seen:
     description: str
 
 
-def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> list[_Seen]:
+def _images_or_gap(
+    ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink, name: str | None
+) -> tuple[list[_Seen], str | None]:
+    """The images, or the gap that says why not. Safe on a worker thread: no database."""
+    try:
+        return _images(ctx, docs, budget, sink, name), None
+    except CustomerCapError:
+        return [], "Per-customer cost cap reached; images were not analyzed"
+    except LLMUnavailableError:
+        return [], "Images could not be analyzed"
+
+
+def _images(
+    ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink, name: str | None
+) -> list[_Seen]:
     if ctx.llm is None or not ctx.llm.available("images"):
         return []
     content: list[dict[str, Any]] = []
@@ -577,11 +626,7 @@ def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> li
     for obs in result.observations:
         doc = by_id.get(obs.doc.strip().upper())
         text = " ".join((obs.claim or "").split())[:500]
-        if (
-            doc is None
-            or not text
-            or is_sensitive(f"{text} {obs.description}", ctx.customer.company_name)
-        ):
+        if doc is None or not text or is_sensitive(f"{text} {obs.description}", name):
             continue
         seen.append(_Seen(doc, obs.field, text, obs.description))
     return seen
@@ -688,9 +733,13 @@ def tenant_month_left(ctx: StepContext) -> Decimal | None:
 
 
 def batch_key_for(ctx: StepContext) -> BatchKey | None:
-    """List runs send model requests through the Message Batches API (half price); a single
-    company looked up on its own is answered live."""
+    """List runs send model requests through the Message Batches API (half price) only when
+    the tenant chose it in Settings (D110): every batch round waits 4-7 minutes, and a
+    customer needs three or four rounds one after another. A single company looked up on its
+    own is always answered live."""
     if not ctx.settings.llm_batch_mode:
+        return None
+    if not tenant_settings.for_tenant(ctx.db, ctx.customer.tenant_id).batch_ai:
         return None
     batch = ctx.db.get(ImportBatch, ctx.run.batch_id)
     if batch is None or batch.row_count <= 1 or batch.is_chat:  # Ask Culet waits for no one

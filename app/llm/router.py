@@ -143,13 +143,16 @@ class Budget:
     month_left_inr: Decimal | None  # None: no monthly budget configured
     spent_inr: Decimal = Decimal(0)
     calls: list[CallLog] = field(default_factory=list[CallLog])
+    # Calls of one step may run at once (D110: the fact-check groups and the images).
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def charge(self, call: CallLog) -> None:
-        self.calls.append(call)
-        self.spent_inr += call.cost_inr
-        self.customer_left_inr -= call.cost_inr
-        if self.month_left_inr is not None:
-            self.month_left_inr -= call.cost_inr
+        with self._lock:
+            self.calls.append(call)
+            self.spent_inr += call.cost_inr
+            self.customer_left_inr -= call.cost_inr
+            if self.month_left_inr is not None:
+                self.month_left_inr -= call.cost_inr
 
 
 def strict_schema(model: type[BaseModel]) -> dict[str, Any]:

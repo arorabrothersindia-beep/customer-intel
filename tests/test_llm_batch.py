@@ -130,8 +130,11 @@ class FakeBatchService:
 def test_a_list_run_goes_through_batches_and_finishes(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
     _seed(seed, cipher)
-    with system_session() as db:  # a list, not a single lookup
+    with system_session() as db:  # a list, not a single lookup, with half-price mode on (D110)
         db.execute(update(ImportBatch).values(row_count=19))
+        tenant = db.get(Tenant, seed.tenant_id)
+        assert tenant is not None
+        tenant.settings = {**(tenant.settings or {}), "batch_ai": True}
         db.commit()
     model = FakeModel()
     model.name = "anthropic"

@@ -43,12 +43,29 @@ class Retention(BaseModel):
     page_text_days: int = Field(default=30, ge=7, le=365)  # raw website text
 
 
+class OrderValue(BaseModel):
+    """What a typical customer of one type orders (D112): the basis of revenue estimates."""
+
+    first_order: Decimal | None = Field(default=None, ge=0, le=100_000_000)
+    yearly: Decimal | None = Field(default=None, ge=0, le=1_000_000_000)
+
+
+ORDER_CURRENCIES = ("USD", "EUR", "GBP", "INR", "AED", "HKD")
+
+
 class TenantSettings(BaseModel):
     retention: Retention = Field(default_factory=Retention)
     per_customer_cap_inr: Decimal | None = Field(default=None, gt=0, le=1000)
     # platform -> adapter names switched OFF for this tenant (empty = all on)
     disabled_sources: dict[str, list[str]] = Field(default_factory=dict[str, list[str]])
     llm_enabled: bool = True
+    # Lists through the Message Batches API at half price, about 20-40 minutes a customer
+    # instead of 1-2 (D110): off, so research answers live unless an admin chooses economy.
+    batch_ai: bool = False
+    # Typical order values per customer type (app.reports.assessment.CUSTOMER_TYPES), in
+    # order_currency. Empty: business potential shows no money figures.
+    order_values: dict[str, OrderValue] = Field(default_factory=dict[str, OrderValue])
+    order_currency: str = "USD"
 
 
 def load(tenant: Tenant) -> TenantSettings:

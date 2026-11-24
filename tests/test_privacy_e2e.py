@@ -507,6 +507,7 @@ def test_settings_switch_sources_llm_and_caps(cipher: PiiCipher) -> None:
         "page_text_days": "30",
         "src_instagram_provider_fallback": "on",
         "src_youtube_youtube_api": "on",
+        "batch_ai": "on",
     }
 
     assert admin.post("/admin/settings", data={**form, "post_days": "abc"}).status_code == 400
@@ -518,6 +519,7 @@ def test_settings_switch_sources_llm_and_caps(cipher: PiiCipher) -> None:
         assert tenant.monthly_budget_inr == Decimal("2500")
         assert tenant.settings["per_customer_cap_inr"] == "9"
         assert tenant.settings["llm_enabled"] is False
+        assert tenant.settings["batch_ai"] is True  # half-price mode chosen (D110)
         assert "provider_primary" in tenant.settings["disabled_sources"]["instagram"]
         customer = db.get(Customer, customer_id)
         run = db.scalars(select(ResearchRun).where(ResearchRun.customer_id == customer_id)).one()

@@ -185,3 +185,31 @@ def test_the_pitch_gets_social_signals_as_hints() -> None:
     assert prompt.index("<social_signals>") < prompt.index("<customer_facts>")
     assert "<social_signals>" not in build_prompt({"C1": claim}, profile)  # pyright: ignore[reportArgumentType]
     assert "never say counts, percentages or interest levels" in PITCH_SYSTEM
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_lists_answer_live_unless_half_price_mode_is_on() -> None:
+    from app.config import get_settings
+    from app.models import ResearchRun, Tenant
+    from app.research.analyze import batch_key_for
+
+    customer_id = _seed_posts([(3, "Ring", [], 1)])
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        batch = db.get(ImportBatch, customer.batch_id)
+        assert batch is not None
+        batch.row_count = 40  # a list, not a single lookup
+        run = ResearchRun(tenant_id=customer.tenant_id, customer_id=customer.id,
+                          batch_id=batch.id, step="collect")  # fmt: skip
+        db.add(run)
+        db.flush()
+        ctx: Any = SimpleNamespace(db=db, customer=customer, run=run, settings=get_settings())
+        assert batch_key_for(ctx) is None  # live by default (D110)
+        tenant = db.get(Tenant, customer.tenant_id)
+        assert tenant is not None
+        tenant.settings = {**(tenant.settings or {}), "batch_ai": True}
+        db.flush()
+        key = batch_key_for(ctx)
+        assert key is not None
+        assert key.run_id == run.id

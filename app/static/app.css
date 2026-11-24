@@ -728,6 +728,30 @@ details.disclosure[open] > .disclosure-body { animation: rise 260ms var(--ease);
 .openings b { font-size: var(--text-sm); font-weight: 600; }
 .openings .opening-quote { overflow-wrap: anywhere; line-height: 1.5; }
 .openings .opening-src { display: flex; align-items: center; gap: var(--s2); margin-top: auto; }
+/* Business potential (D112). */
+.potential-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.potential-rating { display: flex; flex-direction: column; gap: 6px; }
+.badge.big { font-size: var(--text-sm); padding: 4px 10px; }
+.estimate-rows { margin: 0 0 var(--s2); display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 16px; }
+.estimate-rows dt { font-size: var(--text-xs); color: var(--ink-3); }
+.estimate-rows dd { margin: 0; font-weight: 600; }
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.finding { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s4); display: flex; flex-direction: column; gap: 8px; }
+.finding-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+/* Image search in Ask Culet (D111). */
+.composer-main { display: flex; align-items: center; gap: var(--s2); }
+.composer-main input { flex: 1; min-width: 0; }
+.shot-pick { cursor: pointer; flex: none; }
+.shot-preview { display: flex; align-items: center; gap: var(--s3); padding: var(--s2); margin-top: var(--s2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.shot-preview[hidden] { display: none; }
+.shot-preview img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-subtle); flex: none; }
+.shot-form { margin-bottom: var(--s2); }
+.composer-box.is-dropping { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.shot-error { color: var(--danger); margin: var(--s2) 0 0; }
+.shot-also { flex-wrap: wrap; }
+.checked-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.checked-rows li { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 2px var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--border-subtle); }
+.checked-rows li > :nth-child(3) { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 /* Interest signals and what their posts show (D109). */
 .interest .interest-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .post-mix { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }

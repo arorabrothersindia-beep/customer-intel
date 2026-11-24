@@ -31,6 +31,7 @@ from app.models import (
     Tenant,
 )
 from app.ops import costs
+from app.reports.assessment import CUSTOMER_TYPES
 from app.research.budget import month_spent
 from app.web import customer_table
 from app.web.deps import (
@@ -316,6 +317,8 @@ def _settings_page(
         ctx,
         tenant=tenant,
         s=tenant_settings.load(tenant),
+        customer_types=CUSTOMER_TYPES,
+        order_currencies=tenant_settings.ORDER_CURRENCIES,
         spent=month_spent(db, tenant.id),
         by_task=by_task,
         by_platform=by_platform,
@@ -366,6 +369,22 @@ async def save_settings(
                 ),
                 per_customer_cap_inr=Decimal(cap_text) if cap_text else None,
                 llm_enabled=form.get("llm_enabled") == "on",
+                batch_ai=form.get("batch_ai") == "on",
+                order_values={
+                    kind: tenant_settings.OrderValue(
+                        first_order=Decimal(text(f"first_order_{kind}").replace(",", ""))
+                        if text(f"first_order_{kind}")
+                        else None,
+                        yearly=Decimal(text(f"yearly_{kind}").replace(",", ""))
+                        if text(f"yearly_{kind}")
+                        else None,
+                    )
+                    for kind in CUSTOMER_TYPES
+                    if text(f"first_order_{kind}") or text(f"yearly_{kind}")
+                },
+                order_currency=text("order_currency")
+                if text("order_currency") in tenant_settings.ORDER_CURRENCIES
+                else "USD",
                 disabled_sources={
                     p: [a for a in adapters if form.get(f"src_{p}_{a}") != "on"]
                     for p, adapters in tenant_settings.PLATFORM_ADAPTERS.items()

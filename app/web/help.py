@@ -1449,6 +1449,21 @@ HELP: dict[str, tuple[str, str]] = {
         "work, each with what it suggests they need and its quote. The call plan uses them. "
         "Not facts to read out.",
     ),
+    "report.potential": (
+        "Business potential",
+        "Whether they are worth pursuing, judged only from checked facts. Each finding is "
+        "Verified, Indicators only or Not available; ratings are capped when evidence is thin.",
+    ),
+    "report.potential_tab": (
+        "Potential",
+        "Overall potential, priority, buying capacity, what to offer, and nine findings with "
+        "their sources.",
+    ),
+    "report.estimate": (
+        "Revenue opportunity",
+        "Your typical order values from Settings, scaled by their stores and price level. An "
+        "estimate with its assumptions listed, never a figure from the customer.",
+    ),
     "report.interest": (
         "Interest signals",
         "How interested they look in lab-grown, natural and coloured diamonds and custom "
@@ -1670,6 +1685,16 @@ HELP: dict[str, tuple[str, str]] = {
         "Downloads the daily usage table for the period you picked as a CSV file you can open "
         "in a spreadsheet.",
     ),
+    "settings.order_values": (
+        "Typical order values",
+        "Your own figures per customer type. Business potential scales them by stores and "
+        "price level to estimate a customer's orders, and lists every assumption it used.",
+    ),
+    "settings.batch_ai": (
+        "Half-price mode",
+        "Lists send AI requests through a half-price queue. Each customer then waits 20 to 40 "
+        "minutes instead of 1 to 2. Single lookups in Ask Culet are always fast.",
+    ),
     "settings.llm_enabled": (
         "Language model",
         "When off, research still finds websites and collects posts but writes no facts, "
@@ -1838,6 +1863,21 @@ HELP: dict[str, tuple[str, str]] = {
         "Find customer",
         "Looks for matching customers first. If none match, Culet offers to add them to the "
         "Chat lookups list and research them, which takes a few minutes.",
+    ),
+    "assistant.screenshot": (
+        "Screenshot",
+        "Paste a screenshot with Ctrl+V, drop one here, or pick a file: a business card, web "
+        "page, social profile or chat. Culet reads the company details and looks them up.",
+    ),
+    "assistant.screenshot_read": (
+        "Read from the screenshot",
+        "What the AI read in your image. Numbers and emails are shown masked; they only find "
+        "the customer and are checked on their own website, never searched for.",
+    ),
+    "assistant.details_checked": (
+        "What research confirmed",
+        "Each detail from the screenshot checked against what research found: their confirmed "
+        "website and the pages stored from it.",
     ),
     "assistant.recent": (
         "Recent chats",

@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
@@ -19,17 +20,27 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.chat.lookup import Details, find_customers, phone_candidates
-from app.intake.normalize import normalize_country, normalize_website
+from app.chat.lookup import Details, find_customers, phone_candidates, read_email
+from app.intake.normalize import company_key, is_free_mail, normalize_country, normalize_website
+from app.intake.quality import postcode_of
 from app.intake.records import CanonicalField, MappedRow
 from app.intake.service import add_one
-from app.models import ChatMessage, ChatThread, Customer, ImportBatch, Report, ResearchRun
+from app.models import (
+    ChatMessage,
+    ChatThread,
+    Customer,
+    ImportBatch,
+    Report,
+    ResearchRun,
+    Source,
+)
 from app.pii.crypto import PiiCipher, field_context
 from app.reports.call_plan import build_plan, plan_dicts
 from app.reports.view import build_view, latest_report
 from app.research.queue import queue_customers
 from app.research.review import ReviewError, resolve_website_review
 from app.research.social_signals import SocialSignals
+from app.research.website import registrable
 
 CHAT_LIST = "Chat lookups"
 STAGES = ("Finding the website", "Reading their pages", "Checking facts", "Writing the pitch",
@@ -106,6 +117,18 @@ def _keep_details(cipher: PiiCipher, thread: ChatThread, details: Details) -> No
         thread.details_enc = cipher.encrypt(payload, context=_context(thread))
 
 
+def _forget_details(db: Session, thread: ChatThread) -> None:
+    """Drop the typed contact details once a customer is chosen. A lookup from a screenshot
+    keeps them, encrypted, until research has checked them against the company's website
+    (D111); the retention job still clears any left after a day."""
+    shot = db.scalar(
+        select(ChatMessage.id).where(ChatMessage.thread_id == thread.id,
+                                     ChatMessage.kind == "screenshot_read").limit(1)
+    )  # fmt: skip
+    if shot is None:
+        thread.details_enc = None
+
+
 def _typed(cipher: PiiCipher, thread: ChatThread) -> dict[str, str | None]:
     if thread.details_enc is None:
         return {"phone": None, "email": None, "address": None}
@@ -138,7 +161,7 @@ def _researched(db: Session, customer_id: uuid.UUID) -> bool:
 
 def start(
     db: Session, cipher: PiiCipher, *, tenant_id: uuid.UUID, user_id: uuid.UUID,
-    details: Details, ip: str | None,
+    details: Details, ip: str | None, screenshot: dict[str, Any] | None = None,
 ) -> ChatThread:  # fmt: skip
     """A new conversation from what the person typed: matches to pick from, or straight into
     research when nothing matches."""
@@ -154,13 +177,16 @@ def start(
     _say(db, thread, "lookup", {
         "company": details.company, "website": details.website, "city": None,
         "country": details.country, "mobile": bool(details.phone), "email": bool(details.email),
-        "address": bool(details.address),
+        "address": bool(details.address), "screenshot": screenshot is not None,
     }, role="user")  # fmt: skip
+    if screenshot is not None:  # what was read in the image (D111), contact details masked
+        _say(db, thread, "screenshot_read", screenshot)
     audit.record(db, tenant_id=tenant_id, user_id=user_id, action="chat.lookup",
                  target=str(thread.id), ip=ip,
                  details={"fields": [k for k in ("company", "phone", "website", "email",
                                                  "address")
-                                     if getattr(details, k)]})  # fmt: skip
+                                     if getattr(details, k)],
+                          "screenshot": screenshot is not None})  # fmt: skip
     matches = find_customers(db, cipher, details)
     if matches:
         _say(db, thread, "matches", {
@@ -228,7 +254,7 @@ def _add_new(
     row = MappedRow(row_number=batch.row_count + 1,
                     values=cast("dict[CanonicalField, str]", values))  # fmt: skip
     customer = add_one(db, cipher, batch=batch, row=row, user_id=user_id, ip=ip)
-    thread.details_enc = None  # now in the customer's own contact vault, or nowhere
+    _forget_details(db, thread)  # now in the customer's own contact vault, or nowhere
     return customer
 
 
@@ -262,7 +288,7 @@ def pick(
         if found is None or found.status == "merged":
             raise ChatError("That customer is no longer on file.")
         customer = found
-        thread.details_enc = None  # an existing customer keeps their own record
+        _forget_details(db, thread)  # an existing customer keeps their own record
         _say(db, thread, "text", {"text": customer.company_name or "This one"}, role="user")
     _begin(db, thread, customer, user_id=user_id, ip=ip)
 
@@ -360,10 +386,12 @@ def sync(db: Session, thread: ChatThread) -> Live:
         return Live(None, bool(pending))
     if run.status == "failed":
         thread.state = "ready"
+        thread.details_enc = None  # nothing left to check them against
         _say(db, thread, "error", {"text": "Research failed for this customer.", "retry": True})
         return Live(None, bool(pending))
     if run.status == "cancelled":
         thread.state = "ready"
+        thread.details_enc = None
         _text(db, thread, "Research was stopped for this customer.", "warning")
         return Live(None, bool(pending))
     batch = db.get(ImportBatch, run.batch_id)
@@ -398,11 +426,16 @@ def _cards(db: Session, thread: ChatThread, customer: Customer, report: Report) 
                    key=lambda p: -int(p.get("points", 0)))  # fmt: skip
     with_us = (f"Last ordered {customer.last_sale_on:%d %b %Y}" if customer.last_sale_on
                else "No order yet" if customer.segment else "Not in your records")  # fmt: skip
+    checked = _checked_details(db, thread, customer)
+    if checked:
+        _say(db, thread, "details_checked", {"rows": checked})
     _say(db, thread, "profile", {
         "name": customer.company_name, "place": _place(customer), "website": trade["site"],
         "segment": customer.segment, "with_us": with_us, "trade": trade["labels"],
         "stores": trade["stores"], "price": _LABELS.get(str(trade["price_tier"])),
         "kinds": trade["kinds"],
+        "potential": (view.assessment or {}).get("potential"),
+        "priority": (view.assessment or {}).get("priority"),
         "interest": [f"{i.label} {i.level_label.lower()}" for i in
                      (signals.interest if signals else []) if i.level != "none"],
         "posting": posting,
@@ -437,6 +470,115 @@ def _cards(db: Session, thread: ChatThread, customer: Customer, report: Report) 
     })  # fmt: skip
     _text(db, thread, "Ask me anything about them, or how to pitch: for example \"What do "
           "they sell most?\" or \"Make the opener shorter\".")  # fmt: skip
+
+
+# --- what a screenshot said, checked against the research (D111) ------------------------------
+
+
+def _checked_details(db: Session, thread: ChatThread, customer: Customer) -> list[dict[str, Any]]:
+    """For a lookup from a screenshot: each detail read in it, and whether research confirmed
+    it on the company's own website. Phones, emails and addresses are compared with the
+    stored pages on this server only; they never went to search."""
+    read = db.scalar(
+        select(ChatMessage).where(ChatMessage.thread_id == thread.id,
+                                  ChatMessage.kind == "screenshot_read").limit(1)
+    )  # fmt: skip
+    if read is None:
+        return []
+    from app.chat.screenshot import mask_email, mask_phone  # imported late: a cycle otherwise
+    from app.config import get_settings
+    from app.pii.crypto import cipher_for
+
+    typed = _typed(cipher_for(get_settings()), thread)
+    thread.details_enc = None  # checked: the numbers are not kept any longer
+    return check_details(db, customer, company=read.body.get("company"),
+                         website=read.body.get("website"), phone=typed.get("phone"),
+                         email=typed.get("email"), address=typed.get("address"),
+                         masks=(mask_phone, mask_email))  # fmt: skip
+
+
+def check_details(
+    db: Session, customer: Customer, *, company: str | None, website: str | None,
+    phone: str | None, email: str | None, address: str | None, masks: tuple[Any, Any],
+) -> list[dict[str, Any]]:  # fmt: skip
+    """Rows of (detail, shown value, verdict, source link) for the chat card."""
+    mask_phone, mask_email = masks
+    site = customer.resolved_website if customer.website_status == "confirmed" else None
+    site_host = registrable(normalize_website(site)[1] or "") if site else None
+    pages = _site_pages(db, customer) if site else []
+    rows: list[dict[str, Any]] = []
+    if company:
+        same = customer.company_name and company_key(company) == company_key(customer.company_name)
+        rows.append({"label": "Company", "value": company,
+                     "verdict": "matched" if same else "researched",
+                     "note": None if same else f"Researched as {customer.company_name}",
+                     "url": site})  # fmt: skip
+    if website:
+        host = registrable(normalize_website(website)[1] or "")
+        if site_host and host == site_host:
+            rows.append({"label": "Website", "value": website, "verdict": "confirmed",
+                         "note": "Confirmed as their website", "url": site})  # fmt: skip
+        elif site:
+            rows.append({"label": "Website", "value": website, "verdict": "different",
+                         "note": f"Research confirmed {site} instead", "url": site})  # fmt: skip
+        else:
+            rows.append({"label": "Website", "value": website, "verdict": "unconfirmed",
+                         "note": "Not confirmed yet", "url": None})  # fmt: skip
+    if email:
+        text, domain = read_email(email)
+        url = _found_on(pages, (text or "").casefold(), lambda t: t.casefold())
+        if url:
+            verdict, note = "confirmed", "Found on their website"
+        elif domain and site_host and registrable(domain) == site_host:
+            verdict, note, url = "confirmed", "On their website's domain", site
+        elif domain and is_free_mail(domain):
+            verdict, note = "unconfirmed", "A personal mail address, not tied to a website"
+        else:
+            verdict, note = "unconfirmed", "Not found on their website"
+        rows.append({"label": "Email", "value": mask_email(email), "verdict": verdict,
+                     "note": note, "url": url})  # fmt: skip
+    if phone:
+        digits = re.sub(r"\D", "", phone)[-9:]
+        url = _found_on(pages, digits, lambda t: " ".join(
+            re.sub(r"\D", "", m.group(0)) for m in _NUMBER.finditer(t)))  # fmt: skip
+        rows.append({"label": "Phone", "value": mask_phone(phone),
+                     "verdict": "confirmed" if url else "unconfirmed",
+                     "note": "Found on their website" if url else "Not found on their website",
+                     "url": url})  # fmt: skip
+    if address:
+        code = postcode_of(address)
+        url = _found_on(pages, code.casefold(), lambda t: t.casefold()) if code else None
+        rows.append({"label": "Address", "value": "Read from the image",
+                     "verdict": "confirmed" if url else "unconfirmed",
+                     "note": "Its postcode is on their website" if url
+                     else "Not found on their website", "url": url})  # fmt: skip
+    return rows
+
+
+_NUMBER = re.compile(r"\+?\d[\d\s().\-/]{6,}\d")
+
+
+def _site_pages(db: Session, customer: Customer) -> list[tuple[str, str]]:
+    """(address, text) of the stored pages of their confirmed website."""
+    from app.research.pipeline import WEBSITE_ADAPTER  # imported late: the pipeline is large
+
+    rows = db.execute(
+        select(Source.final_url, Source.text)
+        .where(Source.customer_id == customer.id, Source.adapter == WEBSITE_ADAPTER,
+               Source.http_status < 400, Source.text.is_not(None))
+        .order_by(Source.fetched_at.desc()).limit(30)
+    ).all()  # fmt: skip
+    return [(url, text) for url, text in rows if text]
+
+
+def _found_on(pages: list[tuple[str, str]], needle: str, view: Callable[[str], str]) -> str | None:
+    """The first page whose text (as `view` sees it) contains `needle`."""
+    if len(needle) < 5:
+        return None
+    for url, text in pages:
+        if needle in view(text):
+            return url
+    return None
 
 
 # --- the website question, answered in the chat ---------------------------------------------------

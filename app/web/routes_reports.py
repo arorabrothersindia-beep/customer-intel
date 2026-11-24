@@ -8,10 +8,12 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
 from app import audit, calls
+from app.admin import settings as tenant_settings
 from app.auth.service import AuthContext
 from app.intake.normalize import is_listing_host
 from app.models import CallLog, Customer, Feedback, ImportBatch, ResearchRun, SocialAccount
 from app.pii.vault import Contact, read_contact
+from app.reports.assessment import estimate
 from app.reports.exports import (
     AUDIT_COLUMNS,
     BATCH_COLUMNS,
@@ -148,11 +150,19 @@ def trade_card(
         if social
         else None
     )
+    # The money estimate (D112), from the tenant's own order values: on the report and in
+    # chat, worked out when shown so a change in Settings applies at once.
+    money = None
+    if social:
+        chosen = tenant_settings.for_tenant(db, customer.tenant_id)
+        values = {k: v.model_dump() for k, v in chosen.order_values.items()}
+        money = estimate(values, chosen.order_currency, jewelry, customer.segment_kind)
     if jewelry is None:
         return {"site": site, "labels": [], "stores": None, "price_tier": None, "kinds": [],
-                "openings": [], "social": signals}  # fmt: skip
+                "openings": [], "social": signals, "estimate": money}  # fmt: skip
     return {
         "social": signals,
+        "estimate": money,
         "site": site,
         "labels": [TRADE_TOPICS[key] for key in trade_topics(jewelry)],
         "stores": jewelry.store_count[0].value if jewelry.store_count else None,

@@ -221,6 +221,12 @@ class Settings(BaseSettings):
         # Ask Culet answers (D91): same model choice as the pitch, shorter answers.
         "chat": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=4000,
                          fallback_model=None),
+        # Business potential (D112): written alongside the pitch from the same facts.
+        "assess": LLMRoute(model="claude-haiku-5-5", effort="medium", max_tokens=8000,
+                           fallback_model=None),
+        # Image search (D111): reads a pasted screenshot. Sonnet when Haiku cannot read it.
+        "screenshot": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=3000,
+                               fallback_model="claude-sonnet-5-5"),
     }  # fmt: skip
     chat_cap_inr: Decimal = Decimal(5)  # most one Ask Culet conversation may spend on answers
     # USD per million tokens (Anthropic price page, 2026-10). Long-context price applies

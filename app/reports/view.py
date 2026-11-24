@@ -122,6 +122,8 @@ class ReportView:
     email: CitedView | None = None
     whatsapp: CitedView | None = None
     next_call: str = ""
+    # Business potential (D112); None on reports written before it.
+    assessment: dict[str, Any] | None = None
 
     @property
     def has_plan(self) -> bool:
@@ -210,6 +212,27 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
         refs = [r for cid in cids if (r := ref(c_map.get(cid, ""))) is not None]
         objections.append({**o, "refs": refs})
 
+    raw: dict[str, Any] = pitch.get("assessment") or {}
+    assessed: dict[str, Any] | None = None
+    if raw:
+
+        def all_cited(items: list[dict[str, Any]]) -> list[CitedView]:
+            return [p for p in (cited(i) for i in items) if p]
+
+        offers: list[dict[str, Any]] = raw.get("offers") or []
+        findings: list[dict[str, Any]] = raw.get("findings") or []
+        assessed = {
+            **{k: raw.get(k) for k in ("potential", "priority", "capacity", "repeat_level",
+                                       "partnership_level", "notes")},
+            "potential_reason": cited(raw.get("potential_reason")),
+            "priority_reason": cited(raw.get("priority_reason")),
+            "capacity_reason": cited(raw.get("capacity_reason")),
+            "offers": [{"ref": o["ref"], "name": names.get(o["ref"], o["ref"]),
+                        "reason": cited(o.get("reason"))} for o in offers],
+            "immediate": all_cited(raw.get("immediate") or []),
+            "findings": [{**f, "points": all_cited(f.get("points") or [])} for f in findings],
+        }  # fmt: skip
+
     # Remaining usable claims get numbers after the cited ones, verified first.
     ordered = sorted(
         (c for c in claims if c.status != "unverified"),
@@ -270,6 +293,7 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
         email=cited(follow.get("email")),
         whatsapp=cited(follow.get("whatsapp")),
         next_call=str(follow.get("next_call") or ""),
+        assessment=assessed,
     )
 
 

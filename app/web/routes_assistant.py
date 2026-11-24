@@ -9,10 +9,12 @@ polls /updates for new messages.
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Form, HTTPException, Query, Request
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import select
 
+from app.admin import settings as tenant_settings
+from app.chat import screenshot as shots
 from app.chat import thread as chat
 from app.chat.lookup import Details, read_details
 from app.config import get_settings
@@ -192,6 +194,7 @@ def lookup(
     email: Annotated[str, Form(max_length=320)] = "",
     country: Annotated[str, Form(max_length=60)] = "",
     address: Annotated[str, Form(max_length=500)] = "",
+    image: Annotated[UploadFile | None, File()] = None,
 ) -> Response:
     details = Details(
         company=company.strip() or None, phone=phone.strip() or None,
@@ -203,9 +206,28 @@ def lookup(
     problems = read_details(details)
     if problems.items:
         return _page(request, db, ctx, None, error=" ".join(problems.items), form=keep, status=400)
+    screenshot: dict[str, Any] | None = None
+    if image is not None and (image.filename or image.size):
+        # Image search (D111): read in memory, never stored; typed details take precedence.
+        data = image.file.read(shots.MAX_BYTES + 1)
+        try:
+            if not tenant_settings.for_tenant(db, ctx.tenant_id).llm_enabled:
+                raise shots.ScreenshotError("Reading screenshots needs the language model, which "
+                                            "is switched off in Settings.")  # fmt: skip
+            settings = get_settings()
+            reading = shots.read(db, shots.router_for(settings), settings,
+                                 tenant_id=ctx.tenant_id, image=shots.prepare(data),
+                                 typed=details)  # fmt: skip
+        except shots.ScreenshotError as exc:
+            return _page(request, db, ctx, None, error=str(exc), form=keep, status=400)
+        finally:
+            del data
+        details = reading.details
+        screenshot = shots.card(reading)
     try:
         thread = chat.start(db, cipher, tenant_id=ctx.tenant_id, user_id=ctx.user_id,
-                            details=details, ip=client_ip(request))  # fmt: skip
+                            details=details, ip=client_ip(request),
+                            screenshot=screenshot)  # fmt: skip
     except chat.ChatError as exc:
         db.rollback()
         return _page(request, db, ctx, None, error=str(exc), form=keep, status=400)
