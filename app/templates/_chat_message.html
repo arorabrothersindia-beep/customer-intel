@@ -88,6 +88,10 @@
       <div><dt>{{ ui.icon("box") }}With us</dt><dd>{{ b.with_us }}</dd></div>
       {% if b.social %}<div><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in b.social %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}
     </dl>
+    {% if b.interest %}
+    <p class="small u-mt-2 u-mb-0"><b>Interest:</b> {{ b.interest|join("; ") }}</p>
+    {% endif %}
+    {% if b.posting %}<p class="tiny muted u-mt-1 u-mb-0">{{ b.posting }}</p>{% endif %}
     {% if b.openings %}
     <p class="small u-mt-2 u-mb-0"><b>What their offer suggests:</b> {{ b.openings|join("; ") }}</p>
     {% endif %}

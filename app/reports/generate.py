@@ -48,15 +48,16 @@ from app.reports.erp_facts import (
 )
 from app.reports.profile import latest_profile
 from app.research.analyze import batch_key_for, is_sensitive, ledger_sink, tenant_month_left
-from app.research.jewelry import Opening, jewelry_profile, openings
+from app.research.jewelry import JewelryProfile, Opening, jewelry_profile, openings
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult
 from app.research.profile_types import Evidenced
 from app.research.reuse import claim_key, pitch_fingerprint, reuse_pitch
+from app.research.social_signals import social_signals
 from app.research.website import TRADE_WORDS
 
 log = logging.getLogger(__name__)
 
-PITCH_VERSION = "pitch-2026-11-21.1"  # openings from their current offer (D108)
+PITCH_VERSION = "pitch-2026-11-25.1"  # what their posts show (D109)
 MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
@@ -86,9 +87,9 @@ PITCH_SYSTEM = """You prepare a salesperson for a conversation with one existing
 
 You get: facts about the customer, each with an id like C4 and a status (verified, or
 inferred = suggested but not fully proven), guidance on who this account is to the seller,
-openings, and the seller's product profile. Facts in the field "erp" come from the seller's
-own customer record (segment, how long the account exists, the last order); the rest come from the
-customer's website and posts.
+openings, social signals, and the seller's product profile. Facts in the field "erp" come
+from the seller's own customer record (segment, how long the account exists, the last order);
+the rest come from the customer's website and posts.
 
 Rules:
 - Use only the listed facts about the customer. Never add facts from general knowledge.
@@ -102,6 +103,12 @@ Rules:
   not facts and are never read out. Use them to choose the opportunities, the value
   proposition, the talking points and the discovery questions, and cite the facts listed with
   each one. Use an opening only when the product profile sells something that fits it.
+- Social signals are counts worked out from the customer's own recent posts: how actively
+  they post, which products their posts show most, recent launch posts, and how interested
+  they look in lab-grown, natural and coloured diamonds and custom jewellery. Lean the
+  opportunities, talking points and questions toward what they post about most and show most
+  interest in. They are not facts: never say counts, percentages or interest levels to the
+  customer, and mention a post or launch only through a fact that states it.
 - Opportunities: at most 5, best first. Each must name one product code from the product
   profile exactly as written, explain why it fits this customer, and cite the facts.
   If nothing fits, return no opportunities. Do not invent products.
@@ -469,7 +476,9 @@ def _posted(claim: Claim) -> str:
     return f" (posted {seen:%Y-%m-%d})"
 
 
-def build_prompt(claims: dict[str, Claim], profile: ProductProfile, guidance: str = "") -> str:
+def build_prompt(
+    claims: dict[str, Claim], profile: ProductProfile, guidance: str = "", social: str = ""
+) -> str:
     """The product profile first and the facts last (D73): a model with a small window that
     has to cut the prompt (the local fallback) loses the least useful facts, never the product
     list every opportunity must name."""
@@ -488,10 +497,11 @@ def build_prompt(claims: dict[str, Claim], profile: ProductProfile, guidance: st
         f"- {o.title}: {o.need} (facts {', '.join(ids)})" for o, ids in claim_openings(claims)
     )
     opens = f"<openings>\n{hints}\n</openings>\n\n" if hints else ""
+    posts = f"<social_signals>\n{social}\n</social_signals>\n\n" if social else ""
     return (
         f"<product_profile>\nWhat we sell: {profile.offering}\n"
         f"Who we sell to: {profile.segments}\nProof points: {profile.proof_points}\n"
-        f"Products:\n{products}\n</product_profile>\n\n{account}{opens}"
+        f"Products:\n{products}\n</product_profile>\n\n{account}{opens}{posts}"
         f"<customer_facts>\n{facts}\n</customer_facts>"
     )
 
@@ -500,6 +510,16 @@ def claim_openings(claims: dict[str, Claim]) -> list[tuple[Opening, list[str]]]:
     """The openings (D108) in the facts the pitch sees, each with the ids of the facts it rests
     on. Built from the claim text the model reads, so a hint never points past it; record
     ("erp") facts are the seller's notes, not their offer, and take no part."""
+    jewelry, ids = claim_jewelry(claims)
+    found: list[tuple[Opening, list[str]]] = []
+    for opening in openings(jewelry):
+        refs = [cid for item in opening.evidence for cid in ids.get(item.value, [])]
+        found.append((opening, list(dict.fromkeys(refs))))
+    return found
+
+
+def claim_jewelry(claims: dict[str, Claim]) -> tuple[JewelryProfile, dict[str, list[str]]]:
+    """The jewellery view of the facts the pitch sees, and the fact ids behind each text."""
     ids: dict[str, list[str]] = {}
     items: list[tuple[str, Evidenced]] = []
     for cid, claim in claims.items():
@@ -510,11 +530,7 @@ def claim_openings(claims: dict[str, Claim]) -> list[tuple[Opening, list[str]]]:
         field = "old_signal" if claim.stale and claim.field == "signal" else claim.field
         items.append((field, Evidenced(value=claim.text, status=status, source_url=None,
                                        snippet=None)))  # fmt: skip
-    found: list[tuple[Opening, list[str]]] = []
-    for opening in openings(jewelry_profile(items)):
-        refs = [cid for item in opening.evidence for cid in ids.get(item.value, [])]
-        found.append((opening, list(dict.fromkeys(refs))))
-    return found
+    return jewelry_profile(items), ids
 
 
 class _Unsaved:
@@ -601,8 +617,10 @@ def _report(
     # The name is part of the guidance, so a renamed account gets new pitches, not reused ones.
     today = dt.datetime.now(dt.UTC).date()
     guidance = tailoring(customer, today, seller, history_of(db, customer, today))
+    # What their posts show (D109): counted from the posts, so new posts mean a new pitch.
+    social = social_signals(db, customer.id, run.id, claim_jewelry(claims)[0], today).hints()
     fingerprint = pitch_fingerprint(
-        list(claims.values()), profile.id, guidance, PITCH_VERSION, ctx.settings
+        list(claims.values()), profile.id, f"{guidance}\n{social}", PITCH_VERSION, ctx.settings
     )
     if reuse_pitch(db, report, list(claims.values()), fingerprint, before_write=unsaved.save):
         return StepResult(gaps=gaps)  # same facts, profile and guidance: same pitch, no cost
@@ -619,7 +637,7 @@ def _report(
                 answered_by.append(call.model)
             ledger(call)
 
-        prompt = build_prompt(claims, profile, guidance)
+        prompt = build_prompt(claims, profile, guidance, social)
 
         def ask(text: str) -> PitchOut:
             return ctx.llm.run(  # type: ignore[union-attr]  # checked above

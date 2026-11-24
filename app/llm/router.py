@@ -181,6 +181,16 @@ def provider_for(model: str) -> str:
     return "ollama" if model.startswith(LOCAL_PREFIX) else "anthropic"
 
 
+IMAGE_CHARS = 4800  # an inline image is billed as about 1,600 tokens, not by its base64 length
+
+
+def _chars(block: dict[str, Any]) -> int:
+    """Characters a content block stands for in a cost estimate."""
+    if block.get("type") == "image":
+        return IMAGE_CHARS
+    return len(json.dumps(block))
+
+
 class Router:
     """`providers` maps a provider name to its client. A single provider serves every model
     (tests); a mapping picks by model name, and a model whose provider is missing is skipped."""
@@ -261,7 +271,7 @@ class Router:
         models: Sequence[str] = [m for m in (route.model, route.fallback_model) if m]
         failed_providers: set[str] = set()
         schema = strict_schema(output)
-        input_chars = len(system) + sum(len(json.dumps(c)) for c in content)
+        input_chars = len(system) + sum(_chars(c) for c in content)
         last_error = "no model tried"
         for model in models:
             provider = self._provider(model)

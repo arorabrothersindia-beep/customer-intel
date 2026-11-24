@@ -1449,6 +1449,24 @@ HELP: dict[str, tuple[str, str]] = {
         "work, each with what it suggests they need and its quote. The call plan uses them. "
         "Not facts to read out.",
     ),
+    "report.interest": (
+        "Interest signals",
+        "How interested they look in lab-grown, natural and coloured diamonds and custom "
+        "jewellery, from checked facts and their recent posts. None found means not seen.",
+    ),
+    "report.post_mix": (
+        "Products in their posts",
+        "How many of their newest posts show each kind of product, from captions, hashtags "
+        "and what the image reader saw.",
+    ),
+    "report.launches": (
+        "Recent launches",
+        "Posts from the last four months that announce a new collection, launch or drop.",
+    ),
+    "report.top_posts": (
+        "Most engaged posts",
+        "Their recent posts with the most likes and comments, and what each one shows.",
+    ),
     "report.trade": (
         "Trade",
         "Jewellery-trade facts found and checked, such as lab-grown, bridal or loose "

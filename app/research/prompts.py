@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-EXTRACT_VERSION = "extract-2026-11-21.1"  # D108: business model, finer categories
+EXTRACT_VERSION = "extract-2026-11-25.1"  # D109: what their posts show
 VERIFY_VERSION = "verify-2026-10-30.1"
 IMAGES_VERSION = "images-2026-10-24.1"
 
@@ -71,6 +71,10 @@ Most of these businesses are jewellers. For them, look especially for:
   consignment, minimum orders or credit terms (field "b2b_terms").
 - Buying signals (field "signal"): a new store, a new collection, hiring or an event, and
   supply hints such as made to order, sold out, waiting lists or lead times.
+- From their own posts: new collections, launches and product drops (field "signal"), trade
+  shows, events, collaborations and awards (field "activity"), the products and stones the
+  posts feature (field "product"), and who the posts speak to (field "target_market"). Name
+  the post a fact comes from by its id, as for any document.
 
 Rules:
 - Every claim needs evidence: the id of the document it comes from and a quote copied

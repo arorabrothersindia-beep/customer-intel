@@ -226,6 +226,22 @@
     </section>
 
     <section id="opportunities" class="briefing-section tab-panel" aria-labelledby="opp-title">
+      {% set s = trade.social %}
+      {% if s and s.interest %}
+      <div class="openings-block">
+        <h3 class="subtitle"{{ help_tip("report.interest") }}>Interest signals</h3>
+        <ul class="openings interest">
+          {% for i in s.interest %}
+          <li>
+            <span class="interest-head"><b>{{ i.label }}</b>{{ ui.badge(i.level_label, {"strong": "green", "some": "orange", "none": ""}[i.level]) }}</span>
+            <span class="tiny muted">{{ i.facts }} checked fact{{ "s" if i.facts != 1 }}{% if s.posts_read %}<span class="sep">, </span>{{ i.posts }} of {{ s.posts_read }} recent posts{% endif %}</span>
+            {% if i.fact_quote %}<span class="tiny muted opening-quote">“{{ i.fact_quote|truncate(110, true, "…") }}”</span>{% endif %}
+            {% if i.fact_url or i.post_urls %}<span class="opening-src">{% if i.fact_url %}<a class="textlink small" href="{{ i.fact_url }}" target="_blank" rel="noopener noreferrer nofollow">Source</a>{% endif %}{% for u in i.post_urls[:2] %}<a class="textlink small" href="{{ u }}" target="_blank" rel="noopener noreferrer nofollow">Post {{ loop.index }}</a>{% endfor %}</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
       {% if trade.openings %}
       <div class="openings-block">
         <h3 class="subtitle"{{ help_tip("report.openings") }}>What their offer suggests</h3>
@@ -367,6 +383,32 @@
           </tbody>
         </table>
       </div>
+      {% set s = trade.social %}
+      {% if s and s.posts_read %}
+      <div class="grid-2 u-mt-4 u-items-start">
+        <div class="tile compact">
+          <h3 class="subtitle u-mb-2"{{ help_tip("report.post_mix") }}>Products in their posts</h3>
+          <p class="tiny muted u-mt-0 u-mb-3 u-mx-0">{{ s.activity_label }}<span class="sep">, </span>{{ s.posts_90_days }} post{{ "s" if s.posts_90_days != 1 }} in 90 days<span class="sep">, </span>last {{ s.last_post_at|day }}. Out of their {{ s.posts_read }} newest posts:</p>
+          {% if s.mix %}
+          <ul class="post-mix">
+            {% for label, n, pct in s.mix[:6] %}<li><span>{{ label }}</span><span class="bar" aria-hidden="true"><span style="width: {{ pct }}%"></span></span><b>{{ n }}</b></li>{% endfor %}
+          </ul>
+          {% else %}<p class="small muted u-m-0">None of them names a jewellery product.</p>{% endif %}
+        </div>
+        {% if s.launches or s.top_posts %}
+        <div class="tile compact">
+          {% if s.launches %}
+          <h3 class="subtitle u-mb-2"{{ help_tip("report.launches") }}>Recent launches</h3>
+          <ul class="small u-mt-0 u-mb-3 u-pl-5">{% for p in s.launches %}<li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a>: {{ p.excerpt|truncate(110, true, "…") }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if s.top_posts %}
+          <h3 class="subtitle u-mb-2"{{ help_tip("report.top_posts") }}>Most engaged posts</h3>
+          <ul class="small u-m-0 u-pl-5">{% for p in s.top_posts %}<li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a>: {{ p.engagement }} likes and comments{% if p.topics %}, {{ p.topics|join(", ")|lower }}{% endif %}</li>{% endfor %}</ul>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
       {% set a = v.run.analysis or {} %}
       {% if a.get("tone") or a.get("themes") %}
       <div class="grid-2 u-mt-4 u-items-start">

@@ -24,7 +24,7 @@ from app.models import Claim, ImportBatch, LLMBatchItem, LLMCall, ResearchRun, T
 from app.pii.crypto import PiiCipher
 from app.research.steps import DEFAULT_STEPS
 from app.worker import drain
-from tests.factories import seed_tenant
+from tests.factories import ImageFetcher, seed_tenant
 from tests.test_analyze_e2e import FakeModel, _seed  # pyright: ignore[reportPrivateUsage]
 from tests.test_llm_router import Answer, ok
 
@@ -144,7 +144,7 @@ def test_a_list_run_goes_through_batches_and_finishes(cipher: PiiCipher) -> None
             db.execute(update(ResearchRun).where(ResearchRun.status == "queued")
                        .values(next_attempt_at=ResearchRun.created_at))  # fmt: skip
             db.commit()
-        drain(worker_id="w1", fetcher=None, settings=settings, llm=router,  # pyright: ignore[reportArgumentType]
+        drain(worker_id="w1", fetcher=ImageFetcher(), settings=settings, llm=router,
               steps=[s for s in DEFAULT_STEPS if s[0] != "report"])  # fmt: skip
 
     rounds = 0
@@ -164,7 +164,8 @@ def test_a_list_run_goes_through_batches_and_finishes(cipher: PiiCipher) -> None
         calls = db.scalars(select(LLMCall)).all()
         claims = db.scalars(select(Claim).where(Claim.run_id == run.id)).all()
     assert run.status == "done"
-    assert {i.task for i in items} == {"extract", "verify", "images"}
+    # Images are asked live (D109): a queued request would keep the picture in the database.
+    assert {i.task for i in items} == {"extract", "verify"}
     assert all(i.status == "succeeded" and i.charged and i.request is None for i in items)
     assert sorted(c.task for c in calls) == ["extract", "images", "verify"]  # each charged once
     assert run.cost_inr == sum((c.cost_inr for c in calls), Decimal(0))

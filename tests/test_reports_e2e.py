@@ -34,7 +34,7 @@ from app.pii.crypto import PiiCipher
 from app.pii.vault import build_pii_row
 from app.research.steps import DEFAULT_STEPS
 from app.worker import drain
-from tests.factories import PASSWORD, Seed, add_user, seed_tenant
+from tests.factories import PASSWORD, ImageFetcher, Seed, add_user, seed_tenant
 
 pytestmark = pytest.mark.usefixtures("db_clean")
 
@@ -177,7 +177,7 @@ def save_profile_via_ui(client: TestClient, products: str = PRODUCTS) -> int:
 
 def run_pipeline(model: LLMProvider) -> None:
     settings = get_settings()
-    drain(worker_id="w1", fetcher=None, settings=settings, llm=Router(model, settings),  # pyright: ignore[reportArgumentType]
+    drain(worker_id="w1", fetcher=ImageFetcher(), settings=settings, llm=Router(model, settings),
           steps=DEFAULT_STEPS)  # fmt: skip
 
 

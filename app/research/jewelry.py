@@ -129,6 +129,12 @@ _TOPICS: dict[str, re.Pattern[str]] = {
         r"\bcolou?red diamonds?\b",
         re.I,
     ),
+    # Coloured diamonds alone (D109): an interest of its own, narrower than fancy shapes.
+    "coloured": re.compile(
+        r"\bcolou?red diamonds?\b|\bfancy[- ]colou?r(?:ed|s)?\b|"
+        r"\b(?:pink|yellow|blue|green|champagne|canary|cognac) diamonds?\b",
+        re.I,
+    ),
     "gemstones": re.compile(
         r"\b(?:sapphires?|rubies|ruby|emeralds?(?![- ]cut)|tanzanites?|opals?|gemstones?"
         r"|colou?red (?:stones|gems))\b",
@@ -217,6 +223,7 @@ class JewelryProfile(BaseModel):
     custom: list[Evidenced] = []
     melee: list[Evidenced] = []
     fancy: list[Evidenced] = []
+    coloured: list[Evidenced] = []
     gemstones: list[Evidenced] = []
     supply: list[Evidenced] = []
     manufacturer: list[Evidenced] = []
@@ -389,3 +396,42 @@ def trade_topics(profile: JewelryProfile | None) -> list[str]:
     if profile is None:
         return []
     return [key for key in TRADE_TOPICS if getattr(profile, key)]
+
+
+# Hashtags run words together ("#labgrowndiamonds"), so the word rules above miss them; these
+# parts name a topic wherever they appear in a tag (D109).
+_HASHTAG_PARTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("lab_grown", ("labgrown", "labdiamond", "labcreated", "labmade", "growndiamond",
+                   "cvddiamond", "hpht")),
+    ("natural_diamonds", ("naturaldiamond", "mineddiamond", "earthmined")),
+    ("coloured", ("fancycolor", "fancycolour", "coloreddiamond", "coloureddiamond",
+                  "pinkdiamond", "yellowdiamond", "bluediamond", "champagnediamond")),
+    ("fancy", ("fancyshape", "fancycolor", "fancycolour", "ovaldiamond", "peardiamond",
+               "emeraldcut", "marquise", "radiantcut", "cushioncut", "coloreddiamond",
+               "coloureddiamond", "pinkdiamond", "yellowdiamond")),
+    ("custom", ("custom", "bespoke", "madetoorder", "designyourown")),
+    ("bridal", ("engagementring", "bridal", "weddingband", "weddingring", "proposal",
+                "shesaidyes", "solitaire")),
+    ("melee", ("tennisbracelet", "tennisnecklace", "eternityband", "eternityring", "pave",
+               "halo")),
+    ("simulants", ("moissanite", "cubiczirconia")),
+    ("gemstones", ("sapphire", "ruby", "gemstone", "tanzanite")),
+    ("loose_diamonds", ("loosediamond",)),
+    ("watches", ("watch", "rolex", "timepiece")),
+)  # fmt: skip
+
+
+def post_topics(text: str, hashtags: Iterable[str] = ()) -> set[str]:
+    """The topics one post shows, from its words (by the same rules as facts, negations and
+    comparisons set aside) and its hashtags."""
+    found = {
+        topic
+        for topic, pattern in _TOPICS.items()
+        if any(not _set_aside(text, m.start()) for m in pattern.finditer(text))
+    }
+    for raw in hashtags:
+        tag = raw.lstrip("#").casefold()
+        for topic, parts in _HASHTAG_PARTS:
+            if any(part in tag for part in parts) and not tag.startswith("customer"):
+                found.add(topic)
+    return found

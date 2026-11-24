@@ -33,7 +33,7 @@ from app.pii.crypto import PiiCipher
 from app.pii.vault import build_pii_row
 from app.research.steps import DEFAULT_STEPS
 from app.worker import drain
-from tests.factories import Seed, seed_tenant
+from tests.factories import ImageFetcher, Seed, seed_tenant
 
 pytestmark = pytest.mark.usefixtures("db_clean")
 
@@ -163,7 +163,7 @@ def _run(model: FakeModel) -> None:
     settings = get_settings()
     drain(  # up to analyze; reports have their own tests
         worker_id="w1",
-        fetcher=None,  # pyright: ignore[reportArgumentType]
+        fetcher=ImageFetcher(),
         settings=settings,
         llm=Router(model, settings),
         steps=[s for s in DEFAULT_STEPS if s[0] != "report"],
@@ -429,7 +429,7 @@ def test_a_call_paid_before_the_budget_ran_out_is_the_runs_spend(cipher: PiiCiph
     steps = [
         (n, paid_then_refused if n == "analyze" else f) for n, f in DEFAULT_STEPS if n != "report"
     ]
-    drain(worker_id="w1", fetcher=None, settings=settings,  # pyright: ignore[reportArgumentType]
+    drain(worker_id="w1", fetcher=ImageFetcher(), settings=settings,
           llm=Router(FakeModel(), settings), steps=steps)  # fmt: skip
 
     assert _batch_state() == ("paused", "Monthly budget reached", "queued")

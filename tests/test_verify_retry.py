@@ -46,3 +46,32 @@ def test_skipped_claims_are_asked_again() -> None:
     assert len(model.asked) == 2
     assert "There are 3 claims" in model.asked[0]
     assert "There are 2 claims" in model.asked[1]  # only the two it skipped
+
+
+class Grouped:
+    """Answers every claim it is asked about, as long as the list is short (D109)."""
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.counts: list[int] = []
+
+    def complete(self, **kw: Any) -> Completion:
+        text: str = kw["content"][0]["text"]
+        count = text.count("Claim:")
+        self.counts.append(count)
+        results = [
+            {"claim": n, "verdict": "supported" if "verified" in line else "partial", "note": ""}
+            for n, line in enumerate([ln for ln in text.splitlines() if "Claim:" in ln], start=1)
+        ]
+        return Completion(json.dumps({"results": results}), "end_turn", 10, 10)
+
+
+def test_a_long_list_is_checked_in_groups_and_each_answer_lands_on_its_claim() -> None:
+    claims = [_claim(f"Fact {n} {'verified' if n % 2 else 'partial'}.") for n in range(1, 26)]
+    model = Grouped()
+    unchecked = _verify(Router(model, get_settings()), claims, Budget(Decimal(15), None),
+                        lambda call: None)  # fmt: skip
+    assert unchecked == 0
+    assert model.counts == [10, 10, 5]
+    assert [c.status for c in claims] == ["verified" if n % 2 else "inferred" for n in range(1, 26)]

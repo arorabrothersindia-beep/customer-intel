@@ -1,7 +1,11 @@
+import io
 import uuid
 from dataclasses import dataclass
 
+from PIL import Image
+
 from app.auth.service import create_user
+from app.crawl.fetcher import FetchResult
 from app.db.session import system_session
 from app.models import Customer, ImportBatch, Role, Tenant
 
@@ -59,3 +63,19 @@ def add_customer(seed: Seed, company: str) -> uuid.UUID:
         db.add(customer)
         db.commit()
         return customer.id
+
+
+class ImageFetcher:
+    """A crawler for pipeline tests that has no pages: every address answers with one small
+    picture, so the image step can read post images inline (D109)."""
+
+    def __init__(self) -> None:
+        out = io.BytesIO()
+        Image.new("RGB", (64, 64), (210, 190, 60)).save(out, "PNG")
+        self.body = out.getvalue()
+        self.asked: list[str] = []
+
+    def fetch(self, url: str, *, accept: tuple[str, ...] = ()) -> FetchResult:
+        self.asked.append(url)
+        return FetchResult(url=url, final_url=url, status=200, content_type="image/png",
+                           body=self.body, truncated=False)  # fmt: skip

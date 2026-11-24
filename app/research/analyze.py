@@ -13,7 +13,9 @@
 7. Content statistics (frequency, formats, hashtags, engagement trend) are computed in code.
 """
 
+import base64
 import datetime as dt
+import io
 import logging
 import re
 import unicodedata
@@ -24,14 +26,17 @@ from decimal import Decimal
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from PIL import Image
 from sqlalchemy import delete, select
 
 from app.admin import settings as tenant_settings
+from app.crawl.fetcher import FetchError
 from app.crawl.site import normalize as normalize_url
 from app.crawl.site import priority as crawl_priority
 from app.db.session import system_session
 from app.intake.normalize import is_listing_host
 from app.llm.router import (
+    AwaitingBatchError,
     BatchKey,
     Budget,
     CallLog,
@@ -139,7 +144,7 @@ def quote_found(quote: str, doc_text: str) -> bool:
     return at >= 0
 
 
-def _engagement(metrics: dict[str, Any]) -> int:
+def engagement(metrics: dict[str, Any]) -> int:
     """Likes plus comments, whichever names the source used (D73: the no-login YouTube source
     writes like_count / comment_count, so its engagement always read 0)."""
     likes = metrics.get("likes", metrics.get("like_count", 0)) or 0
@@ -410,15 +415,16 @@ def _verify(
     candidates = [c for c in claims if c.has_valid_quote]
     if not candidates:
         return 0
-    verdicts = _ask_verdicts(router, candidates, budget, sink, batch_key)
-    # Found on Finn's run: at low effort the checker sometimes answered only claim 1 of 25.
-    # Ask once more for exactly the ones it skipped; any still missing stay unverified.
-    skipped = [c for n, c in enumerate(candidates, start=1) if n not in verdicts]
+    # Found on Finn's runs: at low effort the checker often answered only claim 1 of a long
+    # list (a third of answers in November, all four on 24 Nov). Asked VERIFY_GROUP at a time
+    # it answers them all; the ones it still skips are asked once more, then stay unverified.
+    verdicts: dict[int, prompts.VerdictOut] = {}
+    _ask_in_groups(router, candidates, list(range(1, len(candidates) + 1)), verdicts, budget,
+                   sink, batch_key)  # fmt: skip
+    skipped = [n for n in range(1, len(candidates) + 1) if n not in verdicts]
     if skipped:
-        again = _ask_verdicts(router, skipped, budget, sink, batch_key)
-        for n, claim in enumerate(skipped, start=1):
-            if n in again:
-                verdicts[candidates.index(claim) + 1] = again[n]
+        _ask_in_groups(router, [candidates[n - 1] for n in skipped], skipped, verdicts, budget,
+                       sink, batch_key)  # fmt: skip
     unchecked = 0
     for number, claim in enumerate(candidates, start=1):
         verdict = verdicts.get(number)
@@ -433,6 +439,35 @@ def _verify(
             claim.status = "unverified"
         claim.note = verdict.note[:500]
     return unchecked
+
+
+VERIFY_GROUP = 10
+
+
+def _ask_in_groups(
+    router: Router,
+    claims: list[_Checked],
+    numbers: list[int],
+    verdicts: dict[int, prompts.VerdictOut],
+    budget: Budget,
+    sink: Sink,
+    batch_key: BatchKey | None,
+) -> None:
+    """Ask about `claims` (whose numbers in the full list are `numbers`) VERIFY_GROUP at a
+    time, filling `verdicts`. In a list run every group is queued before the run waits, so
+    the groups share one batch round instead of waiting one after another."""
+    waiting: AwaitingBatchError | None = None
+    for start in range(0, len(claims), VERIFY_GROUP):
+        group = claims[start : start + VERIFY_GROUP]
+        try:
+            answers = _ask_verdicts(router, group, budget, sink, batch_key)
+        except AwaitingBatchError as exc:
+            waiting = exc
+            continue
+        for n, verdict in answers.items():
+            verdicts[numbers[start + n - 1]] = verdict
+    if waiting is not None:
+        raise waiting
 
 
 def _ask_verdicts(
@@ -510,14 +545,21 @@ class _Seen:
 def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> list[_Seen]:
     if ctx.llm is None or not ctx.llm.available("images"):
         return []
-    with_images = [d for d in docs if d.kind == "post" and d.thumbnail_url]
-    with_images = with_images[: ctx.settings.llm_images_per_customer]
-    if not with_images:
-        return []
     content: list[dict[str, Any]] = []
-    for doc in with_images:
+    used: list[Doc] = []
+    for doc in docs:
+        if len(used) >= ctx.settings.llm_images_per_customer:
+            break
+        if doc.kind != "post" or not doc.thumbnail_url:
+            continue
+        source = inline_image(ctx, doc.thumbnail_url)
+        if source is None:
+            continue
         content.append({"type": "text", "text": f"Image from post {doc.id}:"})
-        content.append({"type": "image", "source": {"type": "url", "url": doc.thumbnail_url}})
+        content.append({"type": "image", "source": source})
+        used.append(doc)
+    if not used:
+        return []
     result = ctx.llm.run(
         "images",
         system=prompts.IMAGES_SYSTEM,
@@ -526,9 +568,11 @@ def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> li
         prompt_version=prompts.IMAGES_VERSION,
         budget=budget,
         sink=sink,
-        batch_key=batch_key_for(ctx),
+        # Asked live, never batched: a queued batch request would keep the picture in the
+        # database, and Culet stores links to posts, never their media.
+        batch_key=None,
     )
-    by_id = {d.id: d for d in with_images}
+    by_id = {d.id: d for d in used}
     seen: list[_Seen] = []
     for obs in result.observations:
         doc = by_id.get(obs.doc.strip().upper())
@@ -541,6 +585,32 @@ def _images(ctx: StepContext, docs: list[Doc], budget: Budget, sink: Sink) -> li
             continue
         seen.append(_Seen(doc, obs.field, text, obs.description))
     return seen
+
+
+IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+IMAGE_EDGE = 1024  # longest side sent to the model; jewellery reads fine at this size
+
+
+def inline_image(ctx: StepContext, url: str) -> dict[str, str] | None:
+    """A post image as inline data, fetched by Culet's own crawler so robots.txt and the
+    address guard apply as for any page (D109). The model service refused image links that a
+    site's robots.txt closes (Instagram's image servers do), and one refused link failed the
+    images of the whole customer; now such an image is skipped. Read in memory, never kept."""
+    try:
+        got = ctx.fetcher.fetch(url, accept=IMAGE_TYPES)
+    except FetchError:
+        return None
+    if got.status >= 400 or got.truncated or not got.body:
+        return None
+    try:
+        with Image.open(io.BytesIO(got.body)) as img:
+            img.thumbnail((IMAGE_EDGE, IMAGE_EDGE))
+            out = io.BytesIO()
+            img.convert("RGB").save(out, "JPEG", quality=80)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+    data = base64.b64encode(out.getvalue()).decode("ascii")
+    return {"type": "base64", "media_type": "image/jpeg", "data": data}
 
 
 def _store_images(ctx: StepContext, seen: list[_Seen]) -> None:
@@ -590,9 +660,9 @@ def content_stats(ctx: StepContext) -> dict[str, Any]:
         by_platform.setdefault(platform, []).append(post)
     for platform, posts in by_platform.items():
         recent = [p for p in posts if now - p.posted_at <= dt.timedelta(days=90)]
-        engagement = [_engagement(p.metrics) for p in posts]
-        half = len(engagement) // 2
-        older, newer = engagement[:half], engagement[half:]
+        likes = [engagement(p.metrics) for p in posts]
+        half = len(likes) // 2
+        older, newer = likes[:half], likes[half:]
         trend = None
         if older and newer:
             before, after = sum(older) / len(older), sum(newer) / len(newer)
@@ -606,7 +676,7 @@ def content_stats(ctx: StepContext) -> dict[str, Any]:
             "last_post": posts[-1].posted_at.isoformat() if posts else None,
             "formats": dict(formats.most_common()),
             "top_hashtags": [t for t, _ in tags.most_common(10)],
-            "avg_engagement": round(sum(engagement) / len(engagement), 1) if engagement else None,
+            "avg_engagement": round(sum(likes) / len(likes), 1) if likes else None,
             "engagement_trend": trend,
         }
     return stats

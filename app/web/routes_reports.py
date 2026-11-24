@@ -36,6 +36,7 @@ from app.reports.view import (
 from app.research.company_profile import build_profile
 from app.research.jewelry import BUSINESS_KINDS, TRADE_TOPICS, openings, trade_topics
 from app.research.queue import regenerate_report
+from app.research.social_signals import social_signals
 from app.web import call_queue, owners
 from app.web.deps import (
     Auth,
@@ -126,11 +127,13 @@ def _report_page(
         calls=(history := calls.history(db, customer.id)),
         callers=calls.caller_names(db, history),
         outcomes=calls.OUTCOMES,
-        trade=trade_card(db, customer, view.run.id),
+        trade=trade_card(db, customer, view.run.id, social=True),
     )  # fmt: skip
 
 
-def trade_card(db: Db, customer: Customer, run_id: uuid.UUID | None) -> dict[str, object]:
+def trade_card(
+    db: Db, customer: Customer, run_id: uuid.UUID | None, *, social: bool = False
+) -> dict[str, object]:
     """The company profile card (D74): their own confirmed website (a social page or directory
     listing confirmed before D73 does not count), and trade chips, store count and price tier
     from this run's checked facts."""
@@ -138,10 +141,18 @@ def trade_card(db: Db, customer: Customer, run_id: uuid.UUID | None) -> dict[str
     if site and is_listing_host(urlsplit(site).hostname):
         site = None
     jewelry = build_profile(db, customer, run_id, contact=False).jewelry if run_id else None
+    # What their posts show (D109), on the report page and in chat only: the side sheet and
+    # lists do not need the extra reads.
+    signals = (
+        social_signals(db, customer.id, run_id, jewelry, dt.datetime.now(dt.UTC).date())
+        if social
+        else None
+    )
     if jewelry is None:
         return {"site": site, "labels": [], "stores": None, "price_tier": None, "kinds": [],
-                "openings": []}  # fmt: skip
+                "openings": [], "social": signals}  # fmt: skip
     return {
+        "social": signals,
         "site": site,
         "labels": [TRADE_TOPICS[key] for key in trade_topics(jewelry)],
         "stores": jewelry.store_count[0].value if jewelry.store_count else None,

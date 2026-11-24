@@ -4,7 +4,7 @@ keywords, engagement from every source, and citations that must say what the lin
 from types import SimpleNamespace
 
 from app.reports.generate import build_prompt, citation_supported
-from app.research.analyze import _engagement, is_sensitive, quote_found  # pyright: ignore[reportPrivateUsage]
+from app.research.analyze import engagement, is_sensitive, quote_found
 from app.research.jewelry import jewelry_profile
 from app.research.profile_types import Evidenced
 
@@ -44,9 +44,9 @@ def test_a_negated_keyword_raises_no_flag() -> None:
 
 
 def test_engagement_reads_every_source_naming() -> None:
-    assert _engagement({"likes": 10, "comments": 2}) == 12
-    assert _engagement({"like_count": 7, "comment_count": 1, "view_count": 900}) == 8
-    assert _engagement({}) == 0
+    assert engagement({"likes": 10, "comments": 2}) == 12
+    assert engagement({"like_count": 7, "comment_count": 1, "view_count": 900}) == 8
+    assert engagement({}) == 0
 
 
 def test_a_line_about_them_must_share_words_with_its_web_facts() -> None:

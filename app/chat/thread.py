@@ -29,6 +29,7 @@ from app.reports.call_plan import build_plan, plan_dicts
 from app.reports.view import build_view, latest_report
 from app.research.queue import queue_customers
 from app.research.review import ReviewError, resolve_website_review
+from app.research.social_signals import SocialSignals
 
 CHAT_LIST = "Chat lookups"
 STAGES = ("Finding the website", "Reading their pages", "Checking facts", "Writing the pitch",
@@ -386,7 +387,13 @@ def _cards(db: Session, thread: ChatThread, customer: Customer, report: Report) 
     from app.web.routes_reports import trade_card  # web helper; imported late to avoid a cycle
 
     view = build_view(db, customer, report)
-    trade = trade_card(db, customer, report.run_id)
+    trade = trade_card(db, customer, report.run_id, social=True)
+    signals = cast(SocialSignals | None, trade["social"])
+    posting = (
+        f"Posting: {signals.activity_label}, {signals.posts_90_days} posts in 90 days"
+        if signals and signals.activity_label
+        else None
+    )
     parts = sorted(((customer.priority_parts or {}).get("parts") or []),
                    key=lambda p: -int(p.get("points", 0)))  # fmt: skip
     with_us = (f"Last ordered {customer.last_sale_on:%d %b %Y}" if customer.last_sale_on
@@ -396,6 +403,9 @@ def _cards(db: Session, thread: ChatThread, customer: Customer, report: Report) 
         "segment": customer.segment, "with_us": with_us, "trade": trade["labels"],
         "stores": trade["stores"], "price": _LABELS.get(str(trade["price_tier"])),
         "kinds": trade["kinds"],
+        "interest": [f"{i.label} {i.level_label.lower()}" for i in
+                     (signals.interest if signals else []) if i.level != "none"],
+        "posting": posting,
         "openings": [o["title"] for o in cast(list[dict[str, Any]], trade["openings"])],
         "social": [{"platform": a.platform, "url": a.url} for a in view.accounts],
         "fit": customer.priority_score,
