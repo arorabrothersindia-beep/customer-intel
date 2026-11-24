@@ -34,7 +34,7 @@ from app.reports.view import (
     what_changed,
 )
 from app.research.company_profile import build_profile
-from app.research.jewelry import TRADE_TOPICS, trade_topics
+from app.research.jewelry import BUSINESS_KINDS, TRADE_TOPICS, openings, trade_topics
 from app.research.queue import regenerate_report
 from app.web import call_queue, owners
 from app.web.deps import (
@@ -139,12 +139,25 @@ def trade_card(db: Db, customer: Customer, run_id: uuid.UUID | None) -> dict[str
         site = None
     jewelry = build_profile(db, customer, run_id, contact=False).jewelry if run_id else None
     if jewelry is None:
-        return {"site": site, "labels": [], "stores": None, "price_tier": None}
+        return {"site": site, "labels": [], "stores": None, "price_tier": None, "kinds": [],
+                "openings": []}  # fmt: skip
     return {
         "site": site,
         "labels": [TRADE_TOPICS[key] for key in trade_topics(jewelry)],
         "stores": jewelry.store_count[0].value if jewelry.store_count else None,
         "price_tier": jewelry.price_tier,
+        "kinds": [BUSINESS_KINDS[key] for key in jewelry.kinds],
+        # What their offer suggests they need (D108), each with the quote it rests on.
+        "openings": [
+            {
+                "title": o.title,
+                "need": o.need,
+                "quote": o.evidence[0].snippet,
+                "url": o.evidence[0].source_url,
+                "inferred": o.evidence[0].status == "inferred",
+            }
+            for o in openings(jewelry)
+        ],
     }
 
 

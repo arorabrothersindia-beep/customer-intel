@@ -37,6 +37,7 @@ _LD_JSON = re.compile(rb"ld\+json", re.I)
 class CompanyProfile(BaseModel):
     company_name: str | None
     website: str | None
+    business_types: list[Evidenced] | None = None
     services: list[Evidenced] | None = None
     products: list[Evidenced] | None = None
     target_customers: list[Evidenced] | None = None
@@ -51,6 +52,7 @@ class CompanyProfile(BaseModel):
 
 # Claim field -> profile field.
 _FIELDS: dict[str, str] = {
+    "business_model": "business_types",
     "service": "services",
     "product": "products",
     "target_market": "target_customers",

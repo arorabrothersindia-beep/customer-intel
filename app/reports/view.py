@@ -29,6 +29,7 @@ from app.models import (
 from app.social.urls import platform_name
 
 FIELD_LABELS = {
+    "business_model": "Business type",
     "product": "Products",
     "service": "Services",
     "target_market": "Target markets",

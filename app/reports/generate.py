@@ -48,13 +48,15 @@ from app.reports.erp_facts import (
 )
 from app.reports.profile import latest_profile
 from app.research.analyze import batch_key_for, is_sensitive, ledger_sink, tenant_month_left
+from app.research.jewelry import Opening, jewelry_profile, openings
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult
+from app.research.profile_types import Evidenced
 from app.research.reuse import claim_key, pitch_fingerprint, reuse_pitch
 from app.research.website import TRADE_WORDS
 
 log = logging.getLogger(__name__)
 
-PITCH_VERSION = "pitch-2026-11-12.1"  # the 15-section call plan (D101)
+PITCH_VERSION = "pitch-2026-11-21.1"  # openings from their current offer (D108)
 MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
@@ -83,9 +85,9 @@ AUDITED_PARTS = ("opener", "talking_points", "personal_points", "call_script")
 PITCH_SYSTEM = """You prepare a salesperson for a conversation with one existing customer.
 
 You get: facts about the customer, each with an id like C4 and a status (verified, or
-inferred = suggested but not fully proven), guidance on who this account is to the seller, and
-the seller's product profile. Facts in the field "erp" come from the seller's own customer
-record (segment, how long the account exists, the last order); the rest come from the
+inferred = suggested but not fully proven), guidance on who this account is to the seller,
+openings, and the seller's product profile. Facts in the field "erp" come from the seller's
+own customer record (segment, how long the account exists, the last order); the rest come from the
 customer's website and posts.
 
 Rules:
@@ -95,6 +97,11 @@ Rules:
   fact ids such as "C4" or "(C1, C3)" in the text itself: the salesperson reads it aloud.
   Inferred facts may only support a verified one; never build a sentence on inferred facts
   alone.
+- Openings are hints the seller's system worked out from the facts: what this customer's
+  current offer suggests they may need (for example, custom work needs loose stones). They are
+  not facts and are never read out. Use them to choose the opportunities, the value
+  proposition, the talking points and the discovery questions, and cite the facts listed with
+  each one. Use an opening only when the product profile sells something that fits it.
 - Opportunities: at most 5, best first. Each must name one product code from the product
   profile exactly as written, explain why it fits this customer, and cite the facts.
   If nothing fits, return no opportunities. Do not invent products.
@@ -477,12 +484,37 @@ def build_prompt(claims: dict[str, Claim], profile: ProductProfile, guidance: st
         for p in profile.products
     )
     account = f"<account_guidance>\n{guidance}\n</account_guidance>\n\n" if guidance else ""
+    hints = "\n".join(
+        f"- {o.title}: {o.need} (facts {', '.join(ids)})" for o, ids in claim_openings(claims)
+    )
+    opens = f"<openings>\n{hints}\n</openings>\n\n" if hints else ""
     return (
         f"<product_profile>\nWhat we sell: {profile.offering}\n"
         f"Who we sell to: {profile.segments}\nProof points: {profile.proof_points}\n"
-        f"Products:\n{products}\n</product_profile>\n\n{account}"
+        f"Products:\n{products}\n</product_profile>\n\n{account}{opens}"
         f"<customer_facts>\n{facts}\n</customer_facts>"
     )
+
+
+def claim_openings(claims: dict[str, Claim]) -> list[tuple[Opening, list[str]]]:
+    """The openings (D108) in the facts the pitch sees, each with the ids of the facts it rests
+    on. Built from the claim text the model reads, so a hint never points past it; record
+    ("erp") facts are the seller's notes, not their offer, and take no part."""
+    ids: dict[str, list[str]] = {}
+    items: list[tuple[str, Evidenced]] = []
+    for cid, claim in claims.items():
+        if claim.field == ERP_FIELD or claim.status not in ("verified", "inferred"):
+            continue
+        ids.setdefault(claim.text, []).append(cid)
+        status = claim.status
+        field = "old_signal" if claim.stale and claim.field == "signal" else claim.field
+        items.append((field, Evidenced(value=claim.text, status=status, source_url=None,
+                                       snippet=None)))  # fmt: skip
+    found: list[tuple[Opening, list[str]]] = []
+    for opening in openings(jewelry_profile(items)):
+        refs = [cid for item in opening.evidence for cid in ids.get(item.value, [])]
+        found.append((opening, list(dict.fromkeys(refs))))
+    return found
 
 
 class _Unsaved:

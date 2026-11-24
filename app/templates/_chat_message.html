@@ -81,12 +81,16 @@
     {% if b.summary %}<p class="small">{{ b.summary }}</p>{% endif %}
     <dl class="profile-rows">
       <div><dt>{{ ui.icon("external") }}Website</dt><dd>{% if b.website %}<a href="{{ b.website }}" target="_blank" rel="noopener noreferrer nofollow">{{ b.website.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</a>{% else %}<span class="muted">Not found</span>{% endif %}</dd></div>
+      {% if b.kinds %}<div><dt>{{ ui.icon("building") }}Business</dt><dd>{{ b.kinds|join(", ") }}</dd></div>{% endif %}
       <div><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for t in b.trade %}{{ ui.badge(t, ('tone-' ~ (t|jewel)) if t|jewel else "") }}{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
       {% if b.stores %}<div><dt>{{ ui.icon("building") }}Stores</dt><dd>{{ b.stores }}</dd></div>{% endif %}
       {% if b.price %}<div><dt>{{ ui.icon("target") }}Price</dt><dd>{{ b.price }}</dd></div>{% endif %}
       <div><dt>{{ ui.icon("box") }}With us</dt><dd>{{ b.with_us }}</dd></div>
       {% if b.social %}<div><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in b.social %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}
     </dl>
+    {% if b.openings %}
+    <p class="small u-mt-2 u-mb-0"><b>What their offer suggests:</b> {{ b.openings|join("; ") }}</p>
+    {% endif %}
     {% if b.fit_parts %}
     <details class="disclosure u-mt-2"><summary class="small">{{ ui.icon("chevron-right") }}Why fit {{ b.fit }}</summary>
       <ul class="fit-parts disclosure-body">{% for p in b.fit_parts %}<li><span>{{ p.reason|readable|capitalize }}</span><b>+{{ p.points }}</b></li>{% endfor %}</ul></details>

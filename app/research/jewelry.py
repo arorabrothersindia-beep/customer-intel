@@ -27,10 +27,25 @@ TRADE_TOPICS: dict[str, str] = {
     "bridal": "Bridal",
     "fine_jewelry": "Fine jewellery",
     "watches": "Watches",
+    "simulants": "Moissanite",
+    "custom": "Custom work",
     "wholesale": "Wholesale",
     "retail": "Retail",
     "b2b_terms": "Trade terms",
 }
+# What kind of business they are (D108), most specific first. Shown as words, not chips.
+BUSINESS_KINDS: dict[str, str] = {
+    "manufacturer": "Manufacturer",
+    "wholesale": "Wholesaler",
+    "designer": "Designer brand",
+    "retail": "Retail jeweller",
+    "online": "Online store",
+    "custom": "Custom maker",
+    "pawn_estate": "Estate and pre-owned",
+}
+# A broader kind whose every quote is also a narrower kind's says nothing new: "we manufacture"
+# is wholesale by its wording, and "our online store" is retail by its.
+_COVERED_BY = {"wholesale": "manufacturer", "retail": "online"}
 # Their colour on screen (D94): what a customer sells has a gemstone; how they sell (wholesale,
 # retail, trade terms) has none, so the product chips stand out.
 TRADE_TONES: dict[str, str] = {
@@ -41,6 +56,10 @@ TRADE_TONES: dict[str, str] = {
     "fine_jewelry": "peridot",
     "watches": "topaz",
 }
+
+# "Free repairs for manufacturing defects", "the manufacturer's warranty": a repair or
+# warranty policy, not a business that makes jewellery.
+_NOT_WARRANTY = r"(?![\u2019']s)(?!\s+(?:defects?|faults?|warrant(?:y|ies)|guarantees?))"
 
 _TOPICS: dict[str, re.Pattern[str]] = {
     "bridal": re.compile(
@@ -74,7 +93,7 @@ _TOPICS: dict[str, re.Pattern[str]] = {
     ),
     "wholesale": re.compile(
         r"\bwholesal(?:e|er|ers|ing)\b|\bto the trade\b|\btrade (?:only|accounts?|customers)\b|"
-        r"\bdistribut(?:or|ors|ion)\b|\bmanufactur(?:er|ers|ing)\b",
+        r"\bdistribut(?:or|ors|ion)\b|\bmanufactur(?:er|ers|ing)\b" + _NOT_WARRANTY,
         re.I,
     ),
     "retail": re.compile(
@@ -85,6 +104,66 @@ _TOPICS: dict[str, re.Pattern[str]] = {
     "b2b_terms": re.compile(
         r"\bmemo\b|\bconsignment\b|\bnet ?(?:15|30|45|60|90)\b|\bminimum order|\bmoq\b|"
         r"\bdrop[- ]?ship|\bcredit terms?\b|\btrade (?:account|pricing|terms)",
+        re.I,
+    ),
+    # D108: what their current offer says about what they may need.
+    "simulants": re.compile(
+        r"\bmoissanite\b|\bcubic zirconia\b|\bcz (?:ring|stone|earring)s?\b|"
+        r"\b(?:diamond )?simulants?\b",
+        re.I,
+    ),
+    "custom": re.compile(
+        r"\bcustom(?:[- ](?:made|designed|design|designs|jewel(?:le)?ry|rings?|orders?|pieces?"
+        r"|work))?\b|\bbespoke\b|\bmade[- ]to[- ]order\b|\bdesign your own\b|\bcad\b",
+        re.I,
+    ),
+    "melee": re.compile(
+        r"\btennis (?:bracelet|necklace)s?\b|\beternity (?:band|ring)s?\b|\bpav[eé]\b|"
+        r"\bmelee\b|\bhalo\b|\bcalibrated (?:diamond|stone)s?\b|\bcluster (?:ring|earring)s?\b",
+        re.I,
+    ),
+    "fancy": re.compile(
+        r"\bfancy[- ](?:shape|colou?r|cut)(?:ed|s)?\b|"
+        r"\b(?:oval|pear|marquise|radiant|cushion|asscher|princess|heart|emerald)[- ]"
+        r"(?:cut|shaped?)\b|\b(?:pink|yellow|blue|green|champagne|canary) diamonds?\b|"
+        r"\bcolou?red diamonds?\b",
+        re.I,
+    ),
+    "gemstones": re.compile(
+        r"\b(?:sapphires?|rubies|ruby|emeralds?(?![- ]cut)|tanzanites?|opals?|gemstones?"
+        r"|colou?red (?:stones|gems))\b",
+        re.I,
+    ),
+    "supply": re.compile(
+        r"\bsold[- ]out\b|\bback[- ]?order(?:ed|s)?\b|\bwait(?:ing)?[- ]?list\b|"
+        r"\blead[- ]times?\b|\bpre[- ]?orders?\b|"
+        r"\b\d+\s*(?:-|to)\s*\d+\s*(?:weeks|business days)\b",
+        re.I,
+    ),
+    "manufacturer": re.compile(
+        r"\bmanufactur(?:e|er|ers|es|ing)\b"
+        + _NOT_WARRANTY
+        + r"|\bin[- ]house (?:workshop|production|manufacturing)\b"
+        r"|\bour (?:own )?(?:workshop|factory|atelier)\b",
+        re.I,
+    ),
+    # Their own designs, not "designer brands" they stock or a piece "designed by" a brand.
+    "designer": re.compile(
+        r"\bjewel(?:le)?ry designers?\b|\bdesigner[- ]jewel(?:l)?ers?\b|"
+        r"\b(?:our|in[- ]house) designers?\b|\bdesigned in[- ]house\b|\bour (?:own )?designs\b|"
+        r"\b(?:our|own) jewel(?:le)?ry (?:brand|label)\b",
+        re.I,
+    ),
+    "online": re.compile(
+        r"\bonline[- ]only\b|"
+        r"\bonline (?:\w+ ){0,2}(?:store|shop|boutique|retailer|jewel(?:l)?ers?)\b|"
+        r"\be-?commerce\b|\bshop online\b|\bships? (?:nationwide|worldwide)\b|\bfree shipping\b",
+        re.I,
+    ),
+    "pawn_estate": re.compile(
+        r"\bpawn(?:[- ]?shops?|brokers?)?\b|\bestate jewel(?:le)?ry\b|"
+        r"\bwe buy (?:gold|diamonds|jewel(?:le)?ry)\b|\bcash for gold\b|\bpre[- ]owned\b|"
+        r"\bvintage\b|\bantique\b",
         re.I,
     ),
     "store_count": re.compile(
@@ -98,11 +177,20 @@ _TOPICS: dict[str, re.Pattern[str]] = {
 # size, an album) is not a buying signal (out-4); a stale signal is passed in under another
 # field name by build_profile, so only current ones count.
 _BY_FIELD = {"brand": "brands", "b2b_terms": "b2b_terms", "signal": "signals",
-             "price": "price"}  # fmt: skip
+             "price": "price", "business_model": "business"}  # fmt: skip
 # A business winding down is not a reason to call sooner.
 _CLOSING = re.compile(
     r"\b(?:going out of business|closing (?:down|sale|our doors)|store closing|closing-down|"
     r"liquidat(?:ion|ing)|retirement sale|lost (?:our|the) lease|everything must go)\b",
+    re.I,
+)
+
+# A signal that is growth: somewhere new, something new, someone new. A sale or an event is a
+# signal of activity, not of a business adding suppliers.
+_GROWTH = re.compile(
+    r"\bnew (?:store|showroom|location|boutique|branch|shop|collection|line|website)s?\b|"
+    r"\b(?:grand )?opening\b|\bopened\b|\blaunch(?:ed|es|ing)?\b|\bexpan(?:d|ds|ded|ding|sion)\b|"
+    r"\bhiring\b|\bjoin our team\b|\bcoming soon\b|\bin the works\b",
     re.I,
 )
 
@@ -125,14 +213,39 @@ class JewelryProfile(BaseModel):
     b2b_terms: list[Evidenced] = []
     signals: list[Evidenced] = []
     price: list[Evidenced] = []
+    simulants: list[Evidenced] = []
+    custom: list[Evidenced] = []
+    melee: list[Evidenced] = []
+    fancy: list[Evidenced] = []
+    gemstones: list[Evidenced] = []
+    supply: list[Evidenced] = []
+    manufacturer: list[Evidenced] = []
+    designer: list[Evidenced] = []
+    online: list[Evidenced] = []
+    pawn_estate: list[Evidenced] = []
+    business: list[Evidenced] = []  # the facts that say what kind of business they are
     diamond_type: Literal["lab_grown", "natural", "both"] | None = None
     business_model: Literal["wholesale", "retail", "both"] | None = None
     price_tier: PriceTier | None = None
+    kinds: list[str] = []  # BUSINESS_KINDS keys
 
     def is_empty(self) -> bool:
         return not any(
             getattr(self, name) for name in type(self).model_fields if name != "price_tier"
         )
+
+
+class Opening(BaseModel):
+    """Something in their current offer that points to a sale (D108): a hint for choosing what
+    to offer and ask about, resting on the facts in `evidence`. Never read out as a fact."""
+
+    key: str
+    title: str  # what we found, e.g. "Makes custom pieces"
+    need: str  # what it suggests they need, in words a rep can act on
+    evidence: list[Evidenced]
+
+
+MAX_OPENINGS = 6
 
 
 def jewelry_profile(items: Iterable[tuple[str, Evidenced]]) -> JewelryProfile:
@@ -159,7 +272,57 @@ def jewelry_profile(items: Iterable[tuple[str, Evidenced]]) -> JewelryProfile:
                                    "lab_grown", "natural")  # fmt: skip
     profile.business_model = _either(profile.wholesale, profile.retail, "wholesale", "retail")
     profile.price_tier = price_tier(profile.price)
+    profile.kinds = [key for key in BUSINESS_KINDS if _shows_kind(profile, key)]
     return profile
+
+
+def _shows_kind(profile: JewelryProfile, key: str) -> bool:
+    items: list[Evidenced] = getattr(profile, key)
+    narrower: list[Evidenced] = getattr(profile, _COVERED_BY[key]) if key in _COVERED_BY else []
+    return any(item not in narrower for item in items)
+
+
+def openings(profile: JewelryProfile | None) -> list[Opening]:
+    """What their current offer suggests they may need, most telling first, at most
+    MAX_OPENINGS. Each rests on the quotes that raised it; none is a guess about what they
+    do not sell, only about what was found on their channels."""
+    if profile is None:
+        return []
+    p = profile
+    rules: list[tuple[str, list[Evidenced], str, str]] = [
+        ("natural_only", p.natural_diamonds if not p.lab_grown else [],
+         "Natural diamonds, no lab-grown found",
+         "Lab-grown would be a new, lower-priced line next to the natural stones they sell."),
+        ("simulants", p.simulants, "Sells moissanite or simulants",
+         "Lab-grown diamonds are the step up for their buyers who want a real diamond."),
+        ("lab_grown", p.lab_grown, "Already sells lab-grown",
+         "Ask who supplies them now and what they would change: a second source is an easy "
+         "start."),
+        ("custom", p.custom, "Makes custom or made-to-order pieces",
+         "Custom work needs loose stones to order, matched to each design."),
+        ("bridal", p.bridal, "Sells bridal and engagement jewellery",
+         "Engagement rings need centre stones: ask about solitaires and matched pairs."),
+        ("melee", p.melee, "Tennis, eternity, pavé or halo pieces",
+         "These take many small calibrated stones (melee): ask what sizes they use."),
+        ("fancy", p.fancy, "Fancy shapes or coloured diamonds",
+         "Ask which shapes and colours they buy most and how hard they are to find."),
+        ("supply", p.supply, "Sold out, waiting lists or long lead times",
+         "Ask about stock and lead times: supply may be holding their sales back."),
+        ("volume", [*p.manufacturer, *(i for i in p.wholesale if i not in p.manufacturer)],
+         "Makes or wholesales jewellery",
+         "A volume buyer: ask what sizes and quantities they buy each month."),
+        # "Sold out" is a supply hint and a sale is no growth.
+        ("growth", [i for i in p.signals if i not in p.supply
+                    and _GROWTH.search(f"{i.value} {i.snippet or ''}")],
+         "Growing: a new store, collection or hire",
+         "Growth is when a business adds suppliers: ask what the new line or store needs."),
+    ]  # fmt: skip
+    found = [
+        Opening(key=key, title=title, need=need, evidence=items[:2])
+        for key, items, title, need in rules
+        if items
+    ]
+    return found[:MAX_OPENINGS]
 
 
 _NEGATION = re.compile(

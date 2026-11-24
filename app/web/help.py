@@ -546,6 +546,11 @@ HELP: dict[str, tuple[str, str]] = {
         "Opens the call screen, which walks you through the call step by step and lets you log the "
         "outcome. Logging a call on an unassigned customer makes it yours.",
     ),
+    "customer_preview.business": (
+        "Business",
+        "What kind of business their own website says they are, such as a manufacturer, a "
+        "retail jeweller or an online store.",
+    ),
     "customer_preview.trade": (
         "Trade",
         "What research shows they sell, such as lab-grown or bridal, from facts checked "
@@ -1432,6 +1437,17 @@ HELP: dict[str, tuple[str, str]] = {
         "Their time",
         "The time where they are now. Business hours are 9:00 to 18:00, Monday to Friday, in "
         "their time zone.",
+    ),
+    "report.business": (
+        "Business",
+        "What kind of business their own website says they are: manufacturer, wholesaler, "
+        "designer brand, retail jeweller, online store, custom maker, or estate and pre-owned.",
+    ),
+    "report.openings": (
+        "What their offer suggests",
+        "Hints from what they sell today, such as natural diamonds only, moissanite or custom "
+        "work, each with what it suggests they need and its quote. The call plan uses them. "
+        "Not facts to read out.",
     ),
     "report.trade": (
         "Trade",

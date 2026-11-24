@@ -395,6 +395,8 @@ def _cards(db: Session, thread: ChatThread, customer: Customer, report: Report) 
         "name": customer.company_name, "place": _place(customer), "website": trade["site"],
         "segment": customer.segment, "with_us": with_us, "trade": trade["labels"],
         "stores": trade["stores"], "price": _LABELS.get(str(trade["price_tier"])),
+        "kinds": trade["kinds"],
+        "openings": [o["title"] for o in cast(list[dict[str, Any]], trade["openings"])],
         "social": [{"platform": a.platform, "url": a.url} for a in view.accounts],
         "fit": customer.priority_score,
         "fit_parts": [{"reason": str(p.get("reason", "")), "points": int(p.get("points", 0))}

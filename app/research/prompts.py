@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-EXTRACT_VERSION = "extract-2026-10-29.1"
+EXTRACT_VERSION = "extract-2026-11-21.1"  # D108: business model, finer categories
 VERIFY_VERSION = "verify-2026-10-30.1"
 IMAGES_VERSION = "images-2026-10-24.1"
 
@@ -21,6 +21,7 @@ ethnicity, political views, sexual orientation, or trade-union membership, even 
 mentions it. Describe businesses, not private individuals."""
 
 ClaimField = Literal[
+    "business_model",
     "product",
     "service",
     "target_market",
@@ -43,18 +44,33 @@ EXTRACT_SYSTEM = f"""You extract facts about one business for a sales team.
 
 {_SENSITIVE}
 
-Task: list the business facts the documents state: what it sells (products, services),
-who it sells to (target markets), what it is doing (activities, events, launches),
-where it operates, how it positions itself, what its content is about, certifications,
-and sales channels.
+Task: list the business facts the documents state: what kind of business it is (business
+model), what it sells (products, services), who it sells to (target markets), what it is doing
+(activities, events, launches), where it operates, how it positions itself, what its content
+is about, certifications, and sales channels.
 
-Most of these businesses are jewellers. For them, look especially for: bridal and engagement
-jewellery, loose diamonds, lab-grown versus natural diamonds, fine jewellery, watches, brands
-they carry or make (field "brand", one brand per claim), stated prices or price ranges
-(field "price"), whether they sell wholesale, retail or both, how many stores or showrooms they
-have, trade terms such as memo, consignment, minimum orders or credit terms (field
-"b2b_terms"), and buying signals such as a new store, a new collection, hiring or an event
-(field "signal").
+Most of these businesses are jewellers. For them, look especially for:
+- Business model (field "business_model"): what the documents say it is: a manufacturer or
+  workshop, a designer brand, a retail jeweller with stores, an online-only store, a
+  wholesaler or distributor, a custom or bespoke maker, a pawn, estate or vintage dealer.
+  One claim per kind the documents state; do not infer a kind from products alone.
+- Product categories (field "product"), one category per claim and as specific as the
+  documents are: the jewellery type (engagement rings, wedding bands, stud earrings, tennis
+  bracelets, pendants, fashion or men's jewellery), the stone (natural diamonds, lab-grown
+  diamonds, moissanite or other simulants, coloured gemstones), the shapes and sizes
+  (solitaires, small accent stones or melee, fancy shapes such as oval or pear, fancy coloured
+  diamonds), loose diamonds, watches, and the metals.
+- Target customers (field "target_market"): which buyers they serve, such as engaged couples,
+  luxury buyers, gift shoppers, value-minded shoppers, or trade buyers such as retailers and
+  designers.
+- Positioning (field "positioning"): how they present themselves: price level (luxury, mid,
+  affordable), ethical, sustainable or conflict-free claims, certified stones (IGI, GIA),
+  handmade or family-run, custom design.
+- Brands they carry or make (field "brand", one brand per claim), stated prices or price
+  ranges (field "price"), how many stores or showrooms they have, trade terms such as memo,
+  consignment, minimum orders or credit terms (field "b2b_terms").
+- Buying signals (field "signal"): a new store, a new collection, hiring or an event, and
+  supply hints such as made to order, sold out, waiting lists or lead times.
 
 Rules:
 - Every claim needs evidence: the id of the document it comes from and a quote copied
@@ -62,7 +78,7 @@ Rules:
   10 to 200 characters). A claim without an exact quote will be discarded.
 - One fact per claim, written as a short plain English sentence about the business.
 - Only what the documents say. No guesses, no general knowledge, no advice.
-- At most 40 claims; prefer specific, useful facts over generic marketing phrases.
+- At most 45 claims; prefer specific, useful facts over generic marketing phrases.
 
 Tone: if there are social posts (documents with ids starting with P), also describe the tone of
 the business's own posts: one label, one short sentence, and the ids of 2 to 5 posts that show

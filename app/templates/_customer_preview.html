@@ -23,6 +23,7 @@
 
     <dl class="profile-rows">
       <div{{ help_tip("customer_preview.website") }}><dt>{{ ui.icon("external") }}Website</dt><dd>{% if trade.site %}<a class="url-pill" href="{{ trade.site }}" target="_blank" rel="noopener noreferrer nofollow"><span>{{ trade.site.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</span></a>{% elif c.website_status == "review" %}<span class="muted">Waiting for a decision</span>{% else %}<span class="muted">Not found</span>{% endif %}</dd></div>
+      {% if trade.kinds %}<div{{ help_tip("customer_preview.business") }}><dt>{{ ui.icon("building") }}Business</dt><dd>{{ trade.kinds|join(", ") }}</dd></div>{% endif %}
       <div{{ help_tip("customer_preview.trade") }}><dt>{{ ui.icon("gem") }}Trade</dt><dd class="chips">{% for label in trade.labels %}<span class="badge blue">{{ label }}</span>{% else %}<span class="muted">Not found yet</span>{% endfor %}</dd></div>
       {% if trade.price_tier %}<div{{ help_tip("customer_preview.price") }}><dt>{{ ui.icon("target") }}Price</dt><dd>{{ {"budget": "Budget", "mid": "Mid-range", "luxury": "Luxury"}[trade.price_tier] }}</dd></div>{% endif %}
       {% if accounts %}<div{{ help_tip("customer_preview.social") }}><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in accounts %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}

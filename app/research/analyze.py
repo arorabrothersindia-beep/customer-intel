@@ -60,7 +60,7 @@ log = logging.getLogger(__name__)
 MAX_PAGES = 10  # of up to 30 crawled; the input-size cap still applies
 PAGE_CHARS = 15_000
 POSTS_PER_ACCOUNT = 30
-MAX_CLAIMS = 40
+MAX_CLAIMS = 45  # matches EXTRACT_SYSTEM (D108)
 MIN_QUOTE_CHARS = 10
 STALE_AFTER_DAYS = 180
 
