@@ -76,6 +76,9 @@ class ClaimView:
 class CitedView:
     text: str
     refs: list[int]
+    # Rests on their own website or posts, not only on our records (D113): a line that does
+    # not is shown as general, so a rep knows to make it personal.
+    own: bool = True
 
 
 @dataclass
@@ -124,6 +127,27 @@ class ReportView:
     next_call: str = ""
     # Business potential (D112); None on reports written before it.
     assessment: dict[str, Any] | None = None
+    # Likely needs, each with the question that confirms it (D113), and what each numbered
+    # fact says, so a line can show the fact it rests on.
+    likely_needs: list[dict[str, CitedView]] = field(default_factory=list[dict[str, CitedView]])
+    facts: dict[int, str] = field(default_factory=dict[int, str])
+
+    def because(self, item: "CitedView | None") -> str | None:
+        """The first fact a line rests on, for "Because: ..." under a question."""
+        if item is None:
+            return None
+        for n in item.refs:
+            if n in self.facts:
+                return self.facts[n]
+        return None
+
+    @property
+    def personal(self) -> tuple[int, int]:
+        """(lines resting on their own website or posts, spoken lines in all)."""
+        lines = [x for x in (self.opener, self.value_proposition, self.close) if x]
+        lines += [*self.talking_points, *self.personal_points, *self.call_script,
+                  *self.discovery_questions]  # fmt: skip
+        return sum(1 for x in lines if x.own), len(lines)
 
     @property
     def has_plan(self) -> bool:
@@ -170,11 +194,15 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
     pitch: dict[str, Any] = report.pitch or {}
     c_map: dict[str, str] = pitch.get("claim_ids", {})
 
+    field_of = {str(c.id): c.field for c in claims}
+
     def cited(item: dict[str, Any] | None) -> CitedView | None:
         if not item:
             return None
-        refs = [r for cid in item.get("claims", []) if (r := ref(c_map.get(cid, ""))) is not None]
-        return CitedView(str(item["text"]), refs)
+        cids: list[str] = item.get("claims", [])
+        refs = [r for cid in cids if (r := ref(c_map.get(cid, ""))) is not None]
+        own = any(field_of.get(c_map.get(cid, ""), "erp") != "erp" for cid in cids)
+        return CitedView(str(item["text"]), refs, own)
 
     summary = None
     if report.summary:
@@ -232,6 +260,13 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
             "immediate": all_cited(raw.get("immediate") or []),
             "findings": [{**f, "points": all_cited(f.get("points") or [])} for f in findings],
         }  # fmt: skip
+
+    needs_raw: list[dict[str, Any]] = pitch.get("likely_needs") or []
+    likely_needs: list[dict[str, CitedView]] = []
+    for item in needs_raw:
+        need, question = cited(item.get("need")), cited(item.get("question"))
+        if need and question:
+            likely_needs.append({"need": need, "question": question})
 
     # Remaining usable claims get numbers after the cited ones, verified first.
     ordered = sorted(
@@ -294,6 +329,8 @@ def build_view(db: Session, customer: Customer, report: Report) -> ReportView:
         whatsapp=cited(follow.get("whatsapp")),
         next_call=str(follow.get("next_call") or ""),
         assessment=assessed,
+        likely_needs=likely_needs,
+        facts={n: by_uuid[u].text for u, n in numbers.items() if u in by_uuid},
     )
 
 

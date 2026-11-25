@@ -110,6 +110,18 @@ class PitchModel:
                 {"objection": f"Price {i}", "response": "We match quality to budget.",
                  "claims": []} for i in range(4)
             ],
+            "likely_needs": [  # D113: one good, one on an unknown fact, one with no question
+                {"need": {"text": "They probably need solitaire centre stones for their bridal "
+                                  "collection.", "claims": [bridal], "factual": True},
+                 "question": {"text": "How do you source centre stones for your bridal "
+                                      "collection?", "claims": [bridal], "factual": False}},
+                {"need": {"text": "They probably need melee.", "claims": ["C99"],
+                          "factual": True},
+                 "question": {"text": "Do you use melee?", "claims": [], "factual": False}},
+                {"need": {"text": "They probably need lab-grown engagement ring stones.",
+                          "claims": [rings], "factual": True},
+                 "question": {"text": "", "claims": [], "factual": False}},
+            ],
         }  # fmt: skip
         return Completion(json.dumps(data), "end_turn", 4000, 1500)
 

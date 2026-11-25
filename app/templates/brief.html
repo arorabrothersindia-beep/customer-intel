@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% from "_call_plan.html" import call_plan %}
+{% from "_prep.html" import prep_card with context %}
 {% block title %}{{ (v.customer.company_name or "Customer")|name_case }} · Call{% endblock %}
 {% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [("/customers/" ~ v.customer.id ~ "/report", (v.customer.company_name or "Customer")|name_case), (none, "Call screen", "phone")]) }}{% endblock %}
 {% block content %}
@@ -39,6 +40,7 @@
   <section class="main" aria-label="Steps of the call">
     {# All four steps are on the page; the links switch between them without a reload, so the
        contact shown and the outcome picked stay for the whole call (D103). #}
+    {{ prep_card(prep, v, "/customers/" ~ c.id ~ "/report", open=(step == 1)) }}
     <nav class="step-pill"{{ help_tip("brief.steps") }} aria-label="Steps of the call" data-call-steps>
       <a class="step-arrow" href="{{ here }}?step={{ [step - 1, 1]|max }}{{ qs }}" data-key-prev data-go="{{ step - 1 }}" aria-label="Previous step" title="Previous step"{% if step == 1 %} aria-disabled="true" tabindex="-1"{% endif %}>{{ ui.icon("chevron-left") }}</a>
       <ol>{% for s in steps %}
@@ -64,13 +66,18 @@
       <h2 class="eyebrow">Talking points</h2>
       {% set all_points = v.talking_points + v.personal_points %}
       {% if all_points %}
-      <div class="ticks">{% for p in all_points %}<label class="check" data-copy-line="{{ p.text|greet(contact) }}"><input type="checkbox"><span>{{ p.text|greet(contact) }}</span></label>{% endfor %}</div>
+      <div class="ticks">{% for p in all_points %}<label class="check" data-copy-line="{{ p.text|greet(contact) }}"><input type="checkbox"><span>{{ p.text|greet(contact) }}{% if not p.own %} <span class="badge"{{ help_tip("prep.general") if loop.first else "" }}>General</span>{% endif %}</span></label>{% endfor %}</div>
       <p class="tiny muted u-mt-3 u-mb-0 u-mx-0">Ticks help you keep track during the call; they are not saved.</p>
       {% else %}<p class="muted">No talking points could be backed by verified facts.</p>{% endif %}
     </div>
     <div class="card say" data-step-panel="3"{% if step != 3 %} hidden{% endif %}>
       <h2 class="eyebrow">Ask</h2>
-      {% if questions %}<ul class="say-list">{% for q in questions %}<li data-copy-line="{{ q.text|greet(contact) }}">{{ q.text|greet(contact) }}</li>{% endfor %}</ul>
+      {% if v.likely_needs %}
+      <p class="eyebrow u-mb-2"{{ help_tip("prep.needs") }}>Confirm what they likely need</p>
+      <ul class="say-list u-mb-4">{% for n in v.likely_needs %}<li data-copy-line="{{ n.question.text|greet(contact) }}">{{ n.question.text|greet(contact) }}<span class="because">Because: {{ n.need.text }}</span></li>{% endfor %}</ul>
+      <p class="eyebrow u-mb-2">Learn their business</p>
+      {% endif %}
+      {% if questions %}<ul class="say-list">{% for q in questions %}<li data-copy-line="{{ q.text|greet(contact) }}">{{ q.text|greet(contact) }}{% set why = v.because(q) %}{% if why %}<span class="because">Because: {{ why }}</span>{% endif %}</li>{% endfor %}</ul>
       {% else %}<p class="muted">This script has no questions. Ask how they source lab-grown diamonds today.</p>{% endif %}
     </div>
     <div class="card say" data-step-panel="4"{% if step != 4 %} hidden{% endif %}>

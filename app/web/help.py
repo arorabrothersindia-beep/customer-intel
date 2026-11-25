@@ -1449,6 +1449,26 @@ HELP: dict[str, tuple[str, str]] = {
         "work, each with what it suggests they need and its quote. The call plan uses them. "
         "Not facts to read out.",
     ),
+    "prep.card": (
+        "Before you call",
+        "What to know first: who they are, what they sell most, how they buy, what is new, "
+        "why they may need us, whether they are worth it, and what to ask about.",
+    ),
+    "prep.personal": (
+        "About them",
+        "How many lines of this call plan rest on their own website or posts. A general line "
+        "rests only on our records; make it about them before you say it.",
+    ),
+    "prep.needs": (
+        "Likely needs",
+        "Needs worked out from their own facts, each with a question to confirm it. They are "
+        "guesses until the customer says so.",
+    ),
+    "prep.general": (
+        "General",
+        "This line rests only on our records, not on their website or posts. Add something "
+        "specific to them when you say it.",
+    ),
     "report.potential": (
         "Business potential",
         "Whether they are worth pursuing, judged only from checked facts. Each finding is "

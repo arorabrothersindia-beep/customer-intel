@@ -59,7 +59,7 @@ from app.research.website import TRADE_WORDS
 
 log = logging.getLogger(__name__)
 
-PITCH_VERSION = "pitch-2026-11-25.2"  # with the business potential assessment (D112)
+PITCH_VERSION = "pitch-2026-11-25.3"  # likely needs to confirm on the call (D113)
 MAX_OPPORTUNITIES = 5
 MAX_POINTS = 8
 MAX_OBJECTIONS = 3
@@ -74,13 +74,14 @@ MAX_SCRIPT_LINES = 6
 # The call plan's other parts (D101).
 MAX_GATEKEEPER = 3
 MAX_DISCOVERY = 5
+MAX_NEEDS = 4
 MAX_ADVANTAGES = 4
 MAX_QUALIFYING = 5
 # Lines said or sent to the customer: no product codes, no internal record wording.
 SPOKEN_PARTS = (
     "opener", "talking_points", "personal_points", "call_script", "gatekeeper",
     "discovery_questions", "value_proposition", "qualification_questions", "close", "email",
-    "whatsapp",
+    "whatsapp", "need_questions",
 )  # fmt: skip
 # Parts of the pitch where every line must cite at least one verified fact (the pitch audit).
 AUDITED_PARTS = ("opener", "talking_points", "personal_points", "call_script")
@@ -163,6 +164,15 @@ The call plan around the pitch (each part may be left empty when nothing fits):
 - gatekeeper: 2 or 3 lines for whoever answers first (reception or staff): who is calling and
   from which company, asking for the owner or the person who buys stones or jewellery, a one-line
   reason if asked, and asking when the right person is free. Never invent a name.
+- likely_needs: 2 to 4 needs or pain points this customer probably has, each worked out from
+  specific facts about them (made-to-order work needs loose stones matched to each design; a
+  sold-out piece suggests supply trouble; a new store needs stock). Write each as a hypothesis
+  for the salesperson, not a fact ("They probably need ..."), cite the facts it comes from, and
+  pair it with one open question that lets the customer confirm or correct it. Never claim a
+  need the facts do not point to; if none do, return none.
+- personalisation: every spoken part must be about this customer, not any jeweller: name
+  their own products, collections, places or activities from the facts. A line that would fit
+  every jeweller is a generic pitch; leave it out.
 - discovery_questions: 3 to 5 open questions about their business, needs and challenges (what
   sells best, how and from whom they buy today, what is hard). A question prompted by a fact
   cites it.
@@ -272,6 +282,11 @@ class FollowUpOut(BaseModel):
     next_call: str = Field(default="", description="When to call again and why")
 
 
+class NeedOut(BaseModel):
+    need: Cited = Field(description="A likely need or pain point, as a hypothesis")
+    question: Cited = Field(description="An open question that lets them confirm it")
+
+
 class PitchOut(BaseModel):
     summary: Cited
     opportunities: list[OpportunityOut]
@@ -290,6 +305,7 @@ class PitchOut(BaseModel):
     qualification_questions: list[Cited] = Field(default_factory=list[Cited])
     close: CloseOut | None = None
     follow_up: FollowUpOut | None = None
+    likely_needs: list[NeedOut] = Field(default_factory=list[NeedOut])  # D113
 
 
 # Words that carry no fact of their own in a sales line, so they never count as support.
@@ -311,7 +327,7 @@ _FILLER = frozenset(
 _ABOUT_THEM = re.compile(r"\b(you|your|yours|you're)\b", re.I)
 SUPPORTED_PARTS = (
     "summary", "opener", "talking_points", "personal_points", "value_proposition", "close",
-    "email", "whatsapp",
+    "email", "whatsapp", "likely_needs",
 )  # fmt: skip
 
 
@@ -466,7 +482,22 @@ class _Validator:
             ),
             "close": close,
             "follow_up": follow,
+            "likely_needs": self.needs(out.likely_needs),
         }
+
+    def needs(self, items: list["NeedOut"]) -> list[dict[str, Any]]:
+        """Likely needs (D113): each kept only when its facts back it and its question is a
+        clean spoken line; a need without a question to confirm it is no use on a call."""
+        kept: list[dict[str, Any]] = []
+        for item in items:
+            need = self.cited("likely_needs", Cited(text=item.need.text, claims=item.need.claims,
+                                                     factual=True))  # fmt: skip
+            question = self.cited("need_questions", item.question)
+            if need and question:
+                kept.append({"need": need, "question": question})
+        if len(kept) > MAX_NEEDS:
+            self.drop("likely_needs", f"{len(kept) - MAX_NEEDS} over the limit of {MAX_NEEDS}")
+        return kept[:MAX_NEEDS]
 
 
 def _posted(claim: Claim) -> str:

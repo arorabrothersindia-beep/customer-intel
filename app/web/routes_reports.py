@@ -25,6 +25,7 @@ from app.reports.exports import (
     to_csv,
     to_xlsx,
 )
+from app.reports.prep import before_you_call
 from app.reports.profile import latest_profile
 from app.reports.view import (
     Neighbours,
@@ -129,7 +130,8 @@ def _report_page(
         calls=(history := calls.history(db, customer.id)),
         callers=calls.caller_names(db, history),
         outcomes=calls.OUTCOMES,
-        trade=trade_card(db, customer, view.run.id, social=True),
+        trade=(trade := trade_card(db, customer, view.run.id, social=True)),
+        prep=before_you_call(view, trade, customer),
     )  # fmt: skip
 
 
@@ -289,8 +291,11 @@ def _brief_page(
     contact, objections, the best opportunity and the call outcome always beside it. From the
     queue, Previous and Next follow the queue (D103); otherwise the customer's list."""
     around = _in_queue(db, ctx, customer, ref)[0] if ref else report_neighbours(db, customer)
+    v = _view(db, customer)
+    trade = trade_card(db, customer, v.run.id, social=True)
     response = render(
-        request, "brief.html", ctx, v=_view(db, customer), contact=contact,
+        request, "brief.html", ctx, v=v, contact=contact,
+        prep=before_you_call(v, trade, customer),
         post=latest_post(db, customer.id), around=around, from_queue=ref is not None,
         ref_q=ref.query() if ref else "",
         batch=db.get(ImportBatch, customer.batch_id), step=step,

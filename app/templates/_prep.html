@@ -1,0 +1,38 @@
+{% import "_ui.html" as ui with context %}
+{# Before you call (D113): what to know about this prospect, from the research already done,
+   and how to think while preparing. `source` is where a numbered fact opens. #}
+{% macro prep_card(lines, v, source, open=true) %}
+<details class="card compact prep-card"{% if open %} open{% endif %}{{ help_tip("prep.card") }}>
+  <summary><span class="subtitle">{{ ui.icon("target") }}Before you call</span>{% set own, total = v.personal %}{% if total %}<span class="tiny muted"{{ help_tip("prep.personal") }}>{{ own }} of {{ total }} lines are about them{% if own < total %}<span class="sep">, </span>{{ total - own }} general{% endif %}</span>{% endif %}</summary>
+  <dl class="prep-rows">
+    {% for p in lines %}
+    <div{% if p.missing %} class="is-missing"{% endif %}>
+      <dt>{{ p.label }}</dt>
+      <dd>{{ p.text }}{% for n in p.refs %}<a class="src" href="{{ source }}#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% if p.url %} <a class="tiny" href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">post</a>{% endif %}</dd>
+    </div>
+    {% endfor %}
+  </dl>
+  {% if v.likely_needs %}
+  <div class="prep-needs">
+    <p class="eyebrow u-mb-2"{{ help_tip("prep.needs") }}>Likely needs to confirm on the call</p>
+    <ol class="small u-m-0 u-pl-5">
+      {% for n in v.likely_needs %}
+      <li><span>{{ n.need.text }}{% for r in n.need.refs %}<a class="src" href="{{ source }}#c{{ r }}" aria-label="Source {{ r }}">{{ r }}</a>{% endfor %}</span>
+        <span class="u-block muted">Ask: “{{ n.question.text }}”</span></li>
+      {% endfor %}
+    </ol>
+  </div>
+  {% endif %}
+  <details class="disclosure u-mt-3 prep-mindset">
+    <summary class="small">{{ ui.icon("chevron-right") }}How to prepare</summary>
+    <ul class="disclosure-body small u-m-0 u-pl-5">
+      <li><b>Start from their words, not the trade.</b> Read what they sell and who they sell to on their own site and posts; being a jeweller is not a reason to buy.</li>
+      <li><b>Treat every need as a guess to confirm.</b> The likely needs above are hypotheses; ask, then listen.</li>
+      <li><b>Look for evidence of need.</b> Custom work, launches, sold-out pieces and new stores point to a real requirement; a generic product list does not.</li>
+      <li><b>Know what you don't know.</b> Plan to ask about anything marked unknown instead of assuming it.</li>
+      <li><b>Open with them, not us.</b> Start from something only true of this business, then connect it to one product that fits.</li>
+      <li><b>Decide the next step before you dial.</b> A meeting, a quotation or samples: know what you will ask for.</li>
+    </ul>
+  </details>
+</details>
+{% endmacro %}
