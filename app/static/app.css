@@ -740,6 +740,8 @@ details.disclosure[open] > .disclosure-body { animation: rise 260ms var(--ease);
 .prep-rows .is-missing dd { color: var(--ink-3); font-style: italic; }
 .prep-needs { margin-top: var(--s4); }
 .prep-needs li + li { margin-top: var(--s2); }
+.prep-questions li + li { margin-top: var(--s3); }
+.prep-questions li span { margin-top: 2px; color: var(--ink-2); }
 .say-list .because { display: block; margin-top: 4px; font-size: var(--text-xs); color: var(--ink-3); }
 @media (max-width: 640px) { .prep-rows > div { grid-template-columns: 1fr; gap: 2px; } }
 /* Business potential (D112). */
