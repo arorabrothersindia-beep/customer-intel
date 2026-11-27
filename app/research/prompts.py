@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-EXTRACT_VERSION = "extract-2026-11-25.1"  # D109: what their posts show
+EXTRACT_VERSION = "extract-2026-11-26.1"  # D114: Google profile and reviews
 VERIFY_VERSION = "verify-2026-10-30.1"
 IMAGES_VERSION = "images-2026-10-24.1"
 SCREENSHOT_VERSION = "screenshot-2026-11-25.1"
@@ -36,6 +36,7 @@ ClaimField = Literal[
     "price",
     "b2b_terms",
     "signal",
+    "reputation",
     "other",
 ]
 
@@ -76,6 +77,12 @@ Most of these businesses are jewellers. For them, look especially for:
   shows, events, collaborations and awards (field "activity"), the products and stones the
   posts feature (field "product"), and who the posts speak to (field "target_market"). Name
   the post a fact comes from by its id, as for any document.
+- From a Google business profile or Google reviews document (written by Google and by their
+  customers, not by the business): the Google rating and review count, and what customers
+  say about products, service, prices, waiting times, custom work or problems (field
+  "reputation"), each quoting the review. Write them as what customers say ("Reviews praise
+  ...", "One review says a custom ring took eight weeks"). Never name reviewers or staff,
+  and never file the listing's address, phone or hours as what customers say.
 
 Rules:
 - Every claim needs evidence: the id of the document it comes from and a quote copied

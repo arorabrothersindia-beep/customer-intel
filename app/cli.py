@@ -90,6 +90,9 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "trade-backfill", help="Save trade topics for the customer list filter (D74); free"
     )
+    commands.add_parser(
+        "site-facts", help="Add website signals (D114) to each customer's latest research; free"
+    )
     recheck = commands.add_parser(
         "recheck-websites",
         help="Score search-confirmed websites again with today's rules; free (no fetches)",
@@ -113,6 +116,14 @@ def main(argv: list[str] | None = None) -> int:
         from app.admin.retention import run_retention
 
         print(run_retention())
+        return 0
+    if args.command == "site-facts":
+        from app.research.site_facts import backfill
+
+        with system_session() as db:
+            runs, facts = backfill(db)
+            db.commit()
+        print(f"Website signals: {facts} fact(s) on {runs} customer(s).")
         return 0
     if args.command == "trade-backfill":
         from app.research.priority import backfill_trade

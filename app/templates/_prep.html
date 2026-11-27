@@ -8,7 +8,7 @@
     {% for p in lines %}
     <div{% if p.missing %} class="is-missing"{% endif %}>
       <dt>{{ p.label }}</dt>
-      <dd>{{ p.text }}{% for n in p.refs %}<a class="src" href="{{ source }}#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% if p.url %} <a class="tiny" href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">post</a>{% endif %}</dd>
+      <dd>{{ p.text }}{% for n in p.refs %}<a class="src" href="{{ source }}#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% if p.url %} <a class="tiny" href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ "Google" if "maps.google" in p.url else "post" }}</a>{% endif %}</dd>
     </div>
     {% endfor %}
   </dl>

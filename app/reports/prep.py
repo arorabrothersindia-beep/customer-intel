@@ -64,6 +64,17 @@ def before_you_call(v: ReportView, trade: dict[str, Any], customer: Customer) ->
         f"{with_us.capitalize()}.")  # fmt: skip
     lines.append(PrepLine("How they buy", how + terms, []))
 
+    # 3b. Reputation: their Google listing (D114).
+    google: dict[str, Any] | None = trade.get("google")
+    if google and google.get("rating") is not None:
+        count = google.get("rating_count")
+        lines.append(PrepLine(
+            "Reputation", f"Google rating {google['rating']:g}"
+            + (f" from {count} reviews" if count is not None else "")
+            + (f" ({google['category']})" if google.get("category") else "") + ".",
+            [], url=google.get("url"),
+        ))  # fmt: skip
+
     # 4. What is new: a launch post, else a growth or supply opening.
     openings: list[dict[str, Any]] = trade.get("openings") or []
     if social and social.launches:

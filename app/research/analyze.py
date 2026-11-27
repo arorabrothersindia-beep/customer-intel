@@ -59,7 +59,9 @@ from app.reports.view import evidence_for
 from app.research import prompts
 from app.research.budget import month_left
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult, same_site
+from app.research.places import GOOGLE_ADAPTERS, PLACES_ADAPTER, REVIEWS_ADAPTER
 from app.research.reuse import analysis_fingerprint, copy_claims, reusable_analysis
+from app.research.site_facts import store_site_facts
 
 log = logging.getLogger(__name__)
 
@@ -186,6 +188,21 @@ def load_docs(ctx: StepContext) -> list[Doc]:
                         page.final_url, None))  # fmt: skip
         if len(seen_urls) >= MAX_PAGES:
             break
+    google = {
+        row.adapter: row
+        for row in ctx.db.scalars(
+            select(Source)
+            .where(Source.customer_id == customer.id, Source.adapter.in_(GOOGLE_ADAPTERS))
+            .order_by(Source.fetched_at)  # newest last, so it wins
+        )
+    }
+    for adapter, label in ((PLACES_ADAPTER, "Google business profile"),
+                           (REVIEWS_ADAPTER, "Google reviews")):  # fmt: skip
+        row = google.get(adapter)
+        if row is not None and row.text:
+            seen_urls.add(f"{row.final_url}#{adapter}")
+            docs.append(Doc(f"S{len(seen_urls)}", "page", row.id, row.text[:PAGE_CHARS],
+                            f"{label} {row.final_url}", row.fetched_at))  # fmt: skip
     posts = ctx.db.execute(
         select(SocialPost, SocialAccount.platform)
         .join(SocialAccount, SocialAccount.id == SocialPost.account_id)
@@ -246,6 +263,7 @@ def analyze_step(ctx: StepContext) -> StepResult:
         if earlier.id != ctx.run.id:
             ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
             copy_claims(ctx.db, earlier, ctx.run)
+        store_site_facts(ctx.db, ctx.customer, ctx.run)  # what their site shows now (D114)
         ctx.db.flush()
         ctx.run.analysis = {**(earlier.analysis or {}), "reused_from": str(earlier.id)}
         return StepResult()
@@ -321,6 +339,7 @@ def analyze_step(ctx: StepContext) -> StepResult:
     ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
     _store(ctx, claims, by_id)
     _store_images(ctx, seen)
+    store_site_facts(ctx.db, ctx.customer, ctx.run)  # free, from the stored pages (D114)
     ctx.db.flush()
     ctx.run.analysis = {
         **content_stats(ctx), **content_summary(ctx), "tone": tone,
@@ -546,7 +565,8 @@ def _store(ctx: StepContext, claims: list[_Checked], by_id: dict[str, Doc]) -> N
             status=item.status if item.has_valid_quote else "unverified",
             basis="text",
             reasoning=item.note or (None if item.has_valid_quote else "No exact quote found"),
-            self_reported=True,  # v1 reads only the customer's own site and accounts (SI-7)
+            # Their own site and accounts (SI-7); Google reviews are their customers' words.
+            self_reported=not all(d.label.startswith("Google") for d, _, f in item.quotes if f),
             observed_at=observed,
             stale=bool(observed and now - observed > dt.timedelta(days=STALE_AFTER_DAYS)),
         )

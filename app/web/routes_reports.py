@@ -38,6 +38,7 @@ from app.reports.view import (
 )
 from app.research.company_profile import build_profile
 from app.research.jewelry import BUSINESS_KINDS, TRADE_TOPICS, openings, trade_topics
+from app.research.places import google_profile
 from app.research.queue import regenerate_report
 from app.research.social_signals import social_signals
 from app.web import call_queue, owners
@@ -165,6 +166,7 @@ def trade_card(
     return {
         "social": signals,
         "estimate": money,
+        "google": google_profile(db, customer.id) if social else None,  # D114
         "site": site,
         "labels": [TRADE_TOPICS[key] for key in trade_topics(jewelry)],
         "stores": jewelry.store_count[0].value if jewelry.store_count else None,

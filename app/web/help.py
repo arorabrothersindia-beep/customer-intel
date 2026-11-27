@@ -1469,6 +1469,11 @@ HELP: dict[str, tuple[str, str]] = {
         "This line rests only on our records, not on their website or posts. Add something "
         "specific to them when you say it.",
     ),
+    "report.google": (
+        "Google",
+        "Their Google business listing: rating, number of reviews and category. What the "
+        "reviews say is in the facts, under What customers say.",
+    ),
     "report.potential": (
         "Business potential",
         "Whether they are worth pursuing, judged only from checked facts. Each finding is "

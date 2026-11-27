@@ -41,6 +41,8 @@ FIELD_LABELS = {
     "channel": "Sales channels",
     "brand": "Brands",
     "price": "Prices",
+    "sourcing": "Diamond sourcing",
+    "reputation": "What customers say",
     "b2b_terms": "Trade terms",
     "signal": "Buying signals",
     "erp": "Our records",
