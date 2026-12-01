@@ -197,10 +197,10 @@ def start(
                  "researched": _researched(db, m.customer.id)}
                 for m in matches
             ],
-            "can_add": _addable(details),
+            "can_add": addable(details),
         })  # fmt: skip
         return thread
-    if not _addable(details):
+    if not addable(details):
         thread.state = "needs_details"
         _text(db, thread, "I couldn't find this customer, and I need their company name or "
               "website to research them. Add one and look them up again.", "warning")  # fmt: skip
@@ -210,7 +210,7 @@ def start(
     return thread
 
 
-def _addable(details: Details) -> bool:
+def addable(details: Details) -> bool:
     """Research needs a company name or a website (a business email's domain counts)."""
     if details.company and details.company.strip():
         return True
@@ -234,11 +234,12 @@ def chat_list(db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> ImportBa
     return batch
 
 
-def _add_new(
-    db: Session, cipher: PiiCipher, thread: ChatThread, details: Details, *,
+def add_company(
+    db: Session, cipher: PiiCipher, details: Details, *, tenant_id: uuid.UUID,
     user_id: uuid.UUID, ip: str | None,
 ) -> Customer:  # fmt: skip
-    batch = chat_list(db, thread.tenant_id, user_id)
+    """Add a company to the "Chat lookups" list, for Ask Culet and the dashboard search."""
+    batch = chat_list(db, tenant_id, user_id)
     country = normalize_country(details.country) if details.country else None
     phone = details.phone
     if phone and not phone.strip().startswith(("+", "00")) and country is None:
@@ -253,9 +254,7 @@ def _add_new(
     }  # fmt: skip
     row = MappedRow(row_number=batch.row_count + 1,
                     values=cast("dict[CanonicalField, str]", values))  # fmt: skip
-    customer = add_one(db, cipher, batch=batch, row=row, user_id=user_id, ip=ip)
-    _forget_details(db, thread)  # now in the customer's own contact vault, or nowhere
-    return customer
+    return add_one(db, cipher, batch=batch, row=row, user_id=user_id, ip=ip)
 
 
 def pick(
@@ -275,10 +274,12 @@ def pick(
         details = Details(company=body.get("company"), website=body.get("website"),
                           country=body.get("country"), phone=typed["phone"],
                           email=typed["email"], address=typed.get("address"))  # fmt: skip
-        if not _addable(details):
+        if not addable(details):
             raise ChatError("I need a company name or website to research a new customer.")
         _say(db, thread, "text", {"text": "None of these: research as new"}, role="user")
-        customer = _add_new(db, cipher, thread, details, user_id=user_id, ip=ip)
+        customer = add_company(db, cipher, details, tenant_id=thread.tenant_id,
+                               user_id=user_id, ip=ip)  # fmt: skip
+        _forget_details(db, thread)  # now in the customer's own contact vault, or nowhere
     else:
         try:
             customer_id = uuid.UUID(choice)
@@ -299,6 +300,22 @@ def pick_existing(db: Session, thread: ChatThread, customer: Customer, *, user_i
     _say(db, thread, "text", {"text": f"Tell me about {customer.company_name or 'this customer'}"},
          role="user")  # fmt: skip
     _begin(db, thread, customer, user_id=user_id, ip=ip)
+
+
+def start_if_needed(db: Session, customer: Customer, *, user_id: uuid.UUID, ip: str | None) -> bool:
+    """Research a company that has no briefing and no research under way; True when it is being
+    researched, or waits for a person to check its website."""
+    if customer.suppressed or customer.status != "ready":
+        return False
+    if _researched(db, customer.id):
+        return False
+    latest = db.scalar(
+        select(ResearchRun).where(ResearchRun.customer_id == customer.id)
+        .order_by(ResearchRun.created_at.desc()).limit(1)
+    )  # fmt: skip
+    if latest is not None and latest.status in ("review", "queued", "running"):
+        return True
+    return queue_customers(db, customers=[customer], user_id=user_id, ip=ip) > 0
 
 
 def _begin(db: Session, thread: ChatThread, customer: Customer, *, user_id: uuid.UUID,

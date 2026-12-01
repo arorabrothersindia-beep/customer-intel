@@ -4,11 +4,11 @@
 {% block content %}
 <header class="page-head intro">
   <h1 class="display">Customers</h1>
-  <p class="lede">Every customer across all your lists. Search by name, city or website, or filter by where research stands.</p>
+  <p class="lede">Every customer. Search by name, city or website, or filter by where research stands.</p>
 </header>
 <section id="customers" aria-labelledby="customers-title">
   <h2 id="customers-title" class="visually-hidden">All customers</h2>
-  {% set search_action = "/customers" %}{% set show_list = cp.list_names|length > 1 %}{% set show_row = false %}{% set bulk_next = cp.link() %}
+  {% set search_action = "/customers" %}{% set bulk_next = cp.link() %}
   {% include "_customer_table.html" %}
 </section>
 {% endblock %}

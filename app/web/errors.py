@@ -34,11 +34,11 @@ _FALLBACK = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <body style="font:17px/1.5 system-ui,sans-serif;color:#1d1d1f;background:#f5f5f7;margin:0">
 <main style="max-width:520px;margin:15vh auto;padding:0 20px;text-align:center">
 <h1 style="font-size:28px">{title}</h1><p style="color:#6e6e73">{hint}</p>
-<p><a href="/batches" style="color:#0066cc">Back to your lists</a></p></main></body></html>"""
+<p><a href="/customers" style="color:#0066cc">Back to your customers</a></p></main></body></html>"""
 
 # Details worth rewording for people; others are shown as written.
 _DETAIL: dict[str, str] = {
-    "Not allowed for your role": "This page is for admins and sales leads.",
+    "Not allowed for your role": "This page is for sales admins.",
     "Form expired; reload the page and retry": "This form expired. Reload the page and try again.",
     "Not Found": "",
 }

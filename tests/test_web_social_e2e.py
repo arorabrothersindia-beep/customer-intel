@@ -141,11 +141,16 @@ def _accounts(customer_id: uuid.UUID) -> dict[tuple[str, str], SocialAccount]:
 
 
 def _run(seed: Seed, batch_id: uuid.UUID) -> RecordingFetcher:
+    """Research the whole list from the Customers table's bulk bar, then run the worker."""
     lead = _client("admin@lgd.test")
-    lead.post(
-        f"/batches/{batch_id}/research",
-        data={"csrf_token": _csrf(lead, f"/batches/{batch_id}"), "action": "start"},
-    )
+    with system_session() as db:
+        ids = [str(i) for i in db.scalars(select(Customer.id).where(Customer.batch_id == batch_id))]
+    queued = lead.post(
+        "/customers/bulk",
+        data={"csrf_token": _csrf(lead, "/customers"), "action": "research", "customer_ids": ids,
+              "next": "/customers"},
+    )  # fmt: skip
+    assert queued.status_code == 303
     with serve() as (site, fetcher):
         site.html("acme-jewels.test", "/", ACME_HOME)
         site.html("acme-jewels.test", "/contact", ACME_CONTACT)

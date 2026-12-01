@@ -213,3 +213,25 @@ def test_lists_answer_live_unless_half_price_mode_is_on() -> None:
         key = batch_key_for(ctx)
         assert key is not None
         assert key.run_id == run.id
+
+
+def test_best_posts_use_the_platforms_own_players() -> None:
+    from app.main import create_app
+    from app.research.social_signals import embed_url
+
+    assert embed_url("https://www.instagram.com/p/Cx1A2b3/") == (
+        "https://www.instagram.com/p/Cx1A2b3/embed/"
+    )
+    assert embed_url("https://instagram.com/reel/AbC-9?igshid=1") == (
+        "https://www.instagram.com/reel/AbC-9/embed/"
+    )
+    assert embed_url("https://youtu.be/dQw4w9WgXcQ") == (
+        "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"
+    )
+    assert embed_url("https://www.facebook.com/acme/posts/1") is None
+    from fastapi.testclient import TestClient
+
+    with TestClient(create_app()) as client:
+        policy = client.get("/login").headers["content-security-policy"]
+    assert "frame-src https://www.instagram.com https://www.youtube-nocookie.com" in policy
+    assert "script-src" not in policy  # still only our own scripts (default-src 'self')

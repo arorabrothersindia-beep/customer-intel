@@ -1,6 +1,5 @@
 import datetime as dt
 import uuid
-from collections.abc import Sequence
 from typing import Annotated, Literal
 from urllib.parse import quote
 
@@ -8,23 +7,19 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy import exists, func, or_, select
 
-from app import audit, calls
+from app import audit
 from app.admin import deletion
 from app.auth.service import AuthContext
 from app.intake.repair import repair_customer
-from app.models import Customer, DataQualityIssue, ImportBatch, Report, SavedView
+from app.models import Customer, DataQualityIssue, Report, SavedView
 from app.reports.exports import BATCH_COLUMNS, batch_rows, to_xlsx
-from app.research.budget import month_spent
 from app.research.queue import queue_customers, regenerate_report
 from app.web import (
-    call_queue,
     customer_table,
     dashboard,
     features,
-    insights,
     notifications,
     onboarding,
-    owners,
     saved_views,
     team_reports,
 )
@@ -35,6 +30,7 @@ from app.web.deps import (
     Db,
     client_ip,
     download_name,
+    home_for,
     place,
     render,
     require_role,
@@ -43,21 +39,42 @@ from app.web.deps import (
 )
 
 router = APIRouter()
-Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
+Admin = Annotated[AuthContext, Depends(require_role("admin"))]
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MAX_SELECTED = 500
 
 
+@router.get("/")
+def home(ctx: Auth) -> Response:
+    return RedirectResponse(home_for(ctx.role), status_code=303)
+
+
 @router.get("/dashboard")
-def dashboard_page(request: Request, db: Db, ctx: Lead, days: int = 7) -> Response:
-    """Home for admins and leads (D68): key figures, charts, what waits, recent activity."""
-    return render(
+def dashboard_page(request: Request, db: Db, ctx: Auth) -> Response:
+    """Every role's overview (D117): search to research a company, the research figures and
+    the latest research activity. Sales admins also see their getting-started steps."""
+    return render_dashboard(request, db, ctx)
+
+
+def render_dashboard(
+    request: Request,
+    db: Db,
+    ctx: AuthContext,
+    *,
+    error: str | None = None,
+    q: str = "",
+    status: int = 200,
+) -> Response:
+    """The dashboard, with what went wrong when its search could not be answered (D121)."""
+    response = render(
         request, "dashboard.html", ctx,
-        dash=dashboard.load_dashboard(db, ctx.tenant_id, days=days),
-        gs=onboarding.for_user(db, ctx, request.cookies), periods=dashboard.PERIODS,
-        insights=insights.load_insights(db, ctx.tenant_id, ctx.role),
+        dash=dashboard.load_dashboard(db, ctx.tenant_id),
+        gs=onboarding.for_user(db, ctx, request.cookies),
         now=dt.datetime.now(dt.UTC),  # the band's date line, shown in India time
+        error=error, q=q,
     )  # fmt: skip
+    response.status_code = status
+    return response
 
 
 @router.get("/notifications")
@@ -69,7 +86,7 @@ def notifications_panel(request: Request, db: Db, ctx: Auth) -> Response:
 
 
 @router.get("/reports")
-def reports_page(request: Request, db: Db, ctx: Lead, days: int = 30) -> Response:
+def reports_page(request: Request, db: Db, ctx: Admin, days: int = 30) -> Response:
     """Three ready-made team reports (D81), each a table and an Excel download."""
     days = days if days in team_reports.PERIODS else 30
     return render(
@@ -79,7 +96,7 @@ def reports_page(request: Request, db: Db, ctx: Lead, days: int = 30) -> Respons
 
 
 @router.get("/reports/{key}.xlsx")
-def report_download(request: Request, db: Db, ctx: Lead, key: str, days: int = 30) -> Response:
+def report_download(request: Request, db: Db, ctx: Admin, key: str, days: int = 30) -> Response:
     make = team_reports.BUILDERS.get(key)
     if make is None:
         raise HTTPException(status_code=404)
@@ -100,56 +117,12 @@ def features_page(request: Request, db: Db, ctx: Auth) -> Response:
     )
 
 
-def _owner_id(value: str) -> uuid.UUID | None:
-    if value in ("", "none"):
-        return None
-    try:
-        return uuid.UUID(value)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Choose a person") from None
-
-
-def _assign(
-    db: Db,
-    ctx: AuthContext,
-    customers: Sequence[Customer],
-    owner: str,
-    back: str,
-    ip: str | None,
-) -> Response:
-    owner_id = _owner_id(owner)
-    try:
-        n = owners.assign(db, list(customers), owner_id, by=ctx.user_id, ip=ip)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from None
-    db.commit()
-    return RedirectResponse(
-        with_done(back, "assigned" if owner_id else "unassigned", n), status_code=303
-    )  # fmt: skip
-
-
-@router.post("/customers/{customer_id}/owner", dependencies=[Csrf])
-def set_owner(
-    request: Request,
-    db: Db,
-    ctx: Lead,
-    customer_id: uuid.UUID,
-    owner: Annotated[str, Form(max_length=40)] = "",
-    next: Annotated[str, Form(max_length=2000)] = "/customers",
-) -> Response:
-    """Give one customer to a person, or unassign it (D82)."""
-    customer = db.get(Customer, customer_id)
-    if customer is None:
-        raise HTTPException(status_code=404)
-    return _assign(db, ctx, [customer], owner, safe_next(next, "/customers"), client_ip(request))
-
-
 @router.get("/lookup")
 def lookup(
     db: Db, ctx: Auth, q: Annotated[str, Query(min_length=1, max_length=100)]
 ) -> JSONResponse:
-    """Matches for the command palette (Ctrl+K, D72): customers, then lists, by name. Only
-    company-level fields are returned, never a contact person, phone or email."""
+    """Matches for the command palette (Ctrl+K, D72): customers by name. Only company-level
+    fields are returned, never a contact person, phone or email."""
     words = q.strip().replace("%", "").replace("_", "")
     if not words:
         return JSONResponse({"results": []}, headers={"Cache-Control": "no-store"})
@@ -172,49 +145,7 @@ def lookup(
         }
         for c, ready in found
     ]
-    lists = db.scalars(
-        select(ImportBatch)
-        .where(ImportBatch.file_name.ilike(term))
-        .order_by(ImportBatch.created_at.desc())
-        .limit(3)
-    ).all()
-    results += [{"label": b.file_name, "detail": "List", "href": f"/batches/{b.id}"} for b in lists]
     return JSONResponse({"results": results}, headers={"Cache-Control": "no-store"})
-
-
-@router.get("/queue")
-def queue_page(
-    request: Request,
-    db: Db,
-    ctx: Auth,
-    list_id: Annotated[uuid.UUID | None, Query(alias="list")] = None,
-    page: Annotated[int, Query(ge=1)] = 1,
-    show_all: Annotated[bool, Query(alias="all")] = False,
-    segment: Annotated[str, Query(max_length=120)] = "",
-    fit: Annotated[int, Query(ge=0, le=100)] = 0,
-    state: Annotated[str, Query(max_length=8)] = "",
-    fresh: bool = False,
-    now: bool = False,
-    whose: Annotated[str, Query(max_length=10)] = "",
-) -> Response:
-    """Who to call next: follow-ups due first, then customers with a briefing, best fit first.
-    Customers called recently wait until they are due again (D70)."""
-    staff = ctx.role in ("admin", "lead")
-    filters = call_queue.QueueFilters(
-        segment=segment, min_fit=fit, state=state, fresh=fresh, now=now
-    )
-    whose = whose if whose in ("mine", "all") else ("all" if staff else "mine")
-    queue = call_queue.load_queue(
-        db, list_id=list_id, page=page, for_staff=staff, show_all=show_all, filters=filters,
-        owner=ctx.user_id if whose == "mine" else None,
-    )  # fmt: skip
-    queue.whose = whose
-    spent = month_spent(db, ctx.tenant_id) if staff else None
-    return render(
-        request, "queue.html", ctx, queue=queue, staff=staff, month_spent=spent,
-        outcomes=calls.OUTCOMES, today=calls.today(), fit_steps=call_queue.FIT_STEPS,
-        gs=None if staff else onboarding.for_user(db, ctx, request.cookies),
-    )  # fmt: skip
 
 
 @router.get("/customers")
@@ -228,16 +159,14 @@ def customers_page(
     page: Annotated[int, Query(ge=1)] = 1,
     issue: Annotated[str, Query(max_length=40)] = "",
     trade: Annotated[list[str] | None, Query(max_length=40)] = None,
-    owner: Annotated[str, Query(max_length=40)] = "",
 ) -> Response:
     trade = trade or []
     cp = customer_table.load_page(
         db, scope=[Customer.status != "merged"], base_url="/customers", anchor="",
-        q=q, show=show, sort=sort, page=page, issue=issue, trade=trade, owner=owner,
-        me=ctx.user_id,
+        q=q, show=show, sort=sort, page=page, issue=issue, trade=trade,
     )  # fmt: skip
     return render(
-        request, "customers.html", ctx, cp=cp, can_edit=ctx.role in ("admin", "lead"),
+        request, "customers.html", ctx, cp=cp, can_edit=ctx.role == "admin",
         views=saved_views.mine(db, ctx.user_id, "/customers"),
     )  # fmt: skip
 
@@ -246,25 +175,15 @@ def customers_page(
 def export_filtered(
     request: Request,
     db: Db,
-    ctx: Lead,
+    ctx: Admin,
     q: Annotated[str, Query(max_length=200)] = "",
     show: str = "all",
     issue: Annotated[str, Query(max_length=40)] = "",
     trade: Annotated[list[str] | None, Query(max_length=40)] = None,
-    list_id: Annotated[uuid.UUID | None, Query(alias="list")] = None,
-    owner: Annotated[str, Query(max_length=40)] = "",
 ) -> Response:
     """Every customer the table's filters match, not only the page on screen (D80)."""
-    scope = [Customer.batch_id == list_id] if list_id else [Customer.status != "merged"]
     ids = customer_table.matching_ids(
-        db,
-        scope=scope,
-        q=q,
-        show=show,
-        issue=issue,
-        trade=trade or [],
-        owner=owner,
-        me=ctx.user_id,
+        db, scope=[Customer.status != "merged"], q=q, show=show, issue=issue, trade=trade or []
     )
     rows = batch_rows(db, None, str(request.base_url).rstrip("/"), ids)
     audit.record(
@@ -297,8 +216,7 @@ def save_view(
     if not saved_views.valid_path(path) or not name.strip():
         raise HTTPException(status_code=400, detail="That view can't be saved")
     cleaned = saved_views.clean_query(query)
-    anchor = "" if path == "/customers" else "#customers"
-    back = path + (f"?{cleaned}" if cleaned else "") + anchor
+    back = path + (f"?{cleaned}" if cleaned else "")
     if saved_views.count(db, ctx.user_id) >= saved_views.MAX_VIEWS:
         return RedirectResponse(with_done(back, "views_full"), status_code=303)
     db.add(SavedView(tenant_id=ctx.tenant_id, user_id=ctx.user_id, name=name.strip()[:60],
@@ -327,7 +245,7 @@ def pin_view(request: Request, db: Db, ctx: Auth, view_id: uuid.UUID) -> Respons
 @router.post("/views/{view_id}/delete", dependencies=[Csrf])
 def delete_view(request: Request, db: Db, ctx: Auth, view_id: uuid.UUID) -> Response:
     view = _my_view(db, ctx, view_id)
-    back = view.path + ("" if view.path == "/customers" else "#customers")
+    back = view.path if saved_views.valid_path(view.path) else "/customers"
     db.delete(view)
     db.commit()
     return RedirectResponse(with_done(back, "view_deleted"), status_code=303)
@@ -337,11 +255,10 @@ def delete_view(request: Request, db: Db, ctx: Auth, view_id: uuid.UUID) -> Resp
 def bulk_action(
     request: Request,
     db: Db,
-    ctx: Lead,
-    action: Annotated[Literal["research", "rewrite", "export", "erase", "assign"], Form()],
+    ctx: Admin,
+    action: Annotated[Literal["research", "rewrite", "export", "erase"], Form()],
     customer_ids: Annotated[list[uuid.UUID], Form()] = [],  # noqa: B006  (FastAPI form default)
     next: Annotated[str, Form(max_length=2000)] = "/customers",
-    owner: Annotated[str, Form(max_length=40)] = "",
 ) -> Response:
     back = safe_next(next, "/customers")
     if not customer_ids:
@@ -352,8 +269,6 @@ def bulk_action(
         )
     customers = db.scalars(select(Customer).where(Customer.id.in_(customer_ids))).all()
     ip = client_ip(request)
-    if action == "assign":
-        return _assign(db, ctx, customers, owner, back, ip)
     if action == "export":
         rows = batch_rows(db, None, str(request.base_url).rstrip("/"), [c.id for c in customers])
         audit.record(
@@ -414,7 +329,7 @@ def _edit_page(
     issues = [i for i in issues if i.field not in ("created_on", "last_sale")]
     response = render(
         request, "customer_edit.html", ctx, customer=customer, issues=issues, back=back,
-        batch=db.get(ImportBatch, customer.batch_id), error=error,
+        error=error,
     )  # fmt: skip
     if error:
         response.status_code = 400
@@ -422,18 +337,14 @@ def _edit_page(
 
 
 def _back_to_row(customer: Customer, next_url: str) -> str:
-    return (
-        safe_next(next_url, "/customers")
-        if next_url
-        else f"/batches/{customer.batch_id}#row-{customer.id}"
-    )
+    return safe_next(next_url, "/customers") if next_url else f"/customers#row-{customer.id}"
 
 
 @router.get("/customers/{customer_id}/edit")
 def edit_customer_page(
     request: Request,
     db: Db,
-    ctx: Lead,
+    ctx: Admin,
     customer_id: uuid.UUID,
     next: str = "",
 ) -> Response:
@@ -445,7 +356,7 @@ def edit_customer_page(
 def edit_customer(
     request: Request,
     db: Db,
-    ctx: Lead,
+    ctx: Admin,
     cipher: Cipher,
     customer_id: uuid.UUID,
     company_name: Annotated[str, Form(max_length=300)] = "",

@@ -10,60 +10,70 @@
 .sidebar {
   position: sticky; top: 0; height: 100vh; overflow-y: auto; overflow-x: hidden;
   display: flex; flex-direction: column; gap: 2px; padding: 12px 12px;
-  background: var(--bg); border-right: 1px solid var(--border); scrollbar-width: thin;
+  background: var(--nav-bg); border-right: 1px solid var(--nav-bg); color: var(--nav-ink);
+  scrollbar-width: thin; scrollbar-color: var(--nav-line) transparent;
 }
-.sidebar .brand { height: 40px; margin: 0 0 12px; padding: 0 8px; gap: 12px; font-size: var(--text-sm); white-space: nowrap;
-                  color: var(--ink); }
-.sidebar .brand:hover { color: var(--ink); }
+.sidebar .brand { height: 40px; margin: 0 0 12px; padding: 0 8px 12px; gap: 12px; font-size: var(--text-md); font-weight: 600;
+                  letter-spacing: 0.01em; white-space: nowrap; color: var(--nav-ink); box-sizing: content-box;
+                  border-bottom: 1px solid var(--nav-line); }
+.sidebar .brand:hover { color: var(--nav-ink); }
+.sidebar .mark-box { background: transparent; color: var(--gold-light); box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.55); }
 .sb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .sb-item {
   display: flex; align-items: center; gap: 12px; width: 100%; height: 34px; padding: 0 12px;
-  border: 0; border-radius: 8px; background: none; color: var(--ink); cursor: pointer;
+  border: 0; border-radius: 8px; background: none; color: var(--nav-ink); cursor: pointer;
   font: 400 var(--text-sm)/1 var(--font); letter-spacing: -0.003em; text-align: left; white-space: nowrap;
   transition: background-color var(--dur) var(--ease);
 }
-.sb-item .icon { font-size: var(--text-lg); color: var(--ink-2); }
-.sb-item:hover { background: var(--hover-canvas); color: var(--ink); text-decoration: none; }
-/* The current page: a white tab lifted off the canvas, with a sapphire edge and icon (D93). */
-.sb-item[aria-current="page"] { background: var(--surface); font-weight: 500;
-                                box-shadow: inset 2px 0 0 var(--accent), var(--shadow-tab); }
-.sb-item[aria-current="page"] .icon { color: var(--accent); }
-/* Each main section keeps its gemstone (D94); the current page's edge stays sapphire. */
-.sb-item[class*="tone-"] .icon, .sb-item[class*="tone-"][aria-current="page"] .icon { color: var(--tone); }
+.sb-item .icon { font-size: var(--text-lg); color: var(--nav-ink-2); }
+.sb-item:hover { background: var(--nav-hover); color: var(--nav-ink); text-decoration: none; }
+.sb-item:hover .icon { color: var(--nav-ink); }
+/* The current page (D117): a lighter navy row with a gold marker and a gold icon. */
+.sb-item[aria-current="page"] { position: relative; background: var(--nav-current); font-weight: 500; color: #ffffff; }
+.sb-item[aria-current="page"]::before { content: ""; position: absolute; left: -12px; top: 7px; bottom: 7px; width: 3px;
+                                        border-radius: 0 3px 3px 0; background: var(--gold-light); }
+.sb-item[aria-current="page"] .icon { color: var(--gold-light); }
+.sidebar :focus-visible { outline-color: var(--gold-light); }
+.sb-logout { margin: 0; }
+.sb-item .navcount { background: var(--gold-light); color: var(--nav-bg); }
 .sb-item .navcount { margin-left: auto; }
 .sb-label { overflow: hidden; text-overflow: ellipsis; }
 .sb-group > summary {
   list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin-top: 12px; padding: 8px 12px; border-radius: 8px; cursor: pointer;
-  font-size: var(--text-xs); font-weight: 500; color: var(--ink-2);
+  font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--nav-ink-2);
 }
 .sb-group > summary::-webkit-details-marker { display: none; }
-.sb-group > summary:hover { color: var(--ink); }
+.sb-group > summary:hover { color: var(--nav-ink); background: var(--nav-hover); }
 .sb-group > summary .icon { font-size: var(--text-sm); transition: transform var(--dur) var(--ease); }
 .sb-group:not([open]) > summary .icon { transform: rotate(-90deg); }
 .sb-group > .sb-list { margin-top: 2px; }
-.sb-foot { margin-top: auto; padding-top: 12px; }
+.sb-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--nav-line); }
+.sb-primary { padding-bottom: 8px; }
+.sidebar .sb-heading { margin: 12px 0 2px; padding: 4px 12px; font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.08em;
+                       text-transform: uppercase; color: var(--nav-ink-2); }
 
 .is-collapsed .sidebar { padding: 12px 8px; }
+.is-collapsed .sb-item[aria-current="page"]::before { left: -8px; }
 /* Collapsed, labels leave the screen but not the page: screen readers still name every icon,
    and app.js shows the label beside the icon on hover and focus. */
 .is-collapsed .sb-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .is-collapsed .sb-item { position: relative; }
 .is-collapsed .sidebar .navcount { position: absolute; top: 2px; right: 4px; min-width: 16px; height: 16px; padding: 0 4px;
-                                   font-size: var(--text-2xs); background: var(--accent); color: var(--on-ink); }
+                                   font-size: var(--text-2xs); background: var(--gold-light); color: var(--nav-bg); }
 .sb-tip { position: fixed; z-index: 90; padding: 4px 8px; border-radius: 8px; background: var(--ink); color: var(--on-ink);
           font-size: var(--text-xs); line-height: 1.4; white-space: nowrap; pointer-events: none; box-shadow: var(--shadow-overlay); }
 .is-collapsed .sidebar .brand { justify-content: center; padding: 0; }
 .is-collapsed .sb-item { justify-content: center; padding: 0; }
 .is-collapsed .sb-group > summary { display: none; }
-.is-collapsed .sb-group > .sb-list { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.is-collapsed .sb-group > .sb-list { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--nav-line); }
 .is-collapsed .sb-collapse .icon { transform: scaleX(-1); }
 
 /* ---------- Top bar ---------- */
 .topbar {
   position: sticky; top: 0; z-index: 50; height: var(--nav-h);
   display: flex; align-items: center; gap: 12px; padding: 0 var(--s7);
-  background: var(--bg); border-bottom: 1px solid var(--border);
+  background: var(--surface); border-bottom: 1px solid var(--border);
 }
 /* Breadcrumb (D76): an icon per place, chevrons between, the current page darker. Links
    shrink before the current page does; every label ends in "…" rather than wrapping. */

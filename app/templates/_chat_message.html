@@ -154,7 +154,6 @@
     {% if b.plan %}<details class="disclosure u-mt-2"><summary class="small">{{ ui.icon("chevron-right") }}Full call plan, {{ b.plan|length }} steps</summary>
       <div class="disclosure-body u-mt-3">{{ call_plan(b.plan, none, "chat-plan-" ~ m.id) }}</div></details>{% endif %}
     <div class="row u-gap-2 u-mt-3">
-      {% if b.report_url and b.report_url.endswith("/report") %}<a class="btn small accent" href="{{ b.report_url[:-7] }}/brief">{{ ui.icon("phone") }}Start call</a>{% endif %}
       <a class="textlink small chat-link" href="{{ b.report_url }}">Open full briefing{{ ui.icon("chevron-right") }}</a>
     </div>
   </div>

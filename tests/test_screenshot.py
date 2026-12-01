@@ -172,7 +172,7 @@ def test_a_pasted_screenshot_finds_the_customer_without_typing(
     client: TestClient = _client(seed.admin_email)
     response = client.post(
         "/assistant/lookup",
-        data={"csrf_token": _csrf(client, "/assistant")},
+        data={"csrf_token": _csrf(client, "/dashboard")},
         files={"image": ("card.png", _png(), "image/png")},
     )
     assert response.status_code == 303, response.text[:400]
@@ -212,7 +212,7 @@ def test_a_file_that_is_not_an_image_is_refused_and_nothing_is_started(
     client: TestClient = _client(seed.admin_email)
     response = client.post(
         "/assistant/lookup",
-        data={"csrf_token": _csrf(client, "/assistant")},
+        data={"csrf_token": _csrf(client, "/dashboard")},
         files={"image": ("notes.txt", b"just text", "text/plain")},
     )
     assert response.status_code == 400
@@ -288,7 +288,7 @@ def test_after_research_each_detail_is_checked_and_then_forgotten(
                                   emails=[EMAIL])).model_dump())  # fmt: skip
     monkeypatch.setattr(shots, "router_for", _router(model))
     client: TestClient = _client(seed.admin_email)
-    response = client.post("/assistant/lookup", data={"csrf_token": _csrf(client, "/assistant")},
+    response = client.post("/assistant/lookup", data={"csrf_token": _csrf(client, "/dashboard")},
                            files={"image": ("card.png", _png(), "image/png")})  # fmt: skip
     page = response.headers["location"].split("#")[0]
     with system_session() as db:  # chosen, not yet checked: the numbers are still kept

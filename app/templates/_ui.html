@@ -21,7 +21,7 @@
 {%- endmacro %}
 
 {% macro role_name(role) -%}
-{{ {"admin": "Admin", "lead": "Sales lead", "rep": "Sales rep"}.get(role, role) }}
+{{ {"admin": "Sales admin", "rep": "Sales rep"}.get(role, role) }}
 {%- endmacro %}
 
 {% macro badge(text, tone="", extra="") -%}
@@ -152,8 +152,7 @@
 {% macro crumbs(items) -%}
 {% for item in items %}{% set href, label = item[0], item[1] %}
 {%- set icon_name = item[2] if item|length > 2 else (
-      "list" if href == "/batches" else "sheet" if href and href.startswith("/batches/")
-      else "building" if href == "/customers" else "doc" if href and href.startswith("/customers/")
+      "building" if href == "/customers" else "doc" if href and href.startswith("/customers/")
       else "chart" if href and href.startswith("/admin/costs") else "doc") %}
 {%- if not loop.last %}<a class="crumb" href="{{ href }}">{{ icon(icon_name) }}<span>{{ label }}</span></a><span class="sep" aria-hidden="true">{{ icon("chevron-right") }}</span>
 {%- else %}<span class="crumb crumb-current" aria-current="page">{{ icon(icon_name) }}<span>{{ label }}</span></span>{% endif %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% macro bare(url) %}{{ (url or "").replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}{% endmacro %}
+{% set site = bare(c.resolved_website)|string %}
+{% set name = c.company_name|name_case if c.company_name else (site or bare(c.website_url)|string or "Company") %}
+{% set staff = auth.role == "admin" %}
+{% block title %}{{ name }} · Company profile{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/customers", "All Companies"), (none, name)]) }}{% endblock %}
+{% block page_class %}narrow{% endblock %}
+{% block head %}
+<script src="{{ static_url('progress.js') }}" defer></script>
+{% if p.waiting %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}
+{% endblock %}
+{% macro start(label) %}<form method="post" action="/customers/{{ c.id }}/start-research" data-busy="Starting…">{{ ui.csrf() }}<button class="btn large"{{ help_tip("progress.start") }}>{{ ui.icon("sparkles") }}{{ label }}</button></form>{% endmacro %}
+{% block content %}
+{# A company's report page before its first report (D121). It becomes the report by itself. #}
+<header class="page-head intro">
+  <h1 class="display">{{ name }}</h1>
+  <p class="lede">{{ place(c) or "Location unknown" }}{% if site and c.website_status == "confirmed" %}<span class="sep">, </span><a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ site }}</a>{% endif %}</p>
+</header>
+{% if error %}{{ ui.notice(error, "error") }}{% endif %}
+<section class="card" aria-label="Research" data-progress="/customers/{{ c.id }}/progress" data-state="{{ p.state }}" data-paused="{{ 'true' if p.paused else 'false' }}" data-waiting="{{ 'true' if p.waiting else 'false' }}">
+  {% if c.suppressed %}
+  {{ ui.notice("This company asked not to be contacted, so Culet doesn't research it.", "warning") }}
+  {% elif p.waiting %}
+  <h2 class="title u-mt-0"{{ help_tip("progress.steps") }}>{{ "Waiting to start" if p.state == "queued" else "Researching now" }}</h2>
+  <p class="muted">It usually takes a few minutes. The report opens here by itself.</p>
+  <ol class="progress-steps">
+    {% for s in p.stages %}{% set i = loop.index0 %}<li class="{{ 'done' if p.state == 'running' and i < p.at else 'now' if p.state == 'running' and i == p.at }}"{% if p.state == 'running' and i == p.at %} aria-current="step"{% endif %}><span class="dot" aria-hidden="true">{{ ui.icon("check") }}</span>{{ s }}</li>{% endfor %}
+  </ol>
+  <p class="visually-hidden" role="status" data-progress-said></p>
+  {% if p.paused %}{{ ui.notice(p.paused ~ " It carries on when research resumes.", "warning") }}{% endif %}
+  <div data-worker-notice{% if not p.worker_down %} hidden{% endif %}>{{ ui.notice("The research worker isn't running, so nothing moves until it is started.", "warning") }}</div>
+  {% elif p.state == "review" %}
+  <h2 class="title u-mt-0"{{ help_tip("progress.website") }}>Is this {{ name }}'s website?</h2>
+  <p class="muted">Culet found a site but isn't sure it is theirs. Open it, then answer. Research goes on from there.</p>
+  {% if site %}<p><a class="btn secondary" href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("external") }}{{ site }}</a></p>{% endif %}
+  <div class="row u-gap-2 u-wrap">
+    {% if site %}<form method="post" action="/customers/{{ c.id }}/confirm-website" data-busy="Saving…">{{ ui.csrf() }}<input type="hidden" name="action" value="confirm"><button class="btn">Yes, it's theirs</button></form>{% endif %}
+    <form method="post" action="/customers/{{ c.id }}/confirm-website" data-busy="Saving…">{{ ui.csrf() }}<input type="hidden" name="action" value="reject"><button class="btn secondary">No, not theirs</button></form>
+  </div>
+  <form class="find-new u-mt-4" method="post" action="/customers/{{ c.id }}/confirm-website" data-busy="Saving…">{{ ui.csrf() }}<input type="hidden" name="action" value="set_url">
+    <label class="field find-who u-mb-0"><span>Know the right one?</span><input name="url" inputmode="url" required maxlength="2048" placeholder="theirsite.com"></label><button class="btn secondary">Use this website</button></form>
+  {% elif c.status != "ready" %}
+  <h2 class="title u-mt-0">Their record needs fixing first</h2>
+  <p class="muted">Research needs a company name or a website.</p>
+  {% if staff %}<a class="btn" href="/customers/{{ c.id }}/edit">Fix their details</a>{% else %}<p class="small muted u-m-0">Ask a sales admin to fix it.</p>{% endif %}
+  {% elif p.state in ("failed", "cancelled") %}
+  <h2 class="title u-mt-0">{{ "Research didn't finish" if p.state == "failed" else "Research was stopped" }}</h2>
+  <p class="muted">{{ "Something went wrong on the way. Most succeed when tried again." if p.state == "failed" else "Start it again to get their report." }}</p>
+  {{ start("Try again") }}
+  {% elif p.state == "empty" %}
+  <h2 class="title u-mt-0">No report could be written</h2>
+  <p class="muted">Research finished but found too little about this company. Check its name and website, then research it again.</p>
+  <div class="row u-gap-2 u-wrap">{{ start("Research again") }}{% if staff %}<a class="btn secondary large" href="/customers/{{ c.id }}/edit">Check their details</a>{% endif %}</div>
+  {% else %}
+  <h2 class="title u-mt-0">Not researched yet</h2>
+  <p class="muted">Culet reads their website and social profiles and writes a sales brief. That costs a little and takes a few minutes.</p>
+  {{ start("Research this company") }}
+  {% endif %}
+</section>
+<p class="u-mt-5"><a class="textlink" href="/dashboard">{{ ui.icon("chevron-left") }}Search for another company</a></p>
+{% endblock %}

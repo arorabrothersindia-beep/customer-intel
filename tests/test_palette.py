@@ -10,7 +10,7 @@ from tests.test_research_queue import make_batch
 pytestmark = pytest.mark.usefixtures("db_clean")
 
 
-def test_lookup_finds_customers_and_lists_in_this_workspace_only() -> None:
+def test_lookup_finds_customers_in_this_workspace_only() -> None:
     seed = seed_tenant("A", "a@a.test")
     add_user(seed, "rep@a.test", "rep")
     [customer_id] = briefed(seed, 1)  # "Co 0" in list "f.csv"
@@ -22,8 +22,7 @@ def test_lookup_finds_customers_and_lists_in_this_workspace_only() -> None:
     assert found[0]["label"] == "Co 0"
     assert set(found[0]) == {"label", "detail", "href"}  # nothing personal
 
-    lists = rep.get("/lookup?q=f.cs").json()["results"]
-    assert [r["detail"] for r in lists] == ["List"]  # this workspace's list only
+    assert rep.get("/lookup?q=f.cs").json()["results"] == []  # lists are not offered any more
 
     assert rep.get("/lookup?q=").status_code == 422
     assert rep.get("/lookup?q=%25").json()["results"] == []  # wildcards are not a search

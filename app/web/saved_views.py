@@ -14,12 +14,12 @@ from sqlalchemy.orm import Session
 from app.models import SavedView
 
 MAX_VIEWS = 20
-KEYS = ("q", "show", "sort", "issue", "trade", "owner")
-_PATH = re.compile(r"^/(customers|batches/[0-9a-f-]{36})$")
+KEYS = ("q", "show", "sort", "issue", "trade")
+PATHS = ("/customers",)  # list pages are gone; a view saved on one is no longer offered
 
 
 def valid_path(path: str) -> bool:
-    return bool(_PATH.match(path))
+    return path in PATHS
 
 
 def looks_like_contact(value: str) -> bool:
@@ -40,7 +40,7 @@ def clean_query(raw: str) -> str:
 
 def mine(db: Session, user_id: uuid.UUID, path: str | None = None) -> Sequence[SavedView]:
     """This person's views, pinned first, then by name; for one page when `path` is given."""
-    query = select(SavedView).where(SavedView.user_id == user_id)
+    query = select(SavedView).where(SavedView.user_id == user_id, SavedView.path.in_(PATHS))
     if path is not None:
         query = query.where(SavedView.path == path)
     return db.scalars(query.order_by(SavedView.pinned.desc(), func.lower(SavedView.name))).all()
@@ -51,5 +51,4 @@ def count(db: Session, user_id: uuid.UUID) -> int:
 
 
 def href(view: SavedView) -> str:
-    anchor = "" if view.path == "/customers" else "#customers"
-    return view.path + (f"?{view.query}" if view.query else "") + anchor
+    return view.path + (f"?{view.query}" if view.query else "")

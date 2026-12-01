@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% block title %}Which company? · Culet{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/dashboard", "Dashboard"), (none, "Which company?")]) }}{% endblock %}
+{% block page_class %}narrow{% endblock %}
+{% macro pick(value, label, tok, cls="btn small") %}<form method="post" action="/find/choose" data-busy="Opening…">{{ ui.csrf() }}<input type="hidden" name="token" value="{{ tok }}"><input type="hidden" name="choice" value="{{ value }}"><button class="{{ cls }}">{{ label }}</button></form>{% endmacro %}
+{% block content %}
+{# The search is not sure which company was meant (D121): the person says. #}
+<header class="page-head intro">
+  <h1 class="display">Which company?</h1>
+  <p class="lede">{{ "Your image shows" if from_image else "You searched for" }} <b>{{ asked }}</b>.
+    {% if matches %}{{ "This one looks close. Is it the same company?" if matches|length == 1 else "These look close. Pick the right one." }}{% elif can_add %}Is that the company you meant?{% endif %}</p>
+</header>
+{% if matches %}
+<section class="card" aria-label="Companies that match"{{ help_tip("find.matches") }}>
+  <ul class="find-list">
+    {% for m in matches %}
+    <li>
+      <div class="find-who"><b>{{ (m.customer.company_name or "(no company name)")|name_case }}</b>
+        <span class="small muted u-block">{{ place(m.customer) or "Location unknown" }}{% if m.customer.resolved_website %}<span class="sep">, </span>{{ m.customer.resolved_website.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}{% endif %}</span>
+        <span class="chips u-mt-1">{% for r in m.reasons %}{{ ui.badge(r, "blue") }}{% endfor %}</span></div>
+      {{ pick(m.customer.id, "Open this one", token) }}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if can_add %}
+<section class="card u-mt-4 find-new" aria-label="Research as new"{{ help_tip("find.new") }}>
+  <div class="find-who"><b>{{ "None of these?" if matches else asked ~ " is not in your companies yet" }}</b>
+    <span class="small muted u-block">Culet researches it as a new company. That costs a little and takes a few minutes.</span></div>
+  {{ pick("new", "Research as new", token, "btn secondary" if matches else "btn") }}
+</section>
+{% elif not matches %}
+{{ ui.notice("Culet couldn't find this company, and needs its name or website to research it. Search again with one of those.", "warning") }}
+{% endif %}
+{% if others %}
+<section class="card u-mt-4" aria-labelledby="others-title">
+  <h2 class="subtitle u-mb-2" id="others-title"{{ help_tip("find.others") }}>Also in your image</h2>
+  <ul class="find-list">{% for other, tok in others %}<li><b class="find-who">{{ other }}</b>{{ pick("search", "Find this one", tok, "btn small secondary") }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<p class="u-mt-5"><a class="textlink" href="/dashboard">{{ ui.icon("chevron-left") }}Search again</a></p>
+{% endblock %}

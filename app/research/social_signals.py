@@ -62,6 +62,24 @@ _LAUNCH = re.compile(
 )
 
 
+_INSTAGRAM = re.compile(r"^https?://(?:www\.)?instagram\.com/(p|reel|tv)/([\w-]+)", re.I)
+_YOUTUBE = re.compile(
+    r"^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?v=|shorts/|embed/)|youtu\.be/)"
+    r"([\w-]{6,})",
+    re.I,
+)
+
+
+def embed_url(url: str) -> str | None:
+    """The platform's own embed player for a post (D118): Instagram's, or YouTube's
+    privacy-enhanced one. Nothing is downloaded or stored by Culet; other platforms: None."""
+    if m := _INSTAGRAM.match(url):
+        return f"https://www.instagram.com/{m.group(1).lower()}/{m.group(2)}/embed/"
+    if m := _YOUTUBE.match(url):
+        return f"https://www.youtube-nocookie.com/embed/{m.group(1)}"
+    return None
+
+
 @dataclass
 class PostRef:
     url: str
@@ -71,6 +89,10 @@ class PostRef:
     excerpt: str
     engagement: int = 0
     topics: list[str] = field(default_factory=list[str])  # MIX_TOPICS labels
+
+    @property
+    def embed(self) -> str | None:
+        return embed_url(self.url)
 
 
 @dataclass

@@ -402,6 +402,31 @@ def refresh_social(db: Session, *, customer: Customer, user_id: uuid.UUID, ip: s
     )  # fmt: skip
 
 
+def fetch_latest(db: Session, *, customer: Customer, user_id: uuid.UUID, ip: str | None) -> bool:
+    """Fetch Latest Details (D117): crawl their website again and redo everything after it,
+    social profiles included (their 30-day cache is skipped, as for a manual social refresh).
+    The pass ends in a new snapshot, so what changed shows on the company's Changes tab. False
+    while their research is queued or running, or when they were never researched."""
+    run = _latest_run(db, customer.id)
+    if run is None or run.status not in TERMINAL or run.status == "cancelled":
+        return False
+    db.execute(
+        update(SocialAccount)
+        .where(SocialAccount.customer_id == customer.id)
+        .values(collected_at=None)
+    )
+    return _rerun_from(
+        db, customer=customer, after_step="website", action="research.fetch_latest",
+        user_id=user_id, ip=ip,
+    )  # fmt: skip
+
+
+def research_busy(db: Session, customer_id: uuid.UUID) -> bool:
+    """Their latest research is queued or running: a new pass would race it."""
+    run = _latest_run(db, customer_id)
+    return run is not None and run.status in ("queued", "running")
+
+
 def requeue_after_profile(
     db: Session, *, customer: Customer, user_id: uuid.UUID, ip: str | None
 ) -> bool:

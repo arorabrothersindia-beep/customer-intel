@@ -93,6 +93,9 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "site-facts", help="Add website signals (D114) to each customer's latest research; free"
     )
+    commands.add_parser(
+        "snapshots", help="Take a first research snapshot (D115) of customers that have none"
+    )
     recheck = commands.add_parser(
         "recheck-websites",
         help="Score search-confirmed websites again with today's rules; free (no fetches)",
@@ -116,6 +119,17 @@ def main(argv: list[str] | None = None) -> int:
         from app.admin.retention import run_retention
 
         print(run_retention())
+        return 0
+    if args.command == "snapshots":
+        from app.config import get_settings
+        from app.research.snapshots import backfill as snapshot_backfill
+        from app.worker import make_fetcher
+
+        fetcher = make_fetcher(get_settings())
+        with system_session() as db:
+            made = snapshot_backfill(db, fetcher)
+            db.commit()
+        print(f"Snapshots: {made} customer(s) now have a first snapshot.")
         return 0
     if args.command == "site-facts":
         from app.research.site_facts import backfill

@@ -9,7 +9,7 @@
   {% if message %}<p>{{ message }}</p>{% endif %}
   <p class="muted small u-mt-2">{{ hint }}</p>
   <div class="form-actions u-justify-center">
-    {% if auth %}<a class="btn" href="/batches">Back to your lists</a>{% else %}<a class="btn" href="/login">Sign in</a>{% endif %}
+    {% if auth %}<a class="btn" href="{{ home_for(auth.role) }}">Back to Culet</a>{% else %}<a class="btn" href="/login">Sign in</a>{% endif %}
     {% if status in (400, 403, 409) and request.headers.get("referer", "").startswith(request.base_url|string) %}
     <a class="btn quiet" href="{{ request.headers.get('referer') }}">Go back</a>{% endif %}
   </div>

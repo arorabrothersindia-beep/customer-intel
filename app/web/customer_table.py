@@ -1,4 +1,4 @@
-"""The customer table shared by a list page and the all-customers page.
+"""The customers table.
 
 Search, status filters, data-issue filter, sort and pagination all run in the database, so
 a 5,000-row list behaves like a 5-row one. Per-row extras (latest run, profiles, report
@@ -20,23 +20,20 @@ from app.models import (
     Customer,
     CustomerPii,
     DataQualityIssue,
-    ImportBatch,
     Report,
     ResearchRun,
     SocialAccount,
 )
 from app.pii.crypto import cipher_for
 from app.research.jewelry import TRADE_TOPICS
-from app.web.owners import names as owner_names
-from app.web.owners import owner_filter, people
 
 PAGE_SIZE = 100
-BOARD_CARDS = 50  # per column; the table shows everything
 FILTERS: dict[str, str] = {
     "all": "All",
     "reports": "Ready to call",
     "review": "Needs your decision",
     "not_started": "Not started",
+    "pending": "Researching",
     "failed": "Failed",
     "needs_fix": "Needs fixing",
 }
@@ -49,7 +46,7 @@ SORTS: dict[str, str] = {
 }
 _DEFAULTS: dict[str, object] = {
     "q": "", "show": "all", "sort": "priority", "page": 1, "issue": "", "view": "table",
-    "trade": (), "owner": "",
+    "trade": (),
 }  # fmt: skip
 
 
@@ -91,6 +88,7 @@ def status_filter(name: str) -> ColumnElement[bool] | None:
         "reports": exists().where(Report.customer_id == Customer.id),
         "review": review_filter(),
         "failed": latest == "failed",
+        "pending": latest.in_(("queued", "running")),
         "needs_fix": Customer.status == "needs_fix",
         "not_started": ~exists().where(ResearchRun.customer_id == Customer.id),
     }.get(name)
@@ -153,16 +151,12 @@ class CustomerPage:
     trade: tuple[str, ...] = ()
     trade_counts: dict[str, int] = field(default_factory=dict[str, int])
     state: str = ""  # the filters as a query string, without page or view: what a saved view keeps
-    owner: str = ""  # "", "me", "none" or a person's id (D82)
-    owner_names: dict[uuid.UUID, str] = field(default_factory=dict[uuid.UUID, str])
-    people: list[tuple[uuid.UUID, str]] = field(default_factory=list[tuple[uuid.UUID, str]])
     trade_topics: dict[str, str] = field(default_factory=lambda: TRADE_TOPICS)
     latest_runs: dict[uuid.UUID, ResearchRun] = field(default_factory=dict[uuid.UUID, ResearchRun])
     profiles: dict[uuid.UUID, list[SocialAccount]] = field(
         default_factory=dict[uuid.UUID, list[SocialAccount]]
     )
     reports: dict[uuid.UUID, int] = field(default_factory=dict[uuid.UUID, int])
-    list_names: dict[uuid.UUID, str] = field(default_factory=dict[uuid.UUID, str])
     page_size: int = PAGE_SIZE
     view: str = "table"
     filters: dict[str, str] = field(default_factory=lambda: FILTERS)
@@ -190,8 +184,6 @@ def load_page(
     issue: str = "",
     view: str = "table",
     trade: Sequence[str] = (),
-    owner: str = "",
-    me: uuid.UUID | None = None,
 ) -> CustomerPage:
     show = show if show in FILTERS else "all"
     sort = sort if sort in SORTS else "priority"
@@ -199,11 +191,6 @@ def load_page(
     searched = [*scope, *([search_filter(q, db)] if q.strip() else [])]
     if issue:
         searched.append(issue_filter(issue))
-    owned = owner_filter(owner, me)
-    if owned is None:
-        owner = ""
-    else:
-        searched.append(owned)
     # Each chip's count: customers left if that chip were on, beside the others chosen.
     unchosen = [*searched, *([s] if (s := status_filter(show)) is not None else [])]
     trade_counts = {
@@ -267,22 +254,20 @@ def load_page(
             "issue": issue,
             "view": view,
             "trade": trade,
-            "owner": owner,
         }
         params |= changes
         params["trade"] = tuple(params["trade"])  # pyright: ignore[reportArgumentType]
         query = urlencode({k: v for k, v in params.items() if v != _DEFAULTS[k]}, doseq=True)
         return base_url + (f"?{query}" if query else "") + (f"#{anchor}" if anchor else "")
 
-    filters = {"q": q, "show": show, "sort": sort, "issue": issue, "trade": trade, "owner": owner}
+    filters = {"q": q, "show": show, "sort": sort, "issue": issue, "trade": trade}
     state = urlencode({k: v for k, v in filters.items() if v != _DEFAULTS[k]}, doseq=True)
 
     result = CustomerPage(
         customers=customers, total=total, page=page, pages=pages, q=q, show=show, sort=sort,
         issue=issue, filter_counts=filter_counts, link=link, view=view,
-        trade=trade, trade_counts=trade_counts, state=state, owner=owner, people=people(db),
+        trade=trade, trade_counts=trade_counts, state=state,
     )  # fmt: skip
-    result.owner_names = owner_names(db, [c.owner_id for c in customers])
     if not ids:
         return result
     for run in db.scalars(
@@ -302,12 +287,6 @@ def load_page(
             .group_by(Report.customer_id)
         ).all()
     )
-    batch_ids = {c.batch_id for c in customers}
-    result.list_names = dict(
-        db.execute(  # pyright: ignore[reportArgumentType]
-            select(ImportBatch.id, ImportBatch.file_name).where(ImportBatch.id.in_(batch_ids))
-        ).all()
-    )
     return result
 
 
@@ -319,8 +298,6 @@ def matching_ids(
     show: str = "all",
     issue: str = "",
     trade: Sequence[str] = (),
-    owner: str = "",
-    me: uuid.UUID | None = None,
     limit: int = 5000,
 ) -> list[uuid.UUID]:
     """Every customer the table's filters match, best fit first: what "Export" downloads
@@ -331,9 +308,6 @@ def matching_ids(
     keys = tuple(key for key in TRADE_TOPICS if key in trade)
     if keys:
         where.append(trade_filter(keys))
-    owned = owner_filter(owner, me)
-    if owned is not None:
-        where.append(owned)
     chosen = status_filter(show if show in FILTERS else "all")
     if chosen is not None:
         where.append(chosen)
@@ -345,70 +319,3 @@ def matching_ids(
             .limit(limit)
         )
     )
-
-
-@dataclass
-class BoardColumn:
-    customers: Sequence[Customer]
-    total: int
-
-
-@dataclass
-class Board:
-    """A list as a pipeline: still to research, waiting for a decision, ready to call."""
-
-    to_research: BoardColumn
-    decide: BoardColumn
-    ready: BoardColumn
-    no_briefing: int
-    needs_fix: int
-    latest_runs: dict[uuid.UUID, ResearchRun] = field(default_factory=dict[uuid.UUID, ResearchRun])
-
-
-def load_board(db: Session, *, batch_id: uuid.UUID) -> Board:
-    has_report = exists().where(Report.customer_id == Customer.id)
-    latest = _latest_status()
-    review = review_filter()
-    base = [Customer.batch_id == batch_id, Customer.status != "merged"]
-    pending = or_(latest.in_(("queued", "running")), latest.is_(None))
-    columns = {
-        "to_research": (
-            [~has_report, Customer.status == "ready", pending, ~review],
-            (Customer.source_row,),
-        ),
-        "decide": (
-            [~has_report, review],
-            (Customer.website_confidence.desc().nulls_last(), Customer.source_row),
-        ),
-        "ready": (
-            [has_report],
-            (Customer.priority_score.desc().nulls_last(), func.lower(Customer.company_name)),
-        ),
-    }
-    built: dict[str, BoardColumn] = {}
-    for name, (where, order) in columns.items():
-        conditions = [*base, *where]
-        built[name] = BoardColumn(
-            customers=db.scalars(
-                select(Customer).where(*conditions).order_by(*order).limit(BOARD_CARDS)
-            ).all(),
-            total=db.scalar(select(func.count()).select_from(Customer).where(*conditions)) or 0,
-        )
-    no_briefing = db.scalar(
-        select(func.count())
-        .select_from(Customer)
-        .where(*base, ~has_report, ~review, latest.in_(("failed", "cancelled", "done", "partial")))
-    )
-    needs_fix = db.scalar(
-        select(func.count()).select_from(Customer).where(*base, Customer.status == "needs_fix")
-    )
-    board = Board(
-        to_research=built["to_research"], decide=built["decide"], ready=built["ready"],
-        no_briefing=no_briefing or 0, needs_fix=needs_fix or 0,
-    )  # fmt: skip
-    ids = [c.id for col in (board.to_research, board.decide) for c in col.customers]
-    for run in db.scalars(
-        select(ResearchRun).where(ResearchRun.customer_id.in_(ids)).order_by(ResearchRun.created_at)
-    ):
-        board.latest_runs[run.customer_id] = run
-    return board

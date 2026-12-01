@@ -23,9 +23,11 @@ from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
 from app.reports.call_plan import build_plan, plan_text
 from app.research.jewelry import TRADE_TONES, TRADE_TOPICS
+from app.research.snapshots import logo_data_uri
 from app.social.urls import platform_name
 from app.web.customer_table import website_waiting
 from app.web.help import help_tip
+from app.web.history import field_lines
 
 SESSION_COOKIE = "ci_session"
 
@@ -47,33 +49,24 @@ def static_url(name: str) -> str:
 # Confirmation after an action: the redirect carries a code (never user data), this maps it
 # to words. Keys are `done=` values set by the routes.
 DONE_MESSAGES: dict[str, str] = {
-    "imported": "List imported. Check the data below, then start research.",
-    "research_start": "Research started. Progress updates live on this page.",
-    "research_pause": "Research paused. Customers already in progress finish first.",
-    "research_resume": "Research resumed.",
-    "research_cancel": "Research cancelled. Finished reports are kept.",
     "rewrite_started": "Rewriting the report. It usually takes a minute or two.",
     "refresh_started": "Fetching new social posts. The report is rewritten when they're in.",
     "profile_added": "Social profile added.",
     "profile_accept": "Profile accepted. Research continues for that customer.",
     "feedback_removed": "Flag removed.",
-    "call_logged": "Call saved. The next customer to call is at the top.",
-    "call_logged_next": "Call saved. This is the next customer in your queue.",
-    "call_removed": "Call removed.",
+    "call_logged": "Sales note saved.",
+    "call_removed": "Sales note removed.",
     "profile_reject": "Profile rejected. It won't be used.",
     "website_confirm": "Website confirmed. Research continues for that customer.",
     "website_reject": "Website rejected.",
     "website_set_url": "Website saved. Research continues for that customer.",
-    "duplicate_merged": "Records merged. The other one is skipped from research.",
-    "duplicate_dismissed": "Marked as not a duplicate.",
     "erasure_requested": "Erasure requested. Complete it below within 30 days.",
     "products_saved": "Products saved as a new version.",
     "user_added": "User added. Share the temporary password privately.",
     "user_updated": "User updated.",
     "role_changed": "Role changed. It applies from their next page.",
     "password_changed": "Password changed. Other devices were signed out.",
-    "queued": "{n} customer(s) queued for research. Progress shows on each list.",
-    "retry_queued": "{n} failed customer(s) queued to try again.",
+    "queued": "{n} customer(s) queued for research.",
     "rewrites_started": "Rewriting {n} report(s). Each takes a minute or two.",
     "erasures_requested": "Erasure requested for {n} customer(s). Complete them within 30 days.",
     "nothing_selected": "Select at least one customer first.",
@@ -85,9 +78,12 @@ DONE_MESSAGES: dict[str, str] = {
     "view_unpinned": "Removed from the sidebar.",
     "view_deleted": "View removed.",
     "views_full": "You have 20 saved views. Remove one to save another.",
-    "assigned": "{n} customer(s) assigned.",
-    "unassigned": "{n} customer(s) now unassigned, so anyone can call them.",
+    "fetch_started": "Fetching the latest details. The profile updates when research finishes.",
+    "research_not_started": "Research couldn't start for this company. Check its details.",
+    "fetch_busy": "Research is already running for this company. Try again when it finishes.",
 }
+# Codes whose toast reports something that did not happen: shown as an alert, in red.
+DONE_FAILED = frozenset({"fetch_busy", "nothing_selected", "views_full", "research_not_started"})
 
 # Undo targets a toast may offer (D77): only these POST routes, so a crafted link cannot point
 # the Undo button anywhere else.
@@ -119,9 +115,9 @@ def safe_next(value: str, fallback: str, prefix: str = "/") -> str:
 
 
 def home_for(role: str) -> str:
-    """Where each role starts (D68): admins and leads on the dashboard, reps on the call
-    queue, best fit first, since calling is their whole job."""
-    return "/dashboard" if role in ("admin", "lead") else "/queue"
+    """Where each role starts (D68): sales admins on the dashboard, reps on the customers
+    table, best fit first."""
+    return "/dashboard" if role == "admin" else "/customers"
 
 
 def with_done(path: str, code: str, n: int | None = None, undo: str | None = None) -> str:
@@ -143,6 +139,10 @@ def without_done(request: Request) -> str:
     """This page's address without the toast's own parameters: where Undo comes back to."""
     kept = [(k, v) for k, v in request.query_params.multi_items() if k not in ("done", "n", "undo")]
     return request.url.path + (f"?{urlencode(kept)}" if kept else "")
+
+
+def done_failed(code: str | None) -> bool:
+    return code in DONE_FAILED
 
 
 def done_message(code: str | None, n: str | None = None) -> str | None:
@@ -223,6 +223,14 @@ templates.env.filters["greet"] = greet  # "[contact]" in a spoken line (D103)
 templates.env.filters["name_case"] = name_case  # names in capitals, shown in title case (D97)
 templates.env.filters["readable"] = readable
 templates.env.filters["day"] = day
+
+
+def matches(value: object, pattern: str) -> bool:
+    """Jinja test: the text starts with a match of `pattern` (D116)."""
+    return re.match(pattern, str(value or "")) is not None
+
+
+templates.env.tests["matches"] = matches  # pyright: ignore[reportArgumentType]
 templates.env.filters["inr"] = inr
 templates.env.filters["local"] = local  # pyright: ignore[reportArgumentType]
 templates.env.globals["platform_name"] = platform_name  # pyright: ignore[reportArgumentType]
@@ -231,6 +239,9 @@ templates.env.globals["local_time"] = local_time  # pyright: ignore[reportArgume
 templates.env.globals["opens_for_team"] = opens_for_team  # pyright: ignore[reportArgumentType]
 templates.env.globals["home_for"] = home_for  # pyright: ignore[reportArgumentType]
 templates.env.globals["done_message"] = done_message  # pyright: ignore[reportArgumentType]
+templates.env.globals["done_failed"] = done_failed  # pyright: ignore[reportArgumentType]
+templates.env.globals["field_lines"] = field_lines  # pyright: ignore[reportArgumentType]
+templates.env.globals["logo_data_uri"] = logo_data_uri  # pyright: ignore[reportArgumentType]
 templates.env.globals["undo_target"] = undo_target  # pyright: ignore[reportArgumentType]
 templates.env.globals["without_done"] = without_done  # pyright: ignore[reportArgumentType]
 templates.env.globals["static_url"] = static_url  # pyright: ignore[reportArgumentType]  # jinja types globals narrowly
@@ -379,7 +390,7 @@ def pinned_views(ctx: AuthContext) -> list[tuple[str, str]]:
 
 
 def render(request: Request, name: str, ctx: AuthContext | None, **context: Any) -> Any:
-    staff = ctx is not None and ctx.role in ("admin", "lead")
+    staff = ctx is not None and ctx.role == "admin"
     signed_in = ctx is not None
     extras: dict[str, Any] = {
         "review_waiting": review_waiting(ctx.tenant_id) if ctx and staff else 0,

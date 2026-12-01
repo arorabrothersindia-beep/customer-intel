@@ -1,9 +1,9 @@
 """Call outcomes (D70): what happened on a call decides when the customer is next due.
 
-A rep logs one of six outcomes, an optional note and an optional follow-up date. The call queue
-then hides the customer until they are due again: on the follow-up date when one was given,
-otherwise after a rest that depends on the outcome. Follow-ups that have come due are shown
-first. Days are the team's own (DISPLAY_TIMEZONE), not UTC.
+A rep logs one of six outcomes, an optional note and an optional follow-up date, from the
+briefing's Calls tab. Each outcome still carries a rest (when the customer is next due) for
+later use; the follow-up date replaces it when one was given. Days are the team's own
+(DISPLAY_TIMEZONE), not UTC.
 """
 
 import datetime as dt

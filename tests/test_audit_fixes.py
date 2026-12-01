@@ -52,9 +52,8 @@ from app.research.queue import (
     set_research_status,
 )
 from app.research.website_recheck import recheck_search_websites
-from app.web.call_queue import due_follow_ups, load_queue
 from tests.factories import add_user, seed_tenant
-from tests.test_calls import briefed, post_call, signed_in
+from tests.test_calls import briefed
 from tests.test_reports_e2e import seed_customer_with_claims
 from tests.test_research_queue import NoFetch, drain_steps, make_batch, start_batch
 
@@ -343,7 +342,7 @@ def test_feat9_merging_moves_owner_and_calls_and_stops_research() -> None:
     assert ran == Counter({str(keep_id): 1})
 
 
-# --- owners, calls and follow-ups ----------------------------------------------------------
+# --- owners -------------------------------------------------------------------------------
 
 
 def test_feat4_deactivating_a_rep_frees_their_customers() -> None:
@@ -360,69 +359,6 @@ def test_feat4_deactivating_a_rep_frees_their_customers() -> None:
         db.commit()
     with system_session() as db:
         assert (db.get(Customer, customer_id) or Customer()).owner_id is None
-
-
-def test_feat5_undoing_the_claiming_call_gives_the_customer_back() -> None:
-    seed = seed_tenant("A", "a@a.test")
-    add_user(seed, "rep@a.test", "rep")
-    (customer_id,) = briefed(seed, 1)
-    rep = signed_in("rep@a.test")
-    where = post_call(rep, customer_id, outcome="voicemail").headers["location"]
-    with system_session() as db:
-        assert (db.get(Customer, customer_id) or Customer()).owner_id is not None
-    undo = re.search(r"undo=(/calls/[0-9a-f-]{36}/delete)", where)
-    assert undo
-    page = rep.get("/queue").text
-    token = re.search(r'name="csrf_token" value="([^"]+)"', page)
-    assert token
-    assert rep.post(undo.group(1), data={"csrf_token": token.group(1)}).status_code == 303
-    with system_session() as db:
-        assert (db.get(Customer, customer_id) or Customer()).owner_id is None
-        assert db.scalar(
-            select(func.count()).where(AuditLog.action == "customer.assigned")
-        ) == 1  # fmt: skip
-
-
-def test_feat6_follow_ups_due_match_the_queue() -> None:
-    seed = seed_tenant("A", "a@a.test")
-    rep = add_user(seed, "rep@a.test", "rep")
-    other = add_user(seed, "other@a.test", "rep")
-    ids = briefed(seed, 3)
-    with tenant_session(seed.tenant_id) as db:
-        customers = [db.get(Customer, i) for i in ids]
-        assert all(customers)
-        mine, theirs, merged = cast(list[Customer], customers)
-        theirs.owner_id = other
-        merged.status = "merged"
-        for customer in (mine, theirs, merged):
-            db.add(CallLog(tenant_id=seed.tenant_id, customer_id=customer.id, user_id=rep,
-                           outcome="call_back", follow_up_on=today()))  # fmt: skip
-        db.commit()
-    with tenant_session(seed.tenant_id) as db:
-        assert len(due_follow_ups(db)) == 2  # merged left out
-        assert len(due_follow_ups(db, owner=rep)) == 1  # the other rep's customer left out
-        queue = load_queue(db, list_id=None, page=1, for_staff=False, owner=rep)
-        assert len(queue.follow_ups) == 1
-
-
-def test_feat7_hidden_count_is_only_what_show_them_brings_back() -> None:
-    seed = seed_tenant("A", "a@a.test")
-    ids = briefed(seed, 5)
-    with tenant_session(seed.tenant_id) as db:
-        list_id = (db.get(Customer, ids[0]) or Customer()).batch_id
-        other = ImportBatch(tenant_id=seed.tenant_id, uploaded_by=seed.admin_id,
-                            file_name="other.csv", row_count=3, status="imported")  # fmt: skip
-        db.add(other)
-        db.flush()
-        for customer_id in ids:
-            if customer_id not in ids[:2]:
-                (db.get(Customer, customer_id) or Customer()).batch_id = other.id
-            db.add(CallLog(tenant_id=seed.tenant_id, customer_id=customer_id,
-                           user_id=seed.admin_id, outcome="voicemail"))  # fmt: skip
-        db.commit()
-    with tenant_session(seed.tenant_id) as db:
-        queue = load_queue(db, list_id=list_id, page=1, for_staff=True)
-    assert queue.resting == 2
 
 
 # --- security ------------------------------------------------------------------------------

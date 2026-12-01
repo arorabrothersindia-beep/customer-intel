@@ -25,7 +25,7 @@ here first.
 | **Fix details** | Correct a customer's name, website, city or country in the app | edit record, repair |
 | **Erase / erasure** | Permanently remove a customer and everything held about them | delete, deletion |
 | **Products** | What the seller offers, matched against each customer | product profile (internal) |
-| **Sales rep / Sales lead / Admin** | The three roles | user types |
+| **Sales rep / Sales admin** | The two roles (D122) | user types |
 
 Money is written `Rs 1,234` (no decimals unless under Rs 100). Counts use digit grouping
 (`1,000 rows`). Times shown to people are local time.

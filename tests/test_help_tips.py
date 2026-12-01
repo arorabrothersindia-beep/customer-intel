@@ -73,7 +73,7 @@ def test_the_pages_people_use_carry_tips_and_the_switch_to_turn_them_off() -> No
     customer_id = briefed(seed, 1)[0]
     client = signed_in(seed.admin_email)
     pages = [
-        "/dashboard", "/queue", "/batches", "/customers", f"/customers/{customer_id}/brief",
+        "/dashboard", "/customers", f"/customers/{customer_id}/report",
         "/review/websites", "/reports", "/admin/users", "/admin/settings", "/admin/privacy",
         "/admin/product-profile", "/admin/health", "/admin/quality", "/admin/costs",
         "/account/password",

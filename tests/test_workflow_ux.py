@@ -11,12 +11,11 @@ from sqlalchemy import select
 
 from app.calls import follow_up_presets
 from app.db.session import system_session
-from app.models import Claim, Customer, ResearchRun, Tenant, User
+from app.models import Claim, Customer, ResearchRun, Tenant
 from tests.factories import add_user, seed_tenant
 from tests.test_calls import (
     _csrf,  # pyright: ignore[reportPrivateUsage]
     briefed,
-    post_call,
     signed_in,
 )
 
@@ -35,10 +34,10 @@ def test_follow_up_presets_land_on_the_right_days() -> None:
     assert dict(follow_up_presets(monday))["Next Monday"] == dt.date(2026, 11, 16)  # not today
 
 
-def test_call_screen_offers_the_presets() -> None:
+def test_the_briefings_call_form_offers_the_presets() -> None:
     seed = seed_tenant("A", "a@a.test")
     (first,) = briefed(seed, 1)
-    page = signed_in(seed.admin_email).get(f"/customers/{first}/brief").text
+    page = signed_in(seed.admin_email).get(f"/customers/{first}/report").text
     assert 'class="date-presets js-only"' in page
     assert page.count("data-date=") == 4
 
@@ -49,7 +48,7 @@ def test_getting_started_ticks_itself_off_per_role() -> None:
     admin = signed_in(seed.admin_email)
     page = admin.get("/dashboard").text
     assert "Getting started" in page
-    assert "0 of 6 done" in page or "1 of 6 done" in page  # a budget may come with the tenant
+    assert "0 of 5 done" in page or "1 of 5 done" in page  # a budget may come with the tenant
     assert "(done)</span></span></li>" in page  # the rep added above ticks "Invite a rep"
 
     with system_session() as db:
@@ -60,13 +59,10 @@ def test_getting_started_ticks_itself_off_per_role() -> None:
     budget_done = 'Set a monthly budget<span class="visually-hidden"> (done)'
     assert budget_done in admin.get("/dashboard").text
 
+    admin.cookies.set("ui_getting_started", "hidden")
+    assert "Getting started" not in admin.get("/dashboard").text
     rep = signed_in("rep@a.test")
-    queue = rep.get("/queue").text
-    assert "Log your first call" in queue
-    assert "Invite a rep" not in queue  # reps get their own steps
-    rep.cookies.set("ui_getting_started", "hidden")
-    hidden = rep.get("/queue").text
-    assert "Getting started" not in hidden
+    assert "Getting started" not in rep.get("/customers").text  # set-up steps are for staff
 
 
 def test_preview_sheet_shows_the_customer_and_stays_in_its_workspace() -> None:
@@ -77,7 +73,8 @@ def test_preview_sheet_shows_the_customer_and_stays_in_its_workspace() -> None:
     assert sheet.status_code == 200
     assert "<html" not in sheet.text  # a fragment for the sheet, not a page
     assert 'id="pv-title"' in sheet.text
-    assert f'href="/customers/{first}/brief"' in sheet.text  # Start call
+    assert f'href="/customers/{first}/report"' in sheet.text  # Open briefing
+    assert "/brief" not in sheet.text
     assert "Not called yet" in sheet.text
     table = client.get("/customers").text
     assert f'data-preview="/customers/{first}/preview"' in table
@@ -113,53 +110,18 @@ def test_a_flag_can_be_undone_from_its_toast() -> None:
     assert "done=feedback_removed" in gone.headers["location"]
 
 
-def test_dashboard_insights_and_period() -> None:
-    """D78: a card for strong fits never called, gone once called; the period drives the
-    briefing, call and spend figures, and an unknown period falls back to a week."""
-    seed = seed_tenant("A", "a@a.test")
-    first, _second = briefed(seed, 2)  # fits 90 and 89, both strong
-    client = signed_in(seed.admin_email)
-
-    page = client.get("/dashboard").text
-    assert "2 customers with fit 60 or more have a briefing but no call yet." in page
-    assert 'href="/queue?fit=60"' in page
-    assert '<span class="kpi-label">Calls this week</span>' in page
-
-    with system_session() as db:
-        from app.models import CallLog
-
-        db.add(CallLog(tenant_id=seed.tenant_id, customer_id=first, user_id=seed.admin_id,
-                       outcome="voicemail"))  # fmt: skip
-        db.commit()
-    page = client.get("/dashboard?days=30").text
-    assert "1 customer with fit 60 or more has a briefing but no call yet." in page
-    assert '<span class="kpi-label">Calls in 30 days</span>' in page
-    assert 'href="/dashboard?days=30" aria-current="page"' in page
-    assert "last 30 days" in page  # the spend chart, its scope named (D106)
-    assert '<span class="kpi-label">Calls this week</span>' in client.get("/dashboard?days=12").text
-
-
 def test_notification_centre_tasks_alerts_and_inline_decision() -> None:
     """D79: websites to decide appear with Keep and Not theirs (deciding lands on Review, as
-    the review guard requires); reps see only their own follow-ups; read items stop being new."""
-    from app.models import CallLog
-
+    the review guard requires); reps get no website tasks; read items stop being new."""
     seed = seed_tenant("A", "a@a.test")
     add_user(seed, "rep@a.test", "rep")
-    first, second = briefed(seed, 2)
+    first, _second = briefed(seed, 2)
     with system_session() as db:
         customer = db.get(Customer, first)
         assert customer is not None
         customer.website_status = "review"
         customer.resolved_website = "https://cobalt-finch.test/"
         customer.website_confidence = 0.72
-        due = dt.date.today() - dt.timedelta(days=1)
-        # The admin's own customer: the rep's bell counts what the rep's queue shows (D86).
-        owned = db.get(Customer, second)
-        assert owned is not None
-        owned.owner_id = seed.admin_id
-        db.add(CallLog(tenant_id=seed.tenant_id, customer_id=second, user_id=seed.admin_id,
-                       outcome="call_back", follow_up_on=due))  # fmt: skip
         db.commit()
 
     admin = signed_in(seed.admin_email)
@@ -167,8 +129,7 @@ def test_notification_centre_tasks_alerts_and_inline_decision() -> None:
     assert "<html" not in panel
     assert "cobalt-finch.test, 72% match" in panel
     assert f'action="/review/websites/{first}"' in panel
-    assert "1 follow-up due" in panel
-    assert 'data-nc-tab="task">Tasks <span class="count">2</span>' in panel
+    assert 'data-nc-tab="task">Tasks <span class="count">1</span>' in panel
 
     token = _csrf(admin, "/customers")
     kept = admin.post(f"/review/websites/{first}", data={"csrf_token": token, "action": "confirm"})
@@ -176,8 +137,7 @@ def test_notification_centre_tasks_alerts_and_inline_decision() -> None:
     assert "cobalt-finch.test" not in admin.get("/notifications").text  # decided
 
     rep_panel = signed_in("rep@a.test").get("/notifications").text
-    assert "follow-up due" not in rep_panel  # the admin's follow-up is not the rep's
-    assert "Is this" not in rep_panel  # websites are for leads and admins
+    assert "Is this" not in rep_panel  # websites are for sales admins
 
     admin.cookies.set("ui_seen", "2999-01-01T00:00:00+00:00")
     assert "unread" not in admin.get("/notifications").text
@@ -266,7 +226,7 @@ def test_export_downloads_every_filtered_customer() -> None:
 
 def test_reports_count_calls_customers_and_fit_bands() -> None:
     """D81: calls by rep with outcomes and reach, research counting customers (not runs),
-    the pipeline by fit band, Excel downloads, leads and admins only."""
+    the pipeline by fit band, Excel downloads, sales admins only."""
     from app.models import CallLog
     from app.web.team_reports import build
 
@@ -307,79 +267,10 @@ def test_reports_count_calls_customers_and_fit_bands() -> None:
     assert signed_in("rep@a.test").get("/reports").status_code == 403
 
 
-def test_assigning_customers_scopes_the_queue_and_claims_on_first_call() -> None:
-    """D82: leads assign customers; a rep's queue holds their own and unassigned customers;
-    the first rep to call an unassigned customer becomes its owner."""
-    seed = seed_tenant("A", "a@a.test")
-    priya = add_user(seed, "priya@a.test", "rep")
-    ravi_id = add_user(seed, "ravi@a.test", "rep")
-    first, second, third = briefed(seed, 3)
-    admin = signed_in(seed.admin_email)
-    token = _csrf(admin, "/customers")
-
-    moved = admin.post("/customers/bulk", data={
-        "csrf_token": token, "action": "assign", "owner": str(priya),
-        "customer_ids": [str(first), str(second)], "next": "/customers",
-    })  # fmt: skip
-    assert moved.headers["location"] == "/customers?done=assigned&n=2"
-    page = admin.get(f"/customers?owner={priya}").text
-    assert "1 to 2 of 2" in page
-    assert "Unassigned</span>" not in page  # both are Priya's
-    assert "1 to 1 of 1" in admin.get("/customers?owner=none").text
-
-    ravi = signed_in("ravi@a.test")
-    queue = ravi.get("/queue").text
-    assert f"/customers/{third}/" in queue  # unassigned: anyone's to call
-    assert f"/customers/{first}/" not in queue  # Priya's
-    assert f"/customers/{first}/" in ravi.get("/queue?whose=all").text
-    assert '<option value="0">Fit: any</option>' in queue  # a blank fit was a 422 on submit
-    assert ravi.get("/queue?segment=&fit=0&state=&whose=mine").status_code == 200
-
-    post_call(ravi, third, outcome="voicemail")  # first call on an unassigned customer
-    with system_session() as db:
-        customer = db.get(Customer, third)
-        assert customer is not None
-        assert customer.owner_id == ravi_id  # now Ravi's
-
-    one = admin.post(f"/customers/{third}/owner", data={"csrf_token": token, "owner": "none"})
-    assert one.headers["location"] == "/customers?done=unassigned&n=1"
-    rep_token = _csrf(ravi, "/queue")
-    rep_try = ravi.post(
-        f"/customers/{third}/owner", data={"csrf_token": rep_token, "owner": "none"}
-    )
-    assert rep_try.status_code == 403
-    with system_session() as db:
-        user = db.get(User, priya)
-        assert user is not None
-        user.active = False
-        db.commit()
-    refused = admin.post(
-        f"/customers/{third}/owner", data={"csrf_token": token, "owner": str(priya)}
-    )
-    assert refused.status_code == 400  # an inactive person can't be given customers
-
-
-def test_only_leads_get_the_owner_menu_and_views_remember_the_owner_filter() -> None:
-    """D82: the preview's owner menu is for admins and leads; a saved view keeps `owner`."""
-    from app.web.saved_views import clean_query
-
-    seed = seed_tenant("A", "a@a.test")
-    add_user(seed, "rep@a.test", "rep")
-    (customer,) = briefed(seed, 1)
-    assert (
-        'class="pv-owner"' in signed_in(seed.admin_email).get(f"/customers/{customer}/preview").text
-    )
-    rep_view = signed_in("rep@a.test").get(f"/customers/{customer}/preview").text
-    assert 'class="pv-owner"' not in rep_view
-    assert "Unassigned" in rep_view
-    assert clean_query("owner=me&sort=fit&evil=1") == "owner=me&sort=fit"
-
-
 def test_a_reuploaded_list_keeps_what_its_customers_cost() -> None:
     """Audit H5: a re-upload moves customers to the new list while their runs keep the old one;
-    the report and the dashboard count the spend under the list the customers are in now."""
+    the report counts the spend under the list the customers are in now."""
     from app.models import ImportBatch
-    from app.web.call_queue import latest_list_progress
     from app.web.team_reports import build
 
     seed = seed_tenant("A", "a@a.test")
@@ -399,11 +290,8 @@ def test_a_reuploaded_list_keeps_what_its_customers_cost() -> None:
             moved.batch_id = newer.id  # the re-upload; the runs keep list A
         db.commit()
         _, research, _ = build(db, 30)
-        progress = latest_list_progress(db)
 
     assert [row[0] for row in research.rows] == ["b.xlsx"]  # list A has no customers left
     assert research.rows[0][7:9] == [Decimal("500.00"), Decimal("250.00")]  # total, per customer
     assert research.total is not None
     assert research.total[7] == Decimal("500.00")  # "All lists" keeps the spend
-    assert progress is not None
-    assert progress.spent == Decimal("500")

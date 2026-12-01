@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
 {% block title %}Features · Culet{% endblock %}
-{% set lead = auth.role in ("admin", "lead") %}
 {% set admin = auth.role == "admin" %}
 {% macro feature(icon_name, title, href=none, show_link=true, who=none) -%}
 <li class="ft-item">
@@ -62,7 +61,7 @@
   <article class="ft-card">
     <div class="ft-card-text">
       <h2>Every call counts</h2>
-      <p>Reps call from a queue that puts the best fits and due follow-ups first, follow a four-step script, and log how it went in one tap.</p>
+      <p>Reps open a customer's briefing before they call, then log how it went in one tap.</p>
     </div>
     <div class="ft-panel">
       <div class="ft-panel-head"><span{{ help_tip("features.calls_week") }}>{{ ui.icon("phone") }}Calls this week</span>{% if f.calls_week %}<span class="ft-chip">{{ f.outcomes[0][0] }}: {{ f.outcomes[0][1] }}</span>{% endif %}</div>
@@ -70,11 +69,11 @@
       <ul class="ft-meters">
         {% for label, n in f.outcomes[:4] %}
         <li><span>{{ label }}</span><b class="num">{{ n }}</b><span class="meter green"><i style="width: {{ f.share(n, f.calls_week) }}%"></i></span></li>
-        {% else %}<li class="muted small">No calls logged in the last 7 days. <a href="/queue">Open the call queue</a></li>{% endfor %}
+        {% else %}<li class="muted small">No calls logged in the last 7 days. <a href="/customers">Open customers</a></li>{% endfor %}
       </ul>
-      <{{ "a" if lead else "div" }} class="ft-foot"{{ help_tip("features.waiting") }}{% if lead %} href="/review/websites"{% endif %}>
+      <{{ "a" if admin else "div" }} class="ft-foot"{{ help_tip("features.waiting") }}{% if admin %} href="/review/websites"{% endif %}>
         <span>{{ ui.icon("inbox") }}Waiting for a decision</span><b class="num">{{ f.waiting }}</b>
-      </{{ "a" if lead else "div" }}>
+      </{{ "a" if admin else "div" }}>
     </div>
   </article>
 </section>
@@ -82,27 +81,16 @@
 <section class="ft-all" aria-labelledby="ft-all-title">
   <div class="ft-all-head">
     <h2 id="ft-all-title" class="title">Everything the tool does</h2>
-    <p class="small muted">Grouped by the order you meet them. Press Ctrl K anywhere to jump to a customer or list.</p>
+    <p class="small muted">Grouped by the order you meet them. Press Ctrl K anywhere to jump to a customer or page.</p>
   </div>
   <div class="ft-groups">
     <section class="ft-group" aria-labelledby="g-home">
       <h3 id="g-home">{{ ui.icon("dashboard") }}Start the day</h3>
       <ul>
-        {% call feature("dashboard", "Dashboard", "/dashboard", lead, "Leads and admins") %}Key numbers, fit and spend charts, what is waiting for you and recent activity, on one page.{% endcall %}
-        {% call feature("phone", "Call queue as home", "/queue") %}Reps start on their queue, best fits first, since calling is the whole job.{% endcall %}
-        {% call feature("message", "Ask Culet", "/assistant") %}Type a company name, mobile, website or email to find any customer, research someone new on the spot, and get their business at a glance and a pitch. Then ask follow-ups, like "make the opener shorter".{% endcall %}
+        {% call feature("dashboard", "Dashboard", "/dashboard") %}Find any company by its name, website, social profile link or a picture of its name, and its report opens. Also the research figures and latest activity.{% endcall %}
+        {% call feature("clock", "Recent Research", "/research/recent") %}Every research pass, newest first, with who asked for it.{% endcall %}
+        {% call feature("message", "Ask Culet") %}On any company's report: ask questions about them and the pitch, like "make the opener shorter".{% endcall %}
         {% call feature("bell", "Notifications") %}The bell collects decisions waiting for you and budget warnings; a banner appears when research pauses for budget.{% endcall %}
-      </ul>
-    </section>
-
-    <section class="ft-group" aria-labelledby="g-in">
-      <h3 id="g-in">{{ ui.icon("upload") }}Bring your customers in</h3>
-      <ul>
-        {% call feature("sheet", "Upload a list", "/batches") %}Drop in an Excel or CSV export from your ERP. Contact names, phones and emails are encrypted as they arrive.{% endcall %}
-        {% call feature("list", "Match columns once") %}The tool suggests which column is which; save the mapping and the next export from the same system needs no setup.{% endcall %}
-        {% call feature("check-circle", "Data checks") %}Each row gets a quality score; missing company names and invalid phones or countries are flagged to fix before any money is spent.{% endcall %}
-        {% call feature("copy", "Duplicates", none, true, "Leads and admins") %}Possible duplicates are shown side by side with why they match: keep one row and skip the other, or mark them as different companies.{% endcall %}
-        {% call feature("doc", "Fix rows in place", none, true, "Leads and admins") %}Correct a customer's details and research them again, or download the rows that need fixing as a spreadsheet.{% endcall %}
       </ul>
     </section>
 
@@ -112,15 +100,14 @@
         {% call feature("external", "Finds the real website") %}From the website on file, the business email's domain or a search. A search hit only confirms with the city, phone or postcode on the page and a mention of the jewellery trade.{% endcall %}
         {% call feature("users", "Matches social profiles") %}Instagram, Facebook, YouTube, LinkedIn and more, with partner and event accounts kept out.{% endcall %}
         {% call feature("doc", "Facts with their quotes") %}Every fact quotes the page it came from and is checked word for word; nothing is guessed.{% endcall %}
-        {% call feature("pulse", "Watch it work", "/batches") %}A list shows live progress, what research is doing right now and what it has spent, as a table or a board by stage.{% endcall %}
-        {% call feature("gear", "Spending limits", "/admin/settings", admin) %}A limit per list, per customer and per month. You're warned at 80% and research pauses at 100%.{% endcall %}
+        {% call feature("gear", "Spending limits", "/admin/settings", admin) %}A limit per customer and per month. You're warned at 80% and research pauses at 100%.{% endcall %}
       </ul>
     </section>
 
     <section class="ft-group" aria-labelledby="g-review">
       <h3 id="g-review">{{ ui.icon("inbox") }}Review</h3>
       <ul>
-        {% call feature("inbox", "Confirm what the machine is unsure of", "/review/websites", lead) %}Websites and profiles it could not confirm wait here with the evidence side by side; one click keeps or rejects them.{% endcall %}
+        {% call feature("inbox", "Confirm what the machine is unsure of", "/review/websites", admin) %}Websites and profiles it could not confirm wait here with the evidence side by side; one click keeps or rejects them.{% endcall %}
         {% call feature("check-circle", "Learns from your decisions", "/admin/quality", admin) %}Every decision is kept beside the machine's answer, so Research quality shows how often people agree with it.{% endcall %}
       </ul>
     </section>
@@ -132,16 +119,14 @@
         {% call feature("message", "A pitch with sources") %}Opener, talking points, call script and answers to objections, each line linked to the facts it rests on.{% endcall %}
         {% call feature("box", "Products to offer first", "/admin/product-profile", admin) %}Matched against your own product list, with the reason for each.{% endcall %}
         {% call feature("download", "Take it anywhere") %}Copy the pitch, or download the briefing as PDF or Word. Earlier versions stay one click away.{% endcall %}
-        {% call feature("refresh", "Keep it current", none, true, "Leads and admins") %}Rewrite a briefing when your product list changes, or collect a customer's latest social posts again.{% endcall %}
+        {% call feature("refresh", "Keep it current", none, true, "Sales admins") %}Rewrite a briefing when your product list changes, or collect a customer's latest social posts again.{% endcall %}
       </ul>
     </section>
 
     <section class="ft-group" aria-labelledby="g-calls">
       <h3 id="g-calls">{{ ui.icon("phone") }}Calls</h3>
       <ul>
-        {% call feature("phone", "Call queue", "/queue") %}Best fits and due follow-ups first, with their local time and whether they are open now.{% endcall %}
-        {% call feature("target", "Call screen") %}Open, talking points, ask, close: one step at a time, with keys for every action.{% endcall %}
-        {% call feature("check", "Log how it went") %}Six outcomes in one tap; each sets when the customer comes back to the queue.{% endcall %}
+        {% call feature("check", "Log how it went") %}Six outcomes in one tap on the briefing's Calls tab, with a note and a follow-up date.{% endcall %}
         {% call feature("message", "Flag what's wrong", "/admin/feedback", admin) %}Reps mark a fact useful, wrong or out of date, or flag a profile that is not the company's; admins see it all in Rep feedback.{% endcall %}
       </ul>
     </section>
@@ -150,8 +135,9 @@
       <h3 id="g-find">{{ ui.icon("building") }}Find customers</h3>
       <ul>
         {% call feature("search", "Search and filter", "/customers") %}By name, city or website; by where research stands; by trade, such as lab-grown wholesalers.{% endcall %}
-        {% call feature("sort", "Best fit first") %}Every list sorts by fit score unless you choose otherwise.{% endcall %}
-        {% call feature("list", "Act on many at once", none, true, "Leads and admins") %}Research, rewrite, export or erase a selection in one step, or download a whole list as Excel or CSV for your ERP.{% endcall %}
+        {% call feature("sort", "Best fit first") %}The table sorts by fit score unless you choose otherwise.{% endcall %}
+        {% call feature("list", "Act on many at once", none, true, "Sales admins") %}Research, rewrite, export or erase a selection in one step, or download what the filters match as Excel for your ERP.{% endcall %}
+        {% call feature("doc", "Fix details in place", none, true, "Sales admins") %}Correct a customer's company name, website or place, and data quality is checked again.{% endcall %}
       </ul>
     </section>
 
@@ -161,9 +147,9 @@
       <ul>
         {% call feature("chart", "Costs and failures", "/admin/costs") %}What every model and source call cost and what failed, by day, model, source and step.{% endcall %}
         {% call feature("pulse", "System health", "/admin/health") %}How each research step, data source and model is doing, the data checks over the last 7 days, and recent failures.{% endcall %}
-        {% call feature("users", "Users and roles", "/admin/users") %}Admins, sales leads and reps each see what they need, and admins add, rename or deactivate people.{% endcall %}
+        {% call feature("users", "Users and roles", "/admin/users") %}Sales reps and sales admins each see what they need, and sales admins add, rename or deactivate people.{% endcall %}
         {% call feature("shield", "Privacy", "/admin/privacy") %}Contact details are encrypted and every view is logged; a do-not-contact list, data requests, erasure and retention in one place.{% endcall %}
-        {% call feature("external", "Connect other tools") %}A JSON API starts research for one company or a CSV list and reads the result, with the same checks as an upload.{% endcall %}
+        {% call feature("external", "Connect other tools") %}A JSON API starts research for one company and reads the result, with the same data checks.{% endcall %}
       </ul>
     </section>
     {% endif %}

@@ -4,15 +4,15 @@
 {% block content %}
 <header class="page-head intro">
   <h1 class="display">Users</h1>
-  <p class="lede">Reps read briefings and call. Leads also upload lists and review matches. Admins manage products, users and settings.</p>
+  <p class="lede">Sales reps find companies, read briefings and call. Sales admins do all of that and manage research, products, users and settings.</p>
 </header>
 {% if error and not fe %}{{ ui.notice(error, "error") }}{% endif %}
 {% if promote %}
 <div class="notice warning" role="alert" id="promote">{{ ui.icon("alert") }}
-  <div><p>Make <b>{{ promote.display_name or promote.email }}</b> an admin? Admins can add and remove users and change roles, change products, settings and the budget, and erase customer data.</p>
+  <div><p>Make <b>{{ promote.display_name or promote.email }}</b> a sales admin? Sales admins can add and remove users and change roles, change products, settings and the budget, and erase customer data.</p>
     <form method="post" action="/admin/users/{{ promote.id }}/role" class="row u-gap-2 u-mt-3">
       {{ ui.csrf() }}<input type="hidden" name="role" value="admin"><input type="hidden" name="confirm" value="yes">
-      <button class="btn small"{{ help_tip("users.make_admin") }}>Make admin</button>
+      <button class="btn small"{{ help_tip("users.make_admin") }}>Make sales admin</button>
       <a class="btn small quiet" href="/admin/users">Cancel</a>
     </form></div>
 </div>
@@ -51,11 +51,11 @@
             {{ ui.csrf() }}<label class="tiny muted" for="r-{{ u.id }}">Role</label>
             <div class="row u-mt-2 u-nowrap">
               <select id="r-{{ u.id }}" name="role" class="small-input">
-                {% for value in ("rep", "lead", "admin") %}<option value="{{ value }}" {% if u.role == value %}selected{% endif %}>{{ ui.role_name(value) }}</option>{% endfor %}
+                {% for value in ("rep", "admin") %}<option value="{{ value }}" {% if u.role == value %}selected{% endif %}>{{ ui.role_name(value) }}</option>{% endfor %}
               </select>
               <button class="btn small secondary">Change</button>
             </div>
-            <p class="tiny muted u-mt-2 u-mb-0 u-mx-0">Rep: reads briefings and calls. Lead: also uploads, researches and reviews. Admin: everything, including users and erasure.</p>
+            <p class="tiny muted u-mt-2 u-mb-0 u-mx-0">Sales rep: finds companies, reads briefings and calls. Sales admin: everything, including users and erasure.</p>
           </form>
           <hr>
           <form method="post" action="/admin/users/{{ u.id }}/active" {% if u.active %}data-confirm="Deactivate {{ u.email }}? They are signed out at once."{% endif %}>
@@ -76,7 +76,7 @@
     <label class="field"{{ help_tip("users.email") }}><span>Email</span><input id="email" name="email" type="email" required autocomplete="off" value="{{ (add_form or {}).get('email', '') }}"{{ ui.invalid(fe, "email") }}>{{ ui.field_error(fe, "email") }}</label>
     <label class="field"{{ help_tip("users.name") }}><span>Name <span class="muted">(optional)</span></span><input id="display_name" name="display_name" maxlength="120" autocomplete="off" value="{{ (add_form or {}).get('display_name', '') }}"></label>
     <label class="field"{{ help_tip("users.role") }}><span>Role</span>
-      {% set picked = (add_form or {}).get("role", "rep") %}<select id="role" name="role">{% for value, label in (("rep", "Sales rep"), ("lead", "Sales lead"), ("admin", "Admin")) %}<option value="{{ value }}"{% if value == picked %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      {% set picked = (add_form or {}).get("role", "rep") %}<select id="role" name="role">{% for value, label in (("rep", "Sales rep"), ("admin", "Sales admin")) %}<option value="{{ value }}"{% if value == picked %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label class="field"{{ help_tip("users.temp_password") }}><span>Temporary password</span>
       <input id="password" name="password" type="password" minlength="12" autocomplete="new-password" required{{ ui.invalid(fe, "password", "password-hint") }}>{{ ui.field_error(fe, "password") }}
       <span class="hint" id="password-hint">At least 12 characters. Share it privately.</span></label>
@@ -88,20 +88,21 @@
   <div class="section-head"><h2 id="roles-title" class="title"{{ help_tip("users.roles_table") }}>What each role can do</h2></div>
   <div class="table-wrap">
     <table class="data role-table">
-      <thead><tr><th scope="col">Can</th><th scope="col">Sales rep</th><th scope="col">Sales lead</th><th scope="col">Admin</th></tr></thead>
+      <thead><tr><th scope="col">Can</th><th scope="col">Sales rep</th><th scope="col">Sales admin</th></tr></thead>
       <tbody>
-      {% for label, rep, lead in (
-          ("Read lists, customers, reports and call briefs", true, true),
-          ("Show a customer's contact details (logged)", true, true),
-          ("Download a report as PDF or Word, rate facts", true, true),
-          ("Upload lists, check columns, start and pause research", false, true),
-          ("Review websites and profiles, fix details, merge duplicates", false, true),
-          ("Rewrite briefings, bulk actions, export a list", false, true),
-          ("Products, users and roles, settings and budget", false, false),
-          ("Opt-outs, erasure and data export", false, false),
+      {% for label, rep in (
+          ("Find companies, research new ones, ask Culet", true),
+          ("Read companies, reports and sales briefs", true),
+          ("Show a customer's contact details (logged)", true),
+          ("Add sales notes, rate facts, download a report as PDF or Word", true),
+          ("Review websites and profiles, fix a company's details", false),
+          ("Fetch latest details, rewrite briefings, bulk actions, export to Excel", false),
+          ("Team reports, quality, health and costs", false),
+          ("Products, users and roles, settings and budget", false),
+          ("Opt-outs, erasure and data export", false),
       ) %}
       <tr><th scope="row">{{ label }}</th>
-        {% for allowed in (rep, lead, true) %}<td>{% if allowed %}{{ ui.icon("check", "Yes") }}{% else %}<span class="muted">No</span>{% endif %}</td>{% endfor %}</tr>
+        {% for allowed in (rep, true) %}<td>{% if allowed %}{{ ui.icon("check", "Yes") }}{% else %}<span class="muted">No</span>{% endif %}</td>{% endfor %}</tr>
       {% endfor %}
       </tbody>
     </table>

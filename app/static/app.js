@@ -197,118 +197,6 @@
     firstError.focus({ preventScroll: false });
   }
 
-  // Rupees with Indian digit grouping, as the server writes them (app/fmt.py).
-  const rupees = (v) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(v) || 0);
-
-  // Live research progress on a list page, without reloading what the user is doing.
-  const live = document.querySelector("[data-progress-url]");
-  if (live) {
-    const bar = live.querySelector("[data-progress-bar]");
-    const text = live.querySelector("[data-progress-text]");
-    const banner = live.querySelector("[data-progress-new]");
-    const bannerText = live.querySelector("[data-progress-new-text]");
-    const startFinished = Number(live.getAttribute("data-finished") || 0);
-    live.querySelector("[data-progress-reload]")?.addEventListener("click", () => window.location.reload());
-    // What research is doing right now: the new line slides in only when the stage really
-    // changes (D74), never on a timer of its own.
-    const nowLine = live.querySelector("[data-progress-now]");
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const showNow = (p) => {
-      if (!nowLine) return;
-      if (p.status !== "running") { nowLine.hidden = true; bar?.classList.remove("is-running"); return; }
-      const stage = p.now ? p.now.stage : "Starting the next customer";
-      const name = p.now ? p.now.name : "";
-      const current = nowLine.querySelector(".run-now-line:not(.leaving)");
-      if (current && current.dataset.key === stage + "|" + name) return;
-      const next = document.createElement("span");
-      next.className = "run-now-line";
-      next.dataset.key = stage + "|" + name;
-      const b = document.createElement("b");
-      b.textContent = stage;
-      next.append(b);
-      if (name) {
-        const n = document.createElement("span");
-        n.className = "run-now-name";
-        n.textContent = name;
-        next.append(n);
-      }
-      if (calm || !current) { nowLine.replaceChildren(next); return; }
-      current.classList.add("leaving");
-      next.classList.add("entering");
-      nowLine.append(next);
-      void next.offsetWidth;  // apply the start state before animating out of it (no frame needed)
-      next.classList.remove("entering");
-      setTimeout(() => current.remove(), 320);
-    };
-    const first = nowLine?.querySelector(".run-now-line");
-    if (first) first.dataset.key = first.querySelector("b")?.textContent + "|" + (first.querySelector(".run-now-name")?.textContent || "");
-    let timer = null;
-    const poll = async () => {
-      if (document.hidden) return;
-      try {
-        const response = await fetch(live.getAttribute("data-progress-url"), { headers: { Accept: "application/json" } });
-        if (!response.ok) return;
-        const p = await response.json();
-        if (bar && p.total) {
-          const ready = bar.querySelector('[data-seg="ready"]');
-          const review = bar.querySelector('[data-seg="review"]');
-          if (ready && review) {
-            ready.style.width = ((100 * p.ready) / p.total).toFixed(1) + "%";
-            review.style.width = ((100 * p.review) / p.total).toFixed(1) + "%";
-          } else {
-            bar.firstElementChild.style.width = Math.round((100 * p.finished) / p.total) + "%";
-          }
-          bar.setAttribute("aria-valuenow", p.finished);
-          bar.setAttribute("aria-valuemax", p.total);
-        }
-        const set = (selector, value) => { const el = live.querySelector(selector); if (el) el.textContent = value; };
-        set("[data-progress-count]", p.finished);
-        set("[data-progress-spent]", rupees(p.spent));
-        set('[data-count="ready"]', p.ready);
-        set('[data-count="review"]', p.review);
-        set('[data-count="todo"]', p.total - p.finished);
-        if (text) text.textContent = p.finished + " of " + p.total + " customers researched · " + rupees(p.spent) + " spent";
-        showNow(p);
-        const fresh = p.finished - startFinished;
-        if (banner && (fresh > 0 || p.status !== "running")) {
-          const stopped = { done: "Research finished.", paused: "Research paused.", cancelled: "Research cancelled." };
-          bannerText.textContent = p.status !== "running"
-            ? (stopped[p.status] || "Research stopped.")
-            : fresh + " more customer" + (fresh === 1 ? " is" : "s are") + " done.";
-          banner.hidden = false;
-        }
-        if (p.status !== "running") clearInterval(timer);
-      } catch (_) { /* offline for a moment; try again next tick */ }
-    };
-    timer = setInterval(poll, 8000);
-  }
-
-  // Upload drop zone: choosing or dropping a file uploads it straight away.
-  document.querySelectorAll("[data-dropzone]").forEach((zone) => {
-    const input = zone.querySelector("input[type=file]");
-    const form = zone.closest("form");
-    const label = zone.querySelector("[data-dropzone-label]");
-    const send = () => {
-      if (!input.files.length) return;
-      zone.classList.add("is-busy");
-      if (label) label.textContent = "Uploading " + input.files[0].name + "…";
-      form.submit();
-    };
-    ["dragenter", "dragover"].forEach((type) => zone.addEventListener(type, (e) => {
-      e.preventDefault();
-      zone.classList.add("is-over");
-    }));
-    ["dragleave", "drop"].forEach((type) => zone.addEventListener(type, () => zone.classList.remove("is-over")));
-    zone.addEventListener("drop", (e) => {
-      e.preventDefault();
-      if (e.dataTransfer && e.dataTransfer.files.length) {
-        input.files = e.dataTransfer.files;
-        send();
-      }
-    });
-    input.addEventListener("change", send);
-  });
-
   // Filter a table's rows as you type.
   document.querySelectorAll("[data-filter]").forEach((box) => {
     const table = document.getElementById(box.getAttribute("data-filter"));
@@ -576,86 +464,15 @@
     });
   });
 
-  // Call steps switch in place (D103): all four are on the page, so the contact shown, the
-  // outcome picked and the note typed stay for the whole call. The links still work without JS.
-  const stepPill = document.querySelector("[data-call-steps]");
-  if (stepPill) {
-    const panels = Array.from(document.querySelectorAll("[data-step-panel]"));
-    const dots = Array.from(stepPill.querySelectorAll("[data-step]"));
-    const prev = stepPill.querySelector("[data-key-prev]");
-    const next = stepPill.querySelector("[data-key-next]");
-    const urlFor = (n) => {
-      const url = new URL(window.location.href);
-      url.searchParams.set("step", String(n));
-      url.searchParams.delete("done");
-      url.searchParams.delete("undo");
-      url.hash = "";
-      return url;
-    };
-    const showStep = (n) => {
-      panels.forEach((p) => { p.hidden = Number(p.dataset.stepPanel) !== n; });
-      dots.forEach((d) => {
-        const at = Number(d.dataset.step);
-        d.classList.toggle("done", at < n);
-        if (at === n) d.setAttribute("aria-current", "step");
-        else d.removeAttribute("aria-current");
-      });
-      [[prev, n - 1], [next, n + 1]].forEach(([arrow, to]) => {
-        const off = to < 1 || to > panels.length;
-        arrow.dataset.go = String(to);
-        if (off) { arrow.setAttribute("aria-disabled", "true"); arrow.setAttribute("tabindex", "-1"); }
-        else {
-          arrow.removeAttribute("aria-disabled"); arrow.removeAttribute("tabindex");
-          arrow.href = urlFor(to).pathname + urlFor(to).search;
-        }
-      });
-      document.querySelectorAll('input[name="step"]').forEach((input) => { input.value = String(n); });
-      window.history.replaceState(null, "", urlFor(n));
-    };
-    stepPill.addEventListener("click", (event) => {
-      const link = event.target.closest("a[data-step], a[data-go]");
-      if (!link) return;
-      event.preventDefault();
-      if (link.getAttribute("aria-disabled") === "true") return;
-      showStep(Number(link.dataset.step || link.dataset.go));
-    });
-  }
-
-  // Call mode keys (D72): 1 to 6 pick how the call went, S saves, N and P change step. Keys are
-  // ignored while typing, as in Review.
-  const callForm = document.querySelector("[data-call-form]");
-  if (callForm) {
-    document.addEventListener("keydown", (event) => {
-      if (keysOff() || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.target.closest('input:not([type="radio"]), textarea, select, [contenteditable]')) return;
-      const key = event.key.toLowerCase();
-      const outcomes = callForm.querySelectorAll('input[name="outcome"]');
-      // S saves only from the page itself or an outcome, and only once one is picked (D104).
-      const onPage = event.target === document.body || event.target.matches('input[name="outcome"]');
-      if (/^[1-9]$/.test(key) && outcomes[Number(key) - 1]) {
-        outcomes[Number(key) - 1].checked = true;
-        outcomes[Number(key) - 1].focus();
-      } else if (key === "s") {
-        if (!onPage || !callForm.querySelector('input[name="outcome"]:checked')) return;
-        callForm.requestSubmit();
-      }
-      else if (key === "n") document.querySelector("[data-key-next]")?.click();
-      else if (key === "p") document.querySelector("[data-key-prev]")?.click();
-      else return;
-      event.preventDefault();
-    });
-  }
-
-  // Command palette (Ctrl+K or Cmd+K, D72): type to jump to a page, a customer or a list. Pages
-  // come from the sidebar, so each role sees only its own; customers and lists from /lookup.
+  // Command palette (Ctrl+K or Cmd+K, D72): type to jump to a page or a customer. Pages come
+  // from the sidebar, so each role sees only its own; customers from /lookup.
   const pages = Array.from(document.querySelectorAll("#sidebar a.sb-item[href]")).map((a) => ({
     label: a.querySelector(".sb-label")?.textContent.trim() || "", detail: "Page", href: a.getAttribute("href"),
   }));
   // Keyboard shortcut sheet (D78): "?" anywhere outside a text field, or from the palette.
   const shortcuts = [
-    ["Everywhere", [["Ctrl K", "Go to a customer, list, page or action"], ["?", "Show these shortcuts"],
+    ["Everywhere", [["Ctrl K", "Go to a customer, page or action"], ["?", "Show these shortcuts"],
       ["Esc", "Close a dialog, sheet or menu"]]],
-    ["Call screen", [["1 to 6", "Pick how the call went"], ["S", "Save the call, once you picked how it went"], ["N / P", "Next or previous step"]]],
     ["Review", [["J / K", "Next or previous item"], ["A", "Keep it"], ["R", "Reject it"]]],
     ["Briefing", [["Left / Right", "Move between tabs (when a tab has focus)"]]],
   ];
@@ -710,8 +527,6 @@
   });
   const has = (prefix) => pages.some((p) => p.href.startsWith(prefix));
   const actions = [
-    { label: "Upload a list", detail: "Action", href: "/batches#upload", show: !!document.querySelector(".topbar-upload") },
-    { label: "Strong fits not called yet", detail: "Action", href: "/queue?fit=60", show: has("/queue") },
     { label: "Customers ready to call", detail: "Action", href: "/customers?show=reports", show: has("/customers") },
     { label: "Lab-grown customers", detail: "Action", href: "/customers?trade=lab_grown", show: has("/customers") },
     { label: "Websites to confirm", detail: "Action", href: "/review/websites", show: has("/review") },
@@ -774,7 +589,7 @@
         palette.className = "palette";
         palette.setAttribute("aria-label", "Go to");
         palette.innerHTML = '<input type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" ' +
-          'aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Go to a customer, list, page or action" aria-label="Go to">' +
+          'aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Go to a customer, page or action" aria-label="Go to">' +
           '<ul id="palette-list" role="listbox" aria-label="Matches"></ul>' +
           '<p class="palette-empty small muted" data-empty hidden>Nothing matches yet. Keep typing a company or list name.</p>' +
           '<p class="palette-foot tiny muted">Up and down to move, Enter to open, Esc to close, ? for all shortcuts</p>';
@@ -882,7 +697,6 @@
     area.form?.addEventListener("submit", sync);
   });
 
-  // Choosing a saved mapping applies it at once.
   // Filters apply at once for a mouse or a tap. From the keyboard (arrow keys move through the
   // options) they apply on Enter or on leaving the field, and focus comes back to it after the
   // reload (D106). Check boxes apply at once: Space is a deliberate choice.
@@ -911,10 +725,6 @@
     const control = refocus && document.getElementById(refocus);
     if (control && control.matches("[data-autosubmit]")) control.focus({ preventScroll: true });
   } catch { /* no storage: focus starts at the top, as before */ }
-  // On a phone the queue's filters fold away unless one is set (D106).
-  document.querySelectorAll("[data-filter-fold]").forEach((fold) => {
-    if (window.matchMedia("(max-width: 640px)").matches && !fold.hasAttribute("data-chosen")) fold.open = false;
-  });
   // Export a table as CSV: button[data-export-csv="#table-id"][data-filename].
   document.querySelectorAll("[data-export-csv]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -1064,20 +874,6 @@
       });
     });
   }
-  // Insight cards (D78): dismissing hides this card until its number changes (the key holds
-  // it); kept in this browser only.
-  const dismissed = (() => { try { return JSON.parse(localStorage.getItem("ci-insights") || "[]"); } catch (_) { return []; } })();
-  document.querySelectorAll("[data-insight]").forEach((card) => {
-    if (dismissed.includes(card.dataset.insight)) { card.remove(); return; }
-    card.querySelector("[data-insight-dismiss]")?.addEventListener("click", () => {
-      dismissed.push(card.dataset.insight);
-      try { localStorage.setItem("ci-insights", JSON.stringify(dismissed.slice(-50))); } catch (_) { /* private mode */ }
-      const box = card.parentElement;
-      card.remove();
-      if (box && !box.children.length) box.remove();
-    });
-  });
-  document.querySelectorAll(".insights").forEach((box) => { if (!box.children.length) box.remove(); });
   // Notification centre (D79): the bell's panel loads tasks and alerts when it opens (the
   // short list rendered with the page stays if loading fails). Tabs filter in place; "Mark
   // all read" remembers now in this browser.

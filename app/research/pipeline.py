@@ -82,6 +82,9 @@ def website_step(ctx: StepContext) -> StepResult:
         if customer.website_status == "rejected":
             return StepResult(gaps=[REJECTED_SITE_GAP])
         return StepResult()
+    from app.research import social_first  # local: it imports this module
+
+    profile = social_first.read_profile_first(ctx)  # a company searched by its social link (D121)
     hints = matching_hints(
         ctx.db, cipher_for(ctx.settings), customer_id=customer.id, country=customer.country
     )
@@ -117,19 +120,22 @@ def website_step(ctx: StepContext) -> StepResult:
         _capture(
             ctx, result.page, result.facts or extract(result.page.text(), result.page.final_url)
         )
+    social_first.name_from_site(customer, result)  # one searched by its website (D121)
     customer.website_status = result.outcome
     customer.resolved_website = result.url
     customer.website_confidence = result.confidence
     customer.website_source = result.source
     customer.website_signals = {**result.signals, "attempts": result.attempts}
-    gaps = [result.gap] if result.gap else []
+    gaps = [*profile.gaps, *([result.gap] if result.gap else [])]
     if search is None and result.outcome != "confirmed":
         gaps.append(f"Website search is not set up: add the {ctx.settings.search_provider} key")
-    cost = sum((c.cost_inr for c in result.searches), Decimal(0))
+    cost = sum((c.cost_inr for c in result.searches), profile.cost_inr)
     if result.outcome == "review":  # 0.5-0.8: a person confirms the site first
-        from app.research.priority import priority_step  # local: priority imports this module
+        from app.research.priority import rank  # local: priority imports this module
 
-        priority_step(ctx)  # ranked from the record meanwhile; rescored after the review
+        # Ranked from the record meanwhile; rescored after the review. No snapshot: nothing
+        # has been researched, and an empty one made the real pass look like changes (D120).
+        rank(ctx)
         return StepResult(stop_with="review", cost_inr=cost, gaps=gaps)
     if result.outcome in ("missing", "rejected"):
         # No usable site: the remaining steps skip the web and the brief uses ERP facts only.
@@ -255,20 +261,28 @@ def _crawl_fetcher(ctx: StepContext) -> PageFetcher:
         return _crawl4ai[url]
 
 
+HOME_REUSE = dt.timedelta(days=1)
+
+
 def crawl_step(ctx: StepContext) -> StepResult:
     """Up to 30 pages of the confirmed site, about/products/services/contact first."""
     customer = ctx.customer
     if customer.website_status != "confirmed" or not customer.resolved_website:
         return StepResult()  # the website step already says why there is nothing to crawl
     home = _stored(ctx, customer.resolved_website)
+    # A homepage stored in the last day is reused (the website step just fetched it); an older
+    # one is fetched again, so Fetch Latest Details sees today's site (D119).
+    recent = home is not None and dt.datetime.now(dt.UTC) - home.fetched_at < HOME_REUSE
     pages = crawl_site(
         _crawl_fetcher(ctx),
         customer.resolved_website,
         max_pages=ctx.settings.crawl_max_pages,
-        first=_as_fetched(home) if home is not None else None,
+        first=_as_fetched(home) if home is not None and recent else None,
     )
     for crawled in pages:
-        if _stored(ctx, crawled.page.final_url) is None:
+        stored = _stored(ctx, crawled.page.final_url)
+        # A page whose content changed is stored again as a new copy; the old one stays.
+        if stored is None or stored.content_hash != hashlib.sha256(crawled.page.body).hexdigest():
             _capture(ctx, crawled.page, crawled.facts)
             ctx.db.flush()
     if not pages:

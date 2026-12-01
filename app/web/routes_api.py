@@ -1,4 +1,4 @@
-"""JSON API for research: start one company, start a CSV batch, read a result.
+"""JSON API for research: start one company, read a result.
 
 Research runs in the background worker, never in the request. Requests use the signed-in
 session; writes also need the session's CSRF token in an X-CSRF-Token header (GET
@@ -11,7 +11,7 @@ import io
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -28,7 +28,7 @@ from app.research.queue import queue_customers
 from app.web.deps import AppSettings, Auth, Cipher, CsrfHeader, Db, client_ip, require_role
 
 router = APIRouter(prefix="/research")
-Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
+Admin = Annotated[AuthContext, Depends(require_role("admin"))]
 
 
 class ResearchIn(BaseModel):
@@ -75,7 +75,7 @@ def csrf_token(ctx: Auth) -> dict[str, str]:
 
 @router.post("", status_code=202, dependencies=[CsrfHeader])
 def research_company(
-    body: ResearchIn, request: Request, db: Db, ctx: Lead, cipher: Cipher, settings: AppSettings
+    body: ResearchIn, request: Request, db: Db, ctx: Admin, cipher: Cipher, settings: AppSettings
 ) -> Response:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -95,29 +95,10 @@ def research_company(
     )  # fmt: skip
 
 
-@router.post("/batch", status_code=202, dependencies=[CsrfHeader])
-def research_batch(
-    file: UploadFile, request: Request, db: Db, ctx: Lead, cipher: Cipher, settings: AppSettings
-) -> Response:
-    # Plain def: the import runs in the threadpool, not on the event loop (sec-2).
-    data = file.file.read(settings.max_upload_bytes + 1)
-    if len(data) > settings.max_upload_bytes:
-        raise HTTPException(status_code=413, detail="File is too large")
-    batch, customers, queued, _summary = intake(
-        db, cipher, settings, ctx, request, file.filename or "upload.csv", data
-    )
-    return JSONResponse(
-        {"batch_id": str(batch.id), "imported": len(customers), "queued": queued,
-         "rejected_rows": len((batch.rejected_rows or {}).get("rows", [])),
-         "customers": [{"id": str(c.id), "status_url": f"/research/{c.id}"} for c in customers]},
-        status_code=202,
-    )  # fmt: skip
-
-
 @router.get("/{customer_id}")
 def research_result_route(customer_id: uuid.UUID, db: Db, ctx: Auth) -> dict[str, Any]:
     result = research_result(customer_id, db)
-    if ctx.role == "rep":  # spend is for leads and admins, as on every page (audit L2)
+    if ctx.role == "rep":  # spend is for sales admins, as on every page (audit L2)
         result.pop("cost_inr", None)
     return result
 

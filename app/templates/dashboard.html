@@ -1,153 +1,141 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% import "_charts.html" as charts %}
+{% import "_history.html" as h with context %}
 {% block title %}Dashboard · Culet{% endblock %}
+{% block head %}<script src="{{ static_url('find.js') }}" defer></script>{% endblock %}
 {% block content %}
 {% set d = dash %}
-{% set when = "this week" if d.days == 7 else "in " ~ d.days ~ " days" %}
-{# The sapphire band (D96): the header and the key figures on deep sapphire. #}
-<div class="dash-hero">
-<span class="hero-facets" aria-hidden="true"></span>
-<header class="page-head dash-head intro">
-  <div>
+{# The navy band (D117): one search that researches any company, the first thing on the page. #}
+<section class="dash-hero" aria-labelledby="dash-title">
+  {# A brilliant cut seen from the side, splitting light into the page's six gem colours (D120). #}
+  <svg class="hero-stone" viewBox="0 0 360 300" aria-hidden="true" focusable="false">
+    <polygon class="f-aqua" points="10,100 90,30 95,100"/><polygon class="f-sapphire" points="90,30 150,30 95,100"/>
+    <polygon class="f-lit" points="150,30 95,100 180,100"/><polygon class="f-emerald" points="150,30 210,30 180,100"/>
+    <polygon class="f-lit" points="210,30 180,100 265,100"/><polygon class="f-citrine" points="210,30 270,30 265,100"/>
+    <polygon class="f-ruby" points="270,30 265,100 350,100"/>
+    <polygon class="f-sapphire" points="10,100 95,100 180,290"/><polygon class="f-aqua" points="95,100 180,100 180,290"/>
+    <polygon class="f-amethyst" points="180,100 265,100 180,290"/><polygon class="f-ruby" points="265,100 350,100 180,290"/>
+    <polygon class="f-emerald" points="95,100 135,100 180,290"/><polygon class="f-citrine" points="225,100 265,100 180,290"/>
+  </svg>
+  <div class="dash-head">
     {% if now %}{% set today = now|local %}<p class="eyebrow-date">{{ today.strftime("%A") }}, {{ today.day }} {{ today.strftime("%B") }}</p>{% endif %}
-    <h1 class="display">Dashboard</h1>
-    <p class="lede">{% if d.latest %}{{ d.latest.batch.file_name }}<span class="sep">, </span>{% if d.latest.running %}{{ d.latest.running }} customer{{ "s" if d.latest.running != 1 }} still researching{% else %}research {{ "complete" if d.latest.total else "not started" }}{% endif %}{% else %}Upload a customer list to start.{% endif %}</p>
+    <h1 class="display" id="dash-title">Company intelligence</h1>
+    <p class="lede">Research any jewellery business for LGD USA: their website, social media and Google profile, ready as a sales brief.</p>
   </div>
-  <div class="row u-gap-2 u-wrap">
-    <nav class="segmented"{{ help_tip("dashboard.period") }} aria-label="Period for briefings, phone calls and spend">
-      {% for p in periods %}<a href="/dashboard?days={{ p }}" {% if d.days == p %}aria-current="page"{% endif %}>{{ p }} days</a>{% endfor %}
-    </nav>
-    <a class="btn secondary" href="/customers">View customers</a>
-    <a class="btn"{{ help_tip("dashboard.open_queue") }} href="/queue">{{ ui.icon("phone") }}Open call queue</a>
-  </div>
-</header>
-<section class="kpis" aria-label="Key figures">
-  <a class="kpi tone-aqua"{{ help_tip("dashboard.kpi_customers") }} href="/customers">
-    <span class="kpi-head"><span class="kpi-icon tone-aqua" aria-hidden="true">{{ ui.icon("building") }}</span><span class="kpi-label">Customers</span></span>
-    <b class="kpi-value">{{ "{:,}".format(d.customers) }}</b>
-    <span class="kpi-note">{% if d.websites.get("confirmed") %}{{ d.websites.get("confirmed") }} with a confirmed website{% else %}In your lists{% endif %}</span>
-  </a>
-  <a class="kpi tone-emerald"{{ help_tip("dashboard.kpi_ready") }} href="/queue">
-    <span class="kpi-head"><span class="kpi-icon tone-emerald" aria-hidden="true">{{ ui.icon("phone") }}</span><span class="kpi-label">Ready to call</span></span>
-    <b class="kpi-value">{{ "{:,}".format(d.ready) }}</b>
-    {% if d.briefings_recent %}<span class="kpi-note up">{{ ui.icon("arrow-up-right") }}{{ d.briefings_recent }} briefing{{ "s" if d.briefings_recent != 1 }} {{ when }}</span>
-    {% else %}<span class="kpi-note">Briefings written</span>{% endif %}
-  </a>
-  {% set cw = d.calls_recent %}{% set calls_n = cw.values()|sum %}
-  <a class="kpi tone-peridot"{{ help_tip("dashboard.kpi_calls") }} href="/reports">
-    <span class="kpi-head"><span class="kpi-icon tone-peridot" aria-hidden="true">{{ ui.icon("check-circle") }}</span><span class="kpi-label">Calls {{ when }}</span></span>
-    <b class="kpi-value">{{ calls_n }}</b>
-    <span class="kpi-note">{% if calls_n %}{{ cw.get("reached", 0) + cw.get("meeting", 0) }} spoke with them<span class="sep">, </span>{{ cw.get("meeting", 0) }} meeting{{ "s" if cw.get("meeting", 0) != 1 }}{% else %}Log outcomes on the call screen{% endif %}</span>
-  </a>
-  <a class="kpi tone-sapphire"{{ help_tip("dashboard.kpi_waiting") }} href="/review/websites">
-    <span class="kpi-head"><span class="kpi-icon tone-sapphire" aria-hidden="true">{{ ui.icon("inbox") }}</span><span class="kpi-label">Waiting on you</span></span>
-    <b class="kpi-value">{{ d.waiting }}</b>
-    <span class="kpi-note">{{ "Websites and profiles to check" if d.waiting else "All websites and profiles decided" }}</span>
-  </a>
-  <div class="kpi tone-topaz"{{ help_tip("dashboard.kpi_spend") }}>
-    <span class="kpi-head"><span class="kpi-icon tone-topaz" aria-hidden="true">{{ ui.icon("chart") }}</span><span class="kpi-label">Spent this month</span></span>
-    <b class="kpi-value">{{ (d.spent)|inr(2) }}</b>
-    {% if d.budget > 0 %}
-    <span class="meter {{ 'warning' if d.budget_pct >= 80 }}" role="img" aria-label="{{ '%.1f'|format(d.budget_pct) }}% of the budget used"><i style="width: {{ [d.budget_pct, 100]|min|round(1) }}%"></i></span>
-    <span class="kpi-note">of {{ (d.budget)|inr(0) }} budget{% if d.customers %}<span class="sep">, </span>{{ (d.spent / d.customers)|inr(2) }} per customer{% endif %}</span>
-    {% else %}<span class="kpi-note">No monthly budget set</span>{% endif %}
-  </div>
+  {# Type it or drop a picture of it (D121): either way the company's report page opens. #}
+  <form class="dash-search" method="post" action="/find" enctype="multipart/form-data" data-find data-busy="Finding them…">
+    {{ ui.csrf() }}
+    {% if error %}<div class="dash-error">{{ ui.notice(error, "error") }}</div>{% endif %}
+    <label class="visually-hidden" for="dash-q">Company name, website or social profile URL</label>
+    <div class="dash-search-box"{{ help_tip("dashboard.search") }}>
+      {{ ui.icon("search") }}
+      <input id="dash-q" name="q" maxlength="500" autocomplete="off" spellcheck="false" value="{{ q or '' }}" placeholder="Company name, website or social profile URL" data-find-text>
+    </div>
+    <button class="btn gold large">{{ ui.icon("sparkles") }}Find company</button>
+    <label class="dash-drop"{{ help_tip("dashboard.drop") }} data-find-zone>
+      <span class="drop-icon" aria-hidden="true">{{ ui.icon("image") }}</span>
+      <span><b>Drop an image with the company's name</b><span class="u-block">A business card, shop sign, website or Instagram screenshot. Click to choose one, or paste it with Ctrl+V.</span></span>
+      <input type="file" name="image" accept="image/*" class="visually-hidden" data-find-image>
+    </label>
+    <div class="dash-shot" data-find-preview hidden>
+      <img alt="" data-find-img>
+      <span class="grow"><b data-find-name>Image</b><span class="u-block">Read by AI to find the company, then dropped. Never stored.</span></span>
+      <button type="button" class="btn small secondary" data-find-clear>{{ ui.icon("x") }}Remove</button>
+    </div>
+    <p class="dash-note" role="alert" data-find-note hidden></p>
+  </form>
+  <p class="dash-hint">The company's report opens right away. A company you don't have yet is researched, and its report fills in by itself.</p>
 </section>
-</div>
+
 {% if gs %}{% include "_getting_started.html" %}{% endif %}
-{% if insights %}
-<section class="insights"{{ help_tip("dashboard.insights") }} aria-label="Worth a look">
-  {% for i in insights %}
-  <article class="insight" data-insight="{{ i.key }}">
-    <div class="grow"><h2>{{ i.title }}</h2><p>{{ i.text }}</p></div>
-    {% if i.href != "/queue" %}<a class="btn small secondary" href="{{ i.href }}">{{ i.action }}</a>{% endif %}
-    <button type="button" class="iconbtn js-only" data-insight-dismiss aria-label="Dismiss: {{ i.title|lower }}">{{ ui.icon("x") }}</button>
-  </article>
-  {% endfor %}
+
+<section class="kpis dash-kpis" aria-label="Research figures">
+  <a class="kpi tone-sapphire"{{ help_tip("dashboard.kpi_researched") }} href="/research/recent">
+    <span class="kpi-head"><span class="kpi-icon tone-sapphire" aria-hidden="true">{{ ui.icon("building") }}</span><span class="kpi-label">Total companies researched</span></span>
+    <b class="kpi-value">{{ "{:,}".format(d.researched) }}</b>
+    <span class="kpi-note">Every company research has started on</span>
+  </a>
+  <a class="kpi tone-emerald"{{ help_tip("dashboard.kpi_succeeded") }} href="/customers?show=reports">
+    <span class="kpi-head"><span class="kpi-icon tone-emerald" aria-hidden="true">{{ ui.icon("check-circle") }}</span><span class="kpi-label">Successfully researched</span></span>
+    <b class="kpi-value">{{ "{:,}".format(d.succeeded) }}</b>
+    <span class="kpi-note">With a sales brief ready</span>
+  </a>
+  <a class="kpi tone-aqua"{{ help_tip("dashboard.kpi_pending") }} href="/customers?show=pending">
+    <span class="kpi-head"><span class="kpi-icon tone-aqua" aria-hidden="true">{{ ui.icon("clock") }}</span><span class="kpi-label">Pending research</span></span>
+    <b class="kpi-value">{{ "{:,}".format(d.pending) }}</b>
+    <span class="kpi-note">{{ "Queued or being researched now" if d.pending else "Nothing waiting" }}</span>
+  </a>
+  <a class="kpi tone-ruby"{{ help_tip("dashboard.kpi_failed") }} href="/customers?show=failed">
+    <span class="kpi-head"><span class="kpi-icon tone-ruby" aria-hidden="true">{{ ui.icon("alert") }}</span><span class="kpi-label">Failed research jobs</span></span>
+    <b class="kpi-value">{{ "{:,}".format(d.failed) }}</b>
+    <span class="kpi-note">{{ "Open them to try again" if d.failed else "No failures" }}</span>
+  </a>
 </section>
-{% endif %}
 
-
-{% if d.latest %}{% set l = d.latest %}
-{% set w = d.websites %}{% set wt = (w.values()|sum) or 1 %}
-<section class="card dash-overview" aria-labelledby="overview-title"
-         {% if l.running %}data-progress-url="/batches/{{ l.batch.id }}/progress" data-finished="{{ l.ready + l.review + l.other }}"{% endif %}>
-  <div class="dash-card-head">
-    <h2 class="subtitle" id="overview-title"{{ help_tip("dashboard.overview") }}><span class="head-tile tone-sapphire" aria-hidden="true">{{ ui.icon("pulse") }}</span>Research overview</h2>
-    <a class="small" href="/batches/{{ l.batch.id }}">Latest list: {{ l.batch.file_name }}<span class="sep">, </span>uploaded {{ ui.when(l.batch.created_at, time=false) }}</a>
-  </div>
-  <div class="dash-overview-grid">
-    <div{{ help_tip("dashboard.overview_briefings") }}>
-      <span class="kpi-label">Briefings</span>
-      <p class="dash-figure"><span data-count="ready">{{ l.ready }}</span> <small>of {{ l.total }}</small></p>
-      <div class="stack-bar" data-progress-bar role="progressbar" aria-label="Briefings ready" aria-valuemin="0" aria-valuemax="{{ l.total }}" aria-valuenow="{{ l.ready }}">
-        <span class="ready" data-seg="ready" style="width: {{ (100 * l.ready / (l.total or 1))|round(1) }}%"></span><span class="review" data-seg="review" style="width: {{ (100 * l.review / (l.total or 1))|round(1) }}%"></span>
-      </div>
-      <p class="legend"><span><i class="u-bg-success"></i>Ready</span>{% if l.review %}<span><i class="u-bg-warning"></i><span data-count="review">{{ l.review }}</span> to review</span>{% endif %}{% if l.running %}<span>{{ l.running }} still running</span>{% endif %}</p>
-    </div>
-    <div{{ help_tip("dashboard.overview_websites") }}>
-      <span class="kpi-label">Websites</span>
-      <p class="dash-figure">{{ w.get("confirmed", 0) }} <small>confirmed</small></p>
-      <div class="stack-bar" aria-hidden="true">
-        <span class="u-bg-accent" style="width: {{ (100 * w.get('confirmed', 0) / wt)|round(1) }}%"></span><span class="u-bg-border" style="width: {{ (100 * w.get('missing', 0) / wt)|round(1) }}%"></span><span class="u-bg-ink-4" style="width: {{ (100 * w.get('rejected', 0) / wt)|round(1) }}%"></span>
-      </div>
-      <p class="legend"><span><i class="u-bg-accent"></i>{{ w.get("confirmed", 0) }} confirmed</span><span><i class="u-bg-border"></i>{{ w.get("missing", 0) }} not found</span>{% if w.get("rejected") %}<span><i class="u-bg-ink-4"></i>{{ w.get("rejected") }} rejected</span>{% endif %}{% if w.get("review") %}<span>{{ w.get("review") }} to check</span>{% endif %}</p>
-    </div>
-    <div{{ help_tip("dashboard.overview_profiles") }}>
-      <span class="kpi-label">Social profiles read</span>
-      <p class="dash-figure">{{ d.profiles }} <small>profiles<span class="sep">, </span>{{ "{:,}".format(d.posts) }} posts</small></p>
-      <p class="small muted u-m-0">Accepted business profiles on Instagram, YouTube and the other platforms feed each briefing.</p>
-    </div>
-  </div>
+{% macro bars(title, id, tip, icon_name, tone, rows, note) %}
+<section class="card dash-panel tone-{{ tone }}" aria-labelledby="{{ id }}">
+  <div class="dash-card-head"><h2 class="subtitle" id="{{ id }}"{{ help_tip(tip) }}><span class="head-tile" aria-hidden="true">{{ ui.icon(icon_name) }}</span>{{ title }}</h2></div>
+  <ul class="bar-list">
+    {% for r in rows %}
+    <li title="{{ r.label }}: {{ r.count }} {{ 'company' if r.count == 1 else 'companies' }}"><span class="bar-label">{{ r.label }}</span><span class="bar-track" aria-hidden="true"><span class="bar-fill gem-{{ r.gem }}" style="width: {{ '%.1f'|format(r.pct) }}%"></span></span><b class="bar-n">{{ "{:,}".format(r.count) }}</b></li>
+    {% endfor %}
+  </ul>
+  <p class="tiny muted u-m-0">{{ note }}</p>
 </section>
-{% endif %}
-
-<div class="dash-grid">
-  <figure class="card dash-chart" aria-labelledby="fit-title">
-    <div class="dash-card-head"><h2 class="subtitle" id="fit-title"{{ help_tip("dashboard.fit_chart") }}><span class="head-tile tone-sapphire" aria-hidden="true">{{ ui.icon("gem") }}</span>Fit scores</h2><span class="small muted">{{ d.strong }} strong prospect{{ "s" if d.strong != 1 }} (60+)</span></div>
-    {{ charts.bars(d.fit, "Customers by fit score") }}
-    <p class="legend"><span><i class="u-bg-accent"></i>Customers</span><span><i class="u-bg-success"></i>Strong fit (60+)</span></p>
-  </figure>
-  <figure class="card dash-chart" aria-labelledby="spend-title">
-    <div class="dash-card-head"><h2 class="subtitle" id="spend-title"{{ help_tip("dashboard.spend_chart") }}><span class="head-tile tone-topaz" aria-hidden="true">{{ ui.icon("chart") }}</span>Research spend per day</h2><span class="small muted">All AI and search spend<span class="sep">, </span>last {{ d.spend.rows|length }} days<span class="sep">, </span>{{ (d.spend_total)|inr(2) }}</span></div>
-    {{ charts.line(d.spend, "Research spend per day") }}
-    <p class="legend"><span><i class="u-bg-accent"></i>AI and searches, ₹</span>{% if auth.role == "admin" %}<a href="/admin/costs">Costs and failures</a>{% endif %}</p>
-  </figure>
-</div>
-
-<div class="dash-grid">
-  <section class="card" aria-labelledby="tasks-title">
-    <div class="dash-card-head"><h2 class="subtitle" id="tasks-title"{{ help_tip("dashboard.tasks") }}><span class="head-tile tone-emerald" aria-hidden="true">{{ ui.icon("check-circle") }}</span>Pending tasks</h2><span class="small muted">{% set todo = d.tasks|selectattr("tone", "in", ["todo", "running"])|list %}{{ "Nothing urgent" if not todo else todo|length ~ " to do" }}</span></div>
-    <ul class="tasks">
-      {# What needs doing first, what is done last (D97). #}
-      {% set open_tasks = (d.tasks|selectattr("tone", "in", ["running", "todo"])|list) + (d.tasks|selectattr("tone", "equalto", "optional")|list) %}
-      {% set done_tasks = d.tasks|selectattr("tone", "equalto", "done")|list %}
-      {% if not open_tasks %}<li class="all-clear">{{ ui.icon("check-circle") }}<span class="task-text"><b>All clear</b><span class="small muted">Nothing needs you right now.</span></span></li>{% endif %}
-      {% for t in open_tasks %}
-      <li>
-        {% set pill = {"done": ("Done", "green"), "todo": ("To do", "orange"), "running": ("Running", "blue live"), "optional": ("Optional", "")}[t.tone] %}
-        {{ ui.badge(pill[0], pill[1]) }}
-        <span class="task-text"><b>{{ t.label }}</b><span class="small muted">{{ t.detail }}</span></span>
-        {% if t.href %}<a class="task-count" href="{{ t.href }}">{{ t.count }}{{ ui.icon("chevron-right") }}</a>{% else %}<span class="task-count muted">{{ t.count }}</span>{% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-    {% if done_tasks %}
-    <details class="disclosure u-mt-3"><summary class="small muted">{{ ui.icon("chevron-right") }}Show finished ({{ done_tasks|length }})</summary>
-      <ul class="tasks disclosure-body">{% for t in done_tasks %}<li>{{ ui.badge("Done", "green") }}<span class="task-text"><b>{{ t.label }}</b><span class="small muted">{{ t.detail }}</span></span><span class="task-count muted">{{ t.count }}</span></li>{% endfor %}</ul>
-    </details>
-    {% endif %}
-  </section>
-  <section class="card" aria-labelledby="activity-title">
-    <div class="dash-card-head"><h2 class="subtitle" id="activity-title"{{ help_tip("dashboard.activity") }}><span class="head-tile tone-peridot" aria-hidden="true">{{ ui.icon("refresh") }}</span>Recent activity</h2></div>
-    {% if d.activity %}
-    <ol class="activity">
-      {% for a in d.activity %}
-      <li class="{{ a.tone }}"><span class="activity-dot" aria-hidden="true"></span><span><span>{{ a.text }}</span><span class="small muted">{{ ui.when(a.at) }}</span></span></li>
+{% endmacro %}
+{% if d.prospects %}
+<div class="dash-duo">
+  <section class="card dash-panel tone-ruby" aria-labelledby="prospects-title">
+    <div class="dash-card-head"><h2 class="subtitle" id="prospects-title"{{ help_tip("dashboard.prospects") }}><span class="head-tile" aria-hidden="true">{{ ui.icon("sparkles") }}</span>Call these first</h2>
+      <a class="textlink small" href="/customers?show=reports">All briefs{{ ui.icon("chevron-right") }}</a></div>
+    <ol class="prospects">
+      {% for p in d.prospects %}
+      <li><span class="mono-gem gem-{{ p.gem }}" aria-hidden="true">{{ p.company[:1]|upper }}</span>
+        <span class="ra-main"><a class="ra-name" href="/customers/{{ p.customer_id }}/report">{{ p.company|name_case }}</a>{% if p.place %}<span class="tiny muted">{{ p.place }}</span>{% endif %}</span>
+        <span class="prospect-score"><b>{{ p.score }}</b><span class="tiny muted">fit</span></span></li>
       {% endfor %}
     </ol>
-    {% else %}<p class="small muted">Uploads, decisions and refreshed briefings appear here.</p>{% endif %}
+  </section>
+  <section class="card dash-panel tone-sapphire" aria-labelledby="fit-title">
+    <div class="dash-card-head"><h2 class="subtitle" id="fit-title"{{ help_tip("dashboard.fit") }}><span class="head-tile" aria-hidden="true">{{ ui.icon("gem") }}</span>Fit strength</h2></div>
+    <div class="fit-ring-wrap">
+      <svg class="fit-ring" viewBox="0 0 120 120" role="img" aria-label="{{ d.strong }} of {{ d.scored }} companies are a strong fit">
+        {% for s in d.fit if s.count %}<circle class="band-{{ d.fit.index(s) }}" cx="60" cy="60" r="48" pathLength="100" stroke-dasharray="{{ '%.2f'|format([s.pct - 1, 0.5]|max) }} 100" stroke-dashoffset="{{ '%.2f'|format(-s.start) }}"><title>{{ s.label }}: {{ s.count }}</title></circle>{% endfor %}
+        <text class="ring-n" x="60" y="62">{{ d.strong }}</text><text class="ring-t" x="60" y="78">strong</text>
+      </svg>
+      <ul class="fit-legend">{% for s in d.fit %}<li><i class="band-{{ loop.index0 }}" aria-hidden="true"></i><span>{{ s.label }}</span><b>{{ s.count }}</b></li>{% endfor %}</ul>
+    </div>
   </section>
 </div>
+{% endif %}
+{% if d.kinds or d.products %}
+<div class="dash-duo even">
+  {% if d.kinds %}{{ bars("Types of business", "kinds-title", "dashboard.kinds", "building", "emerald", d.kinds, "Companies by type. One company can be several.") }}{% endif %}
+  {% if d.products %}{{ bars("What they sell", "products-title", "dashboard.products", "gem", "amethyst", d.products, "Companies selling each. One company can sell several.") }}{% endif %}
+</div>
+{% endif %}
+
+<section class="card dash-activity dash-panel tone-aqua" aria-labelledby="activity-title">
+  <div class="dash-card-head">
+    <h2 class="subtitle" id="activity-title"{{ help_tip("dashboard.activity") }}><span class="head-tile" aria-hidden="true">{{ ui.icon("clock") }}</span>Recent research activity</h2>
+    <a class="textlink small" href="/research/recent">All research{{ ui.icon("chevron-right") }}</a>
+  </div>
+  {% if d.activity %}
+  <ol class="ra-list">
+    {% for a in d.activity %}
+    <li class="ra-row">
+      <span class="mono-gem gem-{{ a.gem }}" aria-hidden="true">{{ a.company[:1]|upper }}</span>
+      <span class="ra-main">
+        <a class="ra-name" href="/customers/{{ a.customer_id }}/report">{{ a.company|name_case }}</a>
+        <span class="tiny muted">{% if a.who %}Requested by: {{ a.who }}{% else %}{{ h.run_words(a.status) }}{% endif %}</span>
+      </span>
+      {{ h.status_badge(a.status) }}
+      <span class="ra-when tiny muted">{{ ui.when(a.at) }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  {{ ui.empty("sparkles", "No research yet", "Search for a company above to research it. Each pass and what it found appears here.", compact=true) }}
+  {% endif %}
+</section>
 {% endblock %}

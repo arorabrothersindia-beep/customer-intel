@@ -16,8 +16,9 @@ from app.web import (
     routes_api,
     routes_assistant,
     routes_auth,
-    routes_batches,
     routes_customers,
+    routes_find,
+    routes_history,
     routes_ops,
     routes_pipeline,
     routes_privacy,
@@ -38,7 +39,9 @@ _SECURITY_HEADERS = {
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy": (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        "form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; "
+        # Luke's best-post embeds (D118): Instagram's and YouTube's own players, nothing else.
+        "frame-src https://www.instagram.com https://www.youtube-nocookie.com"
     ),
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     "Cross-Origin-Opener-Policy": "same-origin",
@@ -136,10 +139,11 @@ def create_app() -> FastAPI:
 
     app.include_router(routes_auth.router, include_in_schema=False)
     app.include_router(routes_admin.router, include_in_schema=False)
-    app.include_router(routes_batches.router, include_in_schema=False)
     app.include_router(routes_customers.router, include_in_schema=False)
+    app.include_router(routes_find.router, include_in_schema=False)
     app.include_router(routes_research.router, include_in_schema=False)
     app.include_router(routes_reports.router, include_in_schema=False)
+    app.include_router(routes_history.router, include_in_schema=False)
     app.include_router(routes_privacy.router, include_in_schema=False)
     app.include_router(routes_ops.router, include_in_schema=False)
     app.include_router(routes_api.router, include_in_schema=False)

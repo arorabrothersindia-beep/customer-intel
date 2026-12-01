@@ -1,10 +1,17 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
+{% import "_history.html" as h with context %}
 {% from "_call_plan.html" import call_plan %}
 {% from "_prep.html" import prep_card with context %}
-{% block title %}{{ (v.customer.company_name or "Customer")|name_case }} · Briefing{% endblock %}
-{% block crumbs %}{{ ui.crumbs(([("/batches", "Lists"), ("/batches/" ~ batch.id, batch.file_name)] if batch else [("/customers", "Customers")]) + [(none, (v.customer.company_name or "Customer")|name_case)]) }}{% endblock %}
+{% from "_five_blocks.html" import five_blocks with context %}
+{% block title %}{{ (v.customer.company_name or "Customer")|name_case }} · Company profile{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/customers", "All Companies"), (none, (v.customer.company_name or "Customer")|name_case)]) }}{% endblock %}
 {% macro refs(numbers) %}{% for n in numbers %}<a class="src" href="#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
+{# A section heading with a Copy button for what follows it (the copied text is the element `copy_id`). #}
+{% macro section_head(id, title, tip, copy_id=none) %}
+<div class="section-head brief-head"><h2 id="{{ id }}" class="title"{{ help_tip(tip) }}>{{ title }}</h2>
+  {% if copy_id %}<button type="button" class="btn small quiet js-only"{{ help_tip("report.copy_section") }} data-copy="{{ copy_id }}">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy</span><span class="visually-hidden"> {{ title|lower }}</span></button>{% endif %}</div>
+{% endmacro %}
 {% macro glance_card() %}{% set c = v.customer %}
 <section class="card profile-card" aria-labelledby="glance-card-title">
   <details open>
@@ -23,7 +30,6 @@
       {% if trade.stores %}<div><dt>{{ ui.icon("building") }}Stores</dt><dd>{{ trade.stores }}</dd></div>{% endif %}
       {% if trade.price_tier %}<div><dt>{{ ui.icon("target") }}Price</dt><dd>{{ {"budget": "Budget", "mid": "Mid-range", "luxury": "Luxury"}[trade.price_tier] }}</dd></div>{% endif %}
       <div{{ help_tip("report.with_us") }}><dt>{{ ui.icon("box") }}With us</dt><dd>{% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false), "green") }}{% elif c.segment %}No order yet{% else %}<span class="muted">Not in your records</span>{% endif %}{% if c.segment %}<span class="tiny muted u-block u-mt-1">{{ c.segment }}</span>{% endif %}</dd></div>
-      {% if v.accounts %}<div><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in v.accounts %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}
     </dl>
   </details>
 </section>
@@ -31,27 +37,31 @@
 
 {% block content %}
 {% set c = v.customer %}
+{% set staff = auth.role == "admin" %}
+{% set name = (c.company_name or "Customer")|name_case %}
 {% set parts = ((c.priority_parts or {}).get("parts") or [])|sort(attribute="points", reverse=true) %}
+{% set social_icons = {"instagram": "instagram", "facebook": "facebook", "linkedin": "linkedin", "youtube": "youtube", "x": "x-social", "twitter": "x-social"} %}
 {% if request.query_params.get("thanks") %}<div id="feedback">{{ ui.notice("Thanks, your feedback was saved.", "success") }}</div>{% endif %}
 
 <div class="briefing">
   {% if around.total > 1 %}
-  <aside class="card rail briefing-rail"{{ help_tip("report.rail") }} aria-label="Other briefings in this list">
-    <p class="rail-title">{{ batch.file_name if batch else "List" }}<span class="sep">, </span>{{ around.total }} ready</p>
+  <aside class="card rail briefing-rail"{{ help_tip("report.rail") }} aria-label="Other briefings">
+    <p class="rail-title">Briefings<span class="sep">, </span>{{ around.total }} ready</p>
     {% for r in around.rail %}
     <a href="/customers/{{ r.id }}/report" {% if r.id == c.id %}aria-current="page"{% endif %}>
       {% if r.priority_score is not none %}<span title="Fit {{ r.priority_score }} of 100">{{ ui.gem(r.priority_score, "sm") }}</span>{% else %}<span class="n"></span>{% endif %}
       <span class="who"><b>{{ (r.company_name or "(no company name)")|name_case }}</b><span>{{ place(r) or "Location unknown" }}</span></span>
     </a>
     {% endfor %}
-    {% if batch %}<a class="small u-justify-center u-text-blue"{{ help_tip("report.whole_queue") }} href="/queue?list={{ batch.id }}">Whole queue</a>{% endif %}
   </aside>
   {% endif %}
 
   <div class="briefing-main">
-    <header class="card briefing-head">
+    {# The company header (D117): who they are, where to find them, how fresh the research is,
+       and what to do next. #}
+    <header class="card briefing-head co-head">
       <div class="head-line">
-        <p class="crumbs">{% if batch %}<a href="/batches/{{ c.batch_id }}#customers">{{ batch.file_name }}</a>{% else %}List{% endif %}{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }}{% endif %}</p>
+        <p class="crumbs"><a href="/customers">All Companies</a>{% if around.total %}<span class="sep">, </span>{{ around.position }} of {{ around.total }}{% endif %}</p>
         {% if around and (around.previous or around.next) %}
         <span class="step-links">
           {% if around.previous %}<a class="iconbtn" href="/customers/{{ around.previous }}/report" aria-label="Previous briefing" title="Previous briefing">{{ ui.icon("chevron-left") }}</a>{% endif %}
@@ -59,38 +69,59 @@
         </span>
         {% endif %}
       </div>
-      <div class="briefing-title">
-        <div class="u-minw-0">
+      <div class="co-id">
+        <span class="co-logo{{ ' has-img' if logo }}">
+          {% if logo %}<img src="{{ logo }}" alt="{{ name }} logo" width="64" height="64">
+          {% else %}{% set words = (c.company_name or "?").replace("&", " ").replace(".", " ").split() %}<span aria-hidden="true">{{ (words[0][:1] ~ (words[1][:1] if words|length > 1 else ""))|upper }}</span>{% endif %}
+        </span>
+        <div class="co-title">
           <div class="title-row">
-            <h1>{{ (c.company_name or "Customer")|name_case }}</h1>
+            <h1>{{ name }}</h1>
+            {% if run_status %}<span{{ help_tip("report.research_status") }}>{{ h.status_badge(run_status) }}</span>{% endif %}
             {% if c.priority_score is not none %}<span class="badge blue"{{ help_tip("report.fit") }}>Fit {{ c.priority_score }}</span>{% endif %}
             {% if c.last_sale_on %}{{ ui.badge("Last ordered " ~ ui.when(c.last_sale_on, time=false)) }}{% elif c.segment %}{{ ui.badge("No order with us yet") }}{% endif %}
           </div>
-          <p class="meta">
-            {% if c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ c.resolved_website.replace("https://", "").replace("http://", "").rstrip("/") }}</a><span class="sep">, </span>{% endif %}
-            {{ place(c) or "Location unknown" }}{% if c.segment %}<span class="sep">, </span>{{ c.segment }}{% endif %}
+          {% set category = trade.kinds|join(", ") if trade.kinds else (trade.google.category if trade.google and trade.google.category else "") %}
+          <p class="co-meta">
+            <span{{ help_tip("report.category") }}>{{ ui.icon("gem") }}{{ category or "Business type not found" }}</span>
+            <span>{{ ui.icon("pin") }}{{ place(c) or "Location unknown" }}</span>
+            {% if trade.site %}<a href="{{ trade.site }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("globe") }}<span>{{ trade.site.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</span></a>
+            {% elif c.resolved_website %}<a href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("globe") }}<span>{{ c.resolved_website.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</span></a>{% endif %}
           </p>
+          <div class="co-foot">
+            {% if v.accounts %}
+            <ul class="co-socials" aria-label="Social profiles">
+              {% for a in v.accounts %}<li><a class="social-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow" title="{{ platform_name(a.platform) }}: {{ a.handle }}">{{ ui.icon(social_icons.get(a.platform, "link"), platform_name(a.platform) ~ ": " ~ a.handle) }}</a></li>{% endfor %}
+            </ul>
+            {% endif %}
+            <span class="co-fresh"{{ help_tip("report.last_researched") }}>{{ ui.icon("clock") }}{% if researched_at %}Last researched {{ ui.when(researched_at) }}{% else %}Not researched yet{% endif %}</span>
+          </div>
         </div>
-        <div class="actions">
-          {% if v.opener or v.talking_points %}<button type="button" class="btn quiet js-only"{{ help_tip("report.copy_pitch") }} data-copy="pitch-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy call plan</span></button>{% endif %}
-          <form class="inline" method="post" action="/assistant/customer/{{ c.id }}">{{ ui.csrf() }}<button class="btn quiet"{{ help_tip("report.ask") }}>{{ ui.icon("message") }}Ask Culet</button></form>
-          <details class="menu">
-            <summary class="btn quiet"{{ help_tip("report.download") }}>{{ ui.icon("download") }}Download</summary>
-            <div class="menu-panel">
-              {% set vq = ("?version=" ~ v.report.version) if v.report.version != latest_version else "" %}
-              <a href="/customers/{{ c.id }}/report.pdf{{ vq }}">{{ ui.icon("doc") }}PDF</a>
-              <a href="/customers/{{ c.id }}/report.docx{{ vq }}">{{ ui.icon("doc") }}Word document</a>
-              {% if auth.role == "admin" %}<hr><a href="#privacy">{{ ui.icon("shield") }}Privacy and data requests</a>{% endif %}
-            </div>
-          </details>
-          {% if not c.suppressed %}<a class="btn accent"{{ help_tip("report.start_call") }} href="/customers/{{ c.id }}/brief">{{ ui.icon("phone") }}Start call</a>{% endif %}
-        </div>
+      </div>
+      <div class="co-actions">
+        {% if staff %}
+        <form class="inline" method="post" action="/customers/{{ c.id }}/fetch-latest">{{ ui.csrf() }}<button class="btn"{{ help_tip("report.fetch_latest") }}{% if busy %} disabled{% endif %}>{{ ui.icon("refresh") }}{{ "Research running" if busy else "Fetch Latest Details" }}</button></form>
+        <form class="inline" method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button class="btn secondary"{{ help_tip("report.rewrite") }}{% if busy %} disabled{% endif %}>{{ ui.icon("sparkles") }}Regenerate Sales Brief</button></form>
+        {% endif %}
+        {% if v.opener or v.talking_points %}<button type="button" class="btn secondary js-only"{{ help_tip("report.copy_pitch") }} data-copy="pitch-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy Sales Brief</span></button>{% endif %}
+        <a class="btn quiet"{{ help_tip("report.view_history") }} href="#history">{{ ui.icon("history") }}View Previous Research</a>
+        {% if not c.suppressed %}<a class="btn quiet"{{ help_tip("report.add_note") }} href="#log-call">{{ ui.icon("note") }}Add Sales Note</a>{% endif %}
+        <form class="inline" method="post" action="/assistant/customer/{{ c.id }}">{{ ui.csrf() }}<button class="btn quiet"{{ help_tip("report.ask") }}>{{ ui.icon("message") }}Ask Culet</button></form>
+        <details class="menu">
+          <summary class="btn quiet"{{ help_tip("report.download") }}>{{ ui.icon("download") }}Download</summary>
+          <div class="menu-panel">
+            {% set vq = ("?version=" ~ v.report.version) if v.report.version != latest_version else "" %}
+            <a href="/customers/{{ c.id }}/report.pdf{{ vq }}">{{ ui.icon("doc") }}PDF</a>
+            <a href="/customers/{{ c.id }}/report.docx{{ vq }}">{{ ui.icon("doc") }}Word document</a>
+            {% if auth.role == "admin" %}<hr><a href="#privacy">{{ ui.icon("shield") }}Privacy and data requests</a>{% endif %}
+          </div>
+        </details>
       </div>
       {% if v.summary %}<p class="summary"{{ help_tip("report.summary") }}>{{ v.summary.text }}{{ refs(v.summary.refs) }}</p>
       {% else %}<p class="summary muted">Not enough verified facts for a summary yet.</p>{% endif %}
       {# Everything about versions, in one quiet line at the foot of the header. #}
       <div class="version-line">
-        <span>Version {{ v.report.version }}, written {{ v.report.created_at|ago }}<span class="sep">, </span>facts researched {{ v.run.created_at|ago }}</span>
+        <span>Sales brief: Version {{ v.report.version }}, written {{ v.report.created_at|ago }}<span class="sep">, </span>facts researched {{ v.run.created_at|ago }}</span>
         {% if versions|length > 1 %}
         <details class="menu version-menu"{{ help_tip("report.versions") }}>
           <summary class="textlink small">{{ versions|length }} versions{{ ui.icon("chevron-down") }}</summary>
@@ -116,9 +147,9 @@
     {% elif products_now and v.profile_version and products_now > v.profile_version %}
     <div class="notice info u-mt-4" role="status">{{ ui.icon("info") }}
       <div><p>Written with products version {{ v.profile_version }}; you now have version {{ products_now }}.</p>
-        {% if auth.role in ("admin", "lead") %}
+        {% if staff %}
         <form class="u-mt-2" method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button class="btn small secondary"{{ help_tip("report.rewrite") }}>{{ ui.icon("refresh") }}Rewrite with current products</button></form>
-        {% else %}<p class="small u-mt-1">Ask a sales lead to rewrite it.</p>{% endif %}</div>
+        {% else %}<p class="small u-mt-1">Ask a sales admin to rewrite it.</p>{% endif %}</div>
     </div>
     {% endif %}
 
@@ -142,7 +173,7 @@
           <dl class="glance-facts">
             {% if lt %}<div{{ help_tip("report.their_time") }}><dt>Their time</dt><dd><b class="num">{{ lt.clock }}</b> in {{ lt.place }}
               <span class="hours"><i class="open-dot{% if lt.open_now %} on{% endif %}" aria-hidden="true"></i>{% if lt.open_now %}Business hours{% elif lt.day_note %}{{ lt.day_note }} there{% else %}Outside business hours{% endif %}</span></dd></div>{% endif %}
-            <div{{ help_tip("report.last_call") }}><dt>Last call</dt><dd>{% if calls %}<a href="#calls">{{ outcomes[calls[0].outcome].label }}</a><span class="sep">, </span>{{ ui.when(calls[0].created_at, time=false) }}{% if calls[0].follow_up_on %}<span class="tiny muted u-block">Follow up {{ calls[0].follow_up_on|day }}</span>{% endif %}{% else %}Not called yet{% endif %}</dd></div>
+            <div{{ help_tip("report.last_call") }}><dt>Last sales note</dt><dd>{% if calls %}<a href="#calls">{{ outcomes[calls[0].outcome].label }}</a><span class="sep">, </span>{{ ui.when(calls[0].created_at, time=false) }}{% if calls[0].follow_up_on %}<span class="tiny muted u-block">Follow up {{ calls[0].follow_up_on|day }}</span>{% endif %}{% else %}Not called yet{% endif %}</dd></div>
             {% if v.opportunities %}{% set o = v.opportunities[0] %}<div{{ help_tip("report.offer_first") }}><dt>Offer first</dt><dd><a href="#opportunities">{{ o.title }}</a><span class="tiny muted u-block">{{ o.product_ref }}{% if o.product_name != o.title %}<span class="sep">, </span>{{ o.product_name }}{% endif %}</span></dd></div>{% endif %}
           </dl>
         </section>
@@ -178,186 +209,198 @@
 
       <div class="brief-body">
     {% set n_facts = v.claims_by_field.values()|map("length")|sum %}
-    <nav class="briefing-tabs" aria-label="Briefing sections" data-tabs>
-      <a id="tab-pitch"{{ help_tip("report.call_plan") }} href="#pitch">Call plan</a>
-      <a id="tab-calls" href="#calls">Calls{% if calls %} <span class="count">{{ calls|length }}</span>{% endif %}</a>
-      <a id="tab-potential"{{ help_tip("report.potential_tab") }} href="#potential">Potential{% if v.assessment %} <span class="count">{{ {"high": "High", "medium": "Med", "low": "Low"}[v.assessment.potential] }}</span>{% endif %}</a>
-      <a id="tab-opportunities" href="#opportunities">Products{% if v.opportunities %} <span class="count">{{ v.opportunities|length }}</span>{% endif %}</a>
-      <a id="tab-evidence"{{ help_tip("report.evidence_tab") }} href="#evidence">Evidence <span class="count">{{ n_facts }}</span></a>
-      {% if v.stats %}<a id="tab-activity" href="#activity">Social</a>{% endif %}
-      {% if v.gaps or v.issues %}<a id="tab-gaps"{{ help_tip("report.notes_tab") }} href="#gaps">Research notes <span class="count">{{ v.gaps|length + v.issues|length }}</span></a>{% endif %}
+    <nav class="briefing-tabs" aria-label="Company profile sections" data-tabs>
+      <a id="tab-overview"{{ help_tip("report.research_tab") }} href="#overview">Overview</a>
+      <a id="tab-brief"{{ help_tip("report.call_plan") }} href="#brief">AI Sales Brief</a>
+      <a id="tab-evidence"{{ help_tip("report.evidence_tab") }} href="#evidence">Website Intelligence <span class="count">{{ n_facts }}</span></a>
+      <a id="tab-social"{{ help_tip("report.social_tab") }} href="#social">Social Media{% if v.accounts %} <span class="count">{{ v.accounts|length }}</span>{% endif %}</a>
+      <a id="tab-history"{{ help_tip("report.history_tab") }} href="#history">Research History{% if passes %} <span class="count">{{ passes|length }}</span>{% endif %}</a>
+      <a id="tab-notes"{{ help_tip("report.notes_tab") }} href="#notes">Sales Notes{% if calls %} <span class="count">{{ calls|length }}</span>{% endif %}</a>
     </nav>
 
-    <section id="pitch" class="briefing-section tab-panel" aria-labelledby="pitch-title">
-      <h2 id="pitch-title" class="visually-hidden">Call plan</h2>
-      {% if prep %}{{ prep_card(prep, v, "") }}{% endif %}
-      {% if v.opener or v.talking_points %}
-      {% set plan = build_plan(v) %}
+    {# 1. Overview: the research output in Luke's five blocks. #}
+    <section id="overview" class="briefing-section tab-panel" aria-labelledby="overview-title">
+      <h2 id="overview-title" class="visually-hidden">Overview</h2>
+      {{ five_blocks(v, trade, prep) }}
+    </section>
+
+    {# 2. AI Sales Brief: how to prepare, the call plan, potential, products and
+       what to confirm, each section copyable on its own. #}
+    <section id="brief" class="briefing-section tab-panel" aria-labelledby="brief-title">
+      <h2 id="brief-title" class="visually-hidden">AI Sales Brief</h2>
+
+      {% if prep %}<div class="briefing-section">{{ prep_card(prep, v, "") }}</div>{% endif %}
+
+      <section id="pitch" class="briefing-section" aria-labelledby="pitch-title">
+        {{ section_head("pitch-title", "Call plan", "report.call_plan_head", "pitch-text" if (v.opener or v.talking_points) else none) }}
+        {% if v.opener or v.talking_points %}
+        {% set plan = build_plan(v) %}
 <pre hidden id="pitch-text">{{ plan_text(plan, c.company_name or "Customer")|greet(contact) }}</pre>
-      {% if not v.has_plan %}
-      <div class="notice info u-mb-4" role="status">{{ ui.icon("info") }}
-        <div><p>Written before the full call plan: gatekeeper, discovery and qualification questions, value proposition, advantages, close and follow-up come with the next research.</p>
-          {% if auth.role in ("admin", "lead") and v.report.version == latest_version %}
-          <form class="u-mt-2" method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button class="btn small secondary"{{ help_tip("report.add_plan") }}>{{ ui.icon("refresh") }}Add the full call plan now</button></form>
-          {% endif %}</div>
-      </div>
-      {% endif %}
-      {{ call_plan(plan, refs, "plan", contact) }}
-      {% else %}
-      {{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. Research notes say what is missing.") }}
-      {% endif %}
-    </section>
-
-    <section id="calls" class="briefing-section tab-panel" aria-labelledby="calls-title">
-      <div class="card">
-        <div class="row u-justify-between u-mb-2"><h2 class="title u-m-0" id="calls-title">Calls</h2><a class="textlink small"{{ help_tip("report.log_call") }} href="/customers/{{ c.id }}/brief#outcome">Log a call</a></div>
-        {% if calls %}
-        <ul class="call-history">
-          {% for call in calls %}
-          <li>
-            <div class="row u-justify-between u-gap-2">
-              <span>{{ ui.badge(outcomes[call.outcome].label, {"meeting": "green", "reached": "green", "not_interested": "red", "call_back": "blue"}.get(call.outcome, "")) }}</span>
-              <span class="tiny muted">{{ ui.when(call.created_at) }}</span>
-            </div>
-            <span class="tiny muted u-block u-mt-1">{{ callers.get(call.user_id, "Someone") }}{% if call.follow_up_on %}<span class="sep">, </span>follow up {{ call.follow_up_on|day }}{% endif %}</span>
-            {% if call.note %}<span class="note">{{ call.note }}</span>{% endif %}
-            {% if call.user_id == auth.user_id or auth.role == "admin" %}<form class="inline" method="post" action="/calls/{{ call.id }}/delete" data-confirm="Remove this call? Use it when it was logged by mistake.">{{ ui.csrf() }}<input type="hidden" name="next" value="/customers/{{ c.id }}/report#calls"><button class="textlink tiny u-mt-1"{{ help_tip("report.remove_call") }}>Remove</button></form>{% endif %}
-          </li>
-          {% endfor %}
-        </ul>
-        {% else %}<p class="small muted u-m-0">No calls logged yet.</p>{% endif %}
-      </div>
-    </section>
-
-    {% set A = v.assessment %}
-    <section id="potential" class="briefing-section tab-panel" aria-labelledby="potential-title">
-      <div class="section-head"><h2 id="potential-title" class="title"{{ help_tip("report.potential") }}>Business potential</h2></div>
-      {% if A %}
-      {% set tones = {"high": "green", "medium": "orange", "low": "", "unknown": ""} %}
-      {% set words = {"high": "High", "medium": "Medium", "low": "Low", "unknown": "Not known"} %}
-      <div class="potential-grid">
-        <div class="tile compact potential-rating">
-          <p class="tiny muted u-m-0">Overall potential</p>
-          <p class="u-m-0">{{ ui.badge(words[A.potential], tones[A.potential], "big") }}</p>
-          {% if A.potential_reason %}<p class="small u-mb-0">{{ A.potential_reason.text }}{{ refs(A.potential_reason.refs) }}</p>{% endif %}
+        {% if not v.has_plan %}
+        <div class="notice info u-mb-4" role="status">{{ ui.icon("info") }}
+          <div><p>Written before the full call plan: gatekeeper, discovery and qualification questions, value proposition, advantages, close and follow-up come with the next research.</p>
+            {% if staff and v.report.version == latest_version %}
+            <form class="u-mt-2" method="post" action="/customers/{{ c.id }}/regenerate">{{ ui.csrf() }}<button class="btn small secondary"{{ help_tip("report.add_plan") }}>{{ ui.icon("refresh") }}Add the full call plan now</button></form>
+            {% endif %}</div>
         </div>
-        <div class="tile compact potential-rating">
-          <p class="tiny muted u-m-0">Prospecting priority</p>
-          <p class="u-m-0">{{ ui.badge(words[A.priority], tones[A.priority], "big") }}</p>
-          {% if A.priority_reason %}<p class="small u-mb-0">{{ A.priority_reason.text }}{{ refs(A.priority_reason.refs) }}</p>{% endif %}
-        </div>
-        <div class="tile compact potential-rating">
-          <p class="tiny muted u-m-0">Purchasing capacity</p>
-          <p class="u-m-0">{{ ui.badge(words[A.capacity], tones[A.capacity], "big") }}</p>
-          {% if A.capacity_reason %}<p class="small u-mb-0">{{ A.capacity_reason.text }}{{ refs(A.capacity_reason.refs) }}</p>{% else %}<p class="small muted u-mb-0">Not available: nothing found shows their buying power.</p>{% endif %}
-        </div>
-        <div class="tile compact potential-rating">
-          <p class="tiny muted u-m-0">Repeat orders and partnership</p>
-          <p class="small u-m-0">Repeat orders {{ ui.badge(words[A.repeat_level or "unknown"], tones[A.repeat_level or "unknown"]) }}</p>
-          <p class="small u-m-0">Long-term partnership {{ ui.badge(words[A.partnership_level or "unknown"], tones[A.partnership_level or "unknown"]) }}</p>
-          <p class="tiny muted u-mb-0">See the findings below for the evidence.</p>
-        </div>
-      </div>
-
-      {% set E = trade.estimate %}
-      <div class="tile compact u-mt-4 estimate"{{ help_tip("report.estimate") }}>
-        <h3 class="subtitle u-mb-2">Revenue opportunity {{ ui.badge("Estimate", "orange") }}</h3>
-        {% if E and E.available %}
-        <dl class="estimate-rows">
-          {% if E.first_order %}<div><dt>First order</dt><dd>{{ E.currency }} {{ "{:,.0f}".format(E.first_order[0]) }} to {{ "{:,.0f}".format(E.first_order[1]) }}</dd></div>{% endif %}
-          {% if E.yearly %}<div><dt>Yearly</dt><dd>{{ E.currency }} {{ "{:,.0f}".format(E.yearly[0]) }} to {{ "{:,.0f}".format(E.yearly[1]) }}</dd></div>{% endif %}
-          {% if E.orders_a_year %}<div><dt>Orders a year</dt><dd>About {{ E.orders_a_year }}</dd></div>{% endif %}
-          <div><dt>Treated as</dt><dd>{{ E.customer_type }}</dd></div>
-        </dl>
-        <p class="tiny muted u-mb-0">Assumptions: {{ E.assumptions|join("; ") }}. Not a figure from the customer.</p>
+        {% endif %}
+        {{ call_plan(plan, refs, "plan", contact) }}
         {% else %}
-        <p class="small muted u-m-0">Not available. {{ E.reason if E else "" }}{% if auth and auth.role == "admin" %} <a href="/admin/settings#orders-title">Set typical order values</a>{% endif %}</p>
+        {{ ui.empty("message", "No pitch yet", "A pitch needs verified facts and a product profile. Website Intelligence says what is missing.") }}
         {% endif %}
-      </div>
+      </section>
 
-      {% if A.offers or A.immediate %}
-      <div class="grid-2 u-mt-4 u-items-start">
-        {% if A.offers %}
-        <div class="tile compact">
-          <h3 class="subtitle u-mb-2">What to offer</h3>
-          <ul class="small u-m-0 u-pl-5">{% for o in A.offers %}<li><b>{{ o.name }}</b> <span class="tiny muted">{{ o.ref }}</span>{% if o.reason %}: {{ o.reason.text }}{{ refs(o.reason.refs) }}{% endif %}</li>{% endfor %}</ul>
+      {% set A = v.assessment %}
+      <section id="potential" class="briefing-section" aria-labelledby="potential-title">
+        {{ section_head("potential-title", "Business potential", "report.potential", "copy-potential" if A else none) }}
+        <div id="copy-potential">
+        {% if A %}
+        {% set tones = {"high": "green", "medium": "orange", "low": "", "unknown": ""} %}
+        {% set words = {"high": "High", "medium": "Medium", "low": "Low", "unknown": "Not known"} %}
+        <div class="potential-grid">
+          <div class="tile compact potential-rating">
+            <p class="tiny muted u-m-0">Overall potential</p>
+            <p class="u-m-0">{{ ui.badge(words[A.potential], tones[A.potential], "big") }}</p>
+            {% if A.potential_reason %}<p class="small u-mb-0">{{ A.potential_reason.text }}{{ refs(A.potential_reason.refs) }}</p>{% endif %}
+          </div>
+          <div class="tile compact potential-rating">
+            <p class="tiny muted u-m-0">Prospecting priority</p>
+            <p class="u-m-0">{{ ui.badge(words[A.priority], tones[A.priority], "big") }}</p>
+            {% if A.priority_reason %}<p class="small u-mb-0">{{ A.priority_reason.text }}{{ refs(A.priority_reason.refs) }}</p>{% endif %}
+          </div>
+          <div class="tile compact potential-rating">
+            <p class="tiny muted u-m-0">Purchasing capacity</p>
+            <p class="u-m-0">{{ ui.badge(words[A.capacity], tones[A.capacity], "big") }}</p>
+            {% if A.capacity_reason %}<p class="small u-mb-0">{{ A.capacity_reason.text }}{{ refs(A.capacity_reason.refs) }}</p>{% else %}<p class="small muted u-mb-0">Not available: nothing found shows their buying power.</p>{% endif %}
+          </div>
+          <div class="tile compact potential-rating">
+            <p class="tiny muted u-m-0">Repeat orders and partnership</p>
+            <p class="small u-m-0">Repeat orders {{ ui.badge(words[A.repeat_level or "unknown"], tones[A.repeat_level or "unknown"]) }}</p>
+            <p class="small u-m-0">Long-term partnership {{ ui.badge(words[A.partnership_level or "unknown"], tones[A.partnership_level or "unknown"]) }}</p>
+            <p class="tiny muted u-mb-0">See the findings below for the evidence.</p>
+          </div>
         </div>
-        {% endif %}
-        {% if A.immediate %}
-        <div class="tile compact">
-          <h3 class="subtitle u-mb-2">Immediate opportunities</h3>
-          <ul class="small u-m-0 u-pl-5">{% for p in A.immediate %}<li>{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>
-        </div>
-        {% endif %}
-      </div>
-      {% endif %}
 
-      <div class="findings u-mt-4">
-        {% set status_words = {"found": ("Verified", "green"), "limited": ("Indicators only", "orange"), "not_available": ("Not available", "")} %}
-        {% for f in A.findings %}{% set sw = status_words.get(f.status, ("", "")) %}
-        <div class="finding">
-          <div class="finding-head"><b>{{ f.label }}</b>{{ ui.badge(sw[0], sw[1]) }}</div>
-          {% if f.points %}
-          <ul class="small u-m-0 u-pl-5">{% for p in f.points %}<li>{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>
-          {% else %}<p class="small muted u-m-0">Nothing in their website, posts or your records shows this.</p>{% endif %}
+        {% set E = trade.estimate %}
+        <div class="tile compact u-mt-4 estimate"{{ help_tip("report.estimate") }}>
+          <h3 class="subtitle u-mb-2">Revenue opportunity {{ ui.badge("Estimate", "orange") }}</h3>
+          {% if E and E.available %}
+          <dl class="estimate-rows">
+            {% if E.first_order %}<div><dt>First order</dt><dd>{{ E.currency }} {{ "{:,.0f}".format(E.first_order[0]) }} to {{ "{:,.0f}".format(E.first_order[1]) }}</dd></div>{% endif %}
+            {% if E.yearly %}<div><dt>Yearly</dt><dd>{{ E.currency }} {{ "{:,.0f}".format(E.yearly[0]) }} to {{ "{:,.0f}".format(E.yearly[1]) }}</dd></div>{% endif %}
+            {% if E.orders_a_year %}<div><dt>Orders a year</dt><dd>About {{ E.orders_a_year }}</dd></div>{% endif %}
+            <div><dt>Treated as</dt><dd>{{ E.customer_type }}</dd></div>
+          </dl>
+          <p class="tiny muted u-mb-0">Assumptions: {{ E.assumptions|join("; ") }}. Not a figure from the customer.</p>
+          {% else %}
+          <p class="small muted u-m-0">Not available. {{ E.reason if E else "" }}{% if auth and auth.role == "admin" %} <a href="/admin/settings#orders-title">Set typical order values</a>{% endif %}</p>
+          {% endif %}
         </div>
-        {% endfor %}
-      </div>
-      {% if A.notes %}<p class="tiny muted u-mt-3">{{ A.notes|join(". ") }}.</p>{% endif %}
-      {% else %}
-      {{ ui.empty("target", "Not assessed yet", "Business potential is written with the next refresh of this briefing.") }}
-      {% endif %}
+
+        {% if A.offers or A.immediate %}
+        <div class="grid-2 u-mt-4 u-items-start">
+          {% if A.offers %}
+          <div class="tile compact">
+            <h3 class="subtitle u-mb-2">What to offer</h3>
+            <ul class="small u-m-0 u-pl-5">{% for o in A.offers %}<li><b>{{ o.name }}</b> <span class="tiny muted">{{ o.ref }}</span>{% if o.reason %}: {{ o.reason.text }}{{ refs(o.reason.refs) }}{% endif %}</li>{% endfor %}</ul>
+          </div>
+          {% endif %}
+          {% if A.immediate %}
+          <div class="tile compact">
+            <h3 class="subtitle u-mb-2">Immediate opportunities</h3>
+            <ul class="small u-m-0 u-pl-5">{% for p in A.immediate %}<li>{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>
+          </div>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="findings u-mt-4">
+          {% set status_words = {"found": ("Verified", "green"), "limited": ("Indicators only", "orange"), "not_available": ("Not available", "")} %}
+          {% for f in A.findings %}{% set sw = status_words.get(f.status, ("", "")) %}
+          <div class="finding">
+            <div class="finding-head"><b>{{ f.label }}</b>{{ ui.badge(sw[0], sw[1]) }}</div>
+            {% if f.points %}
+            <ul class="small u-m-0 u-pl-5">{% for p in f.points %}<li>{{ p.text }}{{ refs(p.refs) }}</li>{% endfor %}</ul>
+            {% else %}<p class="small muted u-m-0">Nothing in their website, posts or your records shows this.</p>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% if A.notes %}<p class="tiny muted u-mt-3">{{ A.notes|join(". ") }}.</p>{% endif %}
+        {% else %}
+        {{ ui.empty("target", "Not assessed yet", "Business potential is written with the next refresh of this briefing.") }}
+        {% endif %}
+        </div>
+      </section>
+
+      <section id="opportunities" class="briefing-section" aria-labelledby="opp-title">
+        {{ section_head("opp-title", "Products to offer", "report.products", "copy-products" if (v.opportunities or trade.openings) else none) }}
+        <div id="copy-products">
+        {% set s = trade.social %}
+        {% if s and s.interest %}
+        <div class="openings-block">
+          <h3 class="subtitle"{{ help_tip("report.interest") }}>Interest signals</h3>
+          <ul class="openings interest">
+            {% for i in s.interest %}
+            <li>
+              <span class="interest-head"><b>{{ i.label }}</b>{{ ui.badge(i.level_label, {"strong": "green", "some": "orange", "none": ""}[i.level]) }}</span>
+              <span class="tiny muted">{{ i.facts }} checked fact{{ "s" if i.facts != 1 }}{% if s.posts_read %}<span class="sep">, </span>{{ i.posts }} of {{ s.posts_read }} recent posts{% endif %}</span>
+              {% if i.fact_quote %}<span class="tiny muted opening-quote">“{{ i.fact_quote|truncate(110, true, "…") }}”</span>{% endif %}
+              {% if i.fact_url or i.post_urls %}<span class="opening-src">{% if i.fact_url %}<a class="textlink small" href="{{ i.fact_url }}" target="_blank" rel="noopener noreferrer nofollow">Source</a>{% endif %}{% for u in i.post_urls[:2] %}<a class="textlink small" href="{{ u }}" target="_blank" rel="noopener noreferrer nofollow">Post {{ loop.index }}</a>{% endfor %}</span>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+        {% if trade.openings %}
+        <div class="openings-block">
+          <h3 class="subtitle"{{ help_tip("report.openings") }}>What their offer suggests</h3>
+          <ul class="openings">
+            {% for o in trade.openings %}
+            <li>
+              <b>{{ o.title }}</b>
+              <span class="small">{{ o.need }}</span>
+              {% if o.quote %}<span class="tiny muted opening-quote">“{{ o.quote|truncate(140, true, "…") }}”</span>{% endif %}
+              {% if o.url or o.inferred %}<span class="opening-src">{% if o.url %}<a class="textlink small" href="{{ o.url }}" target="_blank" rel="noopener noreferrer nofollow">Source</a>{% endif %}{% if o.inferred %}{{ ui.badge("Inferred", "orange") }}{% endif %}</span>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+        {% if v.opportunities %}
+        <div class="opps">
+          {% for o in v.opportunities %}
+          <article class="opp">
+            <span class="product">{{ o.product_ref }}<span class="sep">, </span>{{ o.product_name }}</span>
+            <h3>{{ o.title }}</h3>
+            <p>{{ o.rationale }}{{ refs(o.refs) }}</p>
+            {% if o.inferred %}<span>{{ ui.badge("Inferred", "orange") }}</span>{% endif %}
+          </article>
+          {% endfor %}
+        </div>
+        {% else %}
+        {{ ui.empty("box", "No products matched yet", "None could be backed by verified facts and matched to one of your products. Website Intelligence says why.") }}
+        {% endif %}
+        </div>
+      </section>
+
+      <section id="verify" class="briefing-section" aria-labelledby="verify-title">
+        {{ section_head("verify-title", "Information to verify", "report.to_verify", "copy-verify" if verify else none) }}
+        <div id="copy-verify" class="tile compact">
+          {% if verify %}
+          <p class="small muted u-mt-0">Confirm these on the call instead of assuming them.</p>
+          <ul class="verify-list">
+            {% for item in verify %}
+            <li class="verify-{{ item.kind }}">{{ ui.badge({"inferred": "Inferred", "need": "Likely need", "missing": "Not available"}[item.kind], {"inferred": "orange", "need": "blue", "missing": ""}[item.kind]) }}
+              <span>{{ item.text }}{{ refs(item.refs) }}{% if item.ask %}<span class="u-block muted small">Ask: “{{ item.ask }}”</span>{% endif %}</span></li>
+            {% endfor %}
+          </ul>
+          {% else %}<p class="small muted u-m-0">Nothing to verify: every fact in this brief was read word for word from their own channels.</p>{% endif %}
+        </div>
+      </section>
     </section>
 
-    <section id="opportunities" class="briefing-section tab-panel" aria-labelledby="opp-title">
-      {% set s = trade.social %}
-      {% if s and s.interest %}
-      <div class="openings-block">
-        <h3 class="subtitle"{{ help_tip("report.interest") }}>Interest signals</h3>
-        <ul class="openings interest">
-          {% for i in s.interest %}
-          <li>
-            <span class="interest-head"><b>{{ i.label }}</b>{{ ui.badge(i.level_label, {"strong": "green", "some": "orange", "none": ""}[i.level]) }}</span>
-            <span class="tiny muted">{{ i.facts }} checked fact{{ "s" if i.facts != 1 }}{% if s.posts_read %}<span class="sep">, </span>{{ i.posts }} of {{ s.posts_read }} recent posts{% endif %}</span>
-            {% if i.fact_quote %}<span class="tiny muted opening-quote">“{{ i.fact_quote|truncate(110, true, "…") }}”</span>{% endif %}
-            {% if i.fact_url or i.post_urls %}<span class="opening-src">{% if i.fact_url %}<a class="textlink small" href="{{ i.fact_url }}" target="_blank" rel="noopener noreferrer nofollow">Source</a>{% endif %}{% for u in i.post_urls[:2] %}<a class="textlink small" href="{{ u }}" target="_blank" rel="noopener noreferrer nofollow">Post {{ loop.index }}</a>{% endfor %}</span>{% endif %}
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-      {% endif %}
-      {% if trade.openings %}
-      <div class="openings-block">
-        <h3 class="subtitle"{{ help_tip("report.openings") }}>What their offer suggests</h3>
-        <ul class="openings">
-          {% for o in trade.openings %}
-          <li>
-            <b>{{ o.title }}</b>
-            <span class="small">{{ o.need }}</span>
-            {% if o.quote %}<span class="tiny muted opening-quote">“{{ o.quote|truncate(140, true, "…") }}”</span>{% endif %}
-            {% if o.url or o.inferred %}<span class="opening-src">{% if o.url %}<a class="textlink small" href="{{ o.url }}" target="_blank" rel="noopener noreferrer nofollow">Source</a>{% endif %}{% if o.inferred %}{{ ui.badge("Inferred", "orange") }}{% endif %}</span>{% endif %}
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-      {% endif %}
-      <div class="section-head"><h2 id="opp-title" class="title"{{ help_tip("report.products") }}>Products to offer</h2></div>
-      {% if v.opportunities %}
-      <div class="opps">
-        {% for o in v.opportunities %}
-        <article class="opp">
-          <span class="product">{{ o.product_ref }}<span class="sep">, </span>{{ o.product_name }}</span>
-          <h3>{{ o.title }}</h3>
-          <p>{{ o.rationale }}{{ refs(o.refs) }}</p>
-          {% if o.inferred %}<span>{{ ui.badge("Inferred", "orange") }}</span>{% endif %}
-        </article>
-        {% endfor %}
-      </div>
-      {% else %}
-      {{ ui.empty("box", "No products matched yet", "None could be backed by verified facts and matched to one of your products. Research notes say why.") }}
-      {% endif %}
-    </section>
-
+    {# 3. Website Intelligence: every checked fact by topic, with its evidence, and what research
+       could not find. #}
     <div id="evidence" class="tab-panel">
     <section id="facts" class="briefing-section" aria-labelledby="facts-title">
       <div class="section-head"><h2 id="facts-title" class="title">Facts we checked</h2><p class="small muted legend-line"{{ help_tip("report.facts") }}>{{ ui.badge("Verified", "green") }} quoted word for word and checked<span class="sep">, </span>{{ ui.badge("Inferred", "orange") }} suggested by text or an image, never used alone in the pitch</p></div>
@@ -405,37 +448,9 @@
       {% endfor %}
       </div>
       {% else %}
-      {{ ui.empty("search", "No facts yet", "Nothing could be verified from the website or social posts. Research notes say why.") }}
+      {{ ui.empty("search", "No facts yet", "Nothing could be verified from the website or social posts. What we could not find is listed below.") }}
       {% endif %}
     </section>
-
-    {% if v.accounts %}
-    <section class="briefing-section" aria-labelledby="profiles-title">
-      <div class="section-head"><h2 id="profiles-title" class="title"{{ help_tip("report.profiles") }}>Social profiles</h2></div>
-      <ul class="list">
-        {% for a in v.accounts %}
-        <li>
-          {% set state = {"active": ("Active", "green", ""), "inactive": ("Inactive", "", "No posts in the last year"),
-               "empty": ("No posts", "", ""), "private": ("Private", "", "Posts are not public"),
-               "no_source": ("Not collected", "", "No data source for this platform yet"),
-               "failed": ("Could not collect", "orange", "Tried and failed; the next refresh tries again"),
-               "not_found": ("Not found", "red", "The profile no longer exists"),
-               "unavailable": ("Unavailable", "orange", "Needs a login or was rate-limited")}.get(a.activity) %}
-          <span class="grow profile-line"><span class="primary">{{ platform_name(a.platform) }}</span>
-            <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.handle }}{{ ui.icon("external") }}</a>
-            {% if state %}{{ ui.badge(state[0], state[1]) }}{% if state[2] %}<span class="small muted">{{ state[2] }}</span>{% endif %}
-            {% elif a.activity %}<span class="small muted">{{ ui.humanize(a.activity) }}</span>{% endif %}</span>
-          {% set flag = flags.get(a.id) %}
-          {% if flag %}
-          <span class="row u-gap-2">{{ ui.badge("Flagged as wrong", "red") }}{% if flag.user_id == auth.user_id or auth.role == "admin" %}<form class="inline" method="post" action="/feedback/{{ flag.id }}/undo">{{ ui.csrf() }}<input type="hidden" name="next" value="/customers/{{ c.id }}/report#profiles-title"><button class="chip">Undo</button></form>{% endif %}</span>
-          {% else %}
-          <form class="inline" method="post" action="/feedback" data-confirm="Flag {{ platform_name(a.platform) }} {{ a.handle }} as not this company's profile? An admin reviews it on Rep feedback; you can undo it here.">{{ ui.csrf() }}<input type="hidden" name="account_id" value="{{ a.id }}"><button class="chip"{{ help_tip("report.wrong_profile") }} name="verdict" value="wrong_profile">Wrong profile</button></form>
-          {% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-    </section>
-    {% endif %}
 
     {% if v.unverified %}
     <section class="briefing-section">
@@ -446,77 +461,9 @@
     </section>
     {% endif %}
 
-    </div>
-
-    {% if v.stats %}
-    <section id="activity" class="briefing-section tab-panel" aria-labelledby="social-title">
-      <div class="section-head"><h2 id="social-title" class="title"{{ help_tip("report.social_activity") }}>Social activity</h2></div>
-      <div class="table-wrap">
-        <table class="data">
-          <thead><tr><th>Platform</th><th class="right">Posts a month</th><th>Last post</th><th class="hide-sm">Formats</th><th class="hide-sm">Top hashtags</th><th class="right">Likes and comments a post</th></tr></thead>
-          <tbody>
-          {% set trends = {"up": ("arrow-up-right", "rising", "green"), "down": ("arrow-down-right", "falling", "red"), "flat": (none, "steady", "")} %}
-          {% for platform, s in v.stats.items() %}
-          <tr><td class="u-fw-500">{{ platform_name(platform) }}</td>
-            <td class="right">{{ "%g"|format(s.posts_per_month) if s.posts_per_month else "0" }}</td>
-            <td class="u-nobreak">{{ s.last_post|day or "None" }}</td>
-            <td class="hide-sm">{{ s.formats.keys()|map("replace", "carousel_album", "carousel")|map("replace", "_", " ")|join(", ") }}</td>
-            <td class="hide-sm">{% for t in s.top_hashtags[:5] %}<span class="tag">#{{ t }}</span>{% endfor %}</td>
-            <td class="right u-nobreak">{{ s.avg_engagement if s.avg_engagement is not none else "None" }}{% if s.engagement_trend %}{% set t = trends.get(s.engagement_trend) %}{% if t %} <span class="trend {{ t[2] }}">{% if t[0] %}{{ ui.icon(t[0]) }}{% endif %}{{ t[1] }}</span>{% endif %}{% endif %}</td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% set s = trade.social %}
-      {% if s and s.posts_read %}
-      <div class="grid-2 u-mt-4 u-items-start">
-        <div class="tile compact">
-          <h3 class="subtitle u-mb-2"{{ help_tip("report.post_mix") }}>Products in their posts</h3>
-          <p class="tiny muted u-mt-0 u-mb-3 u-mx-0">{{ s.activity_label }}<span class="sep">, </span>{{ s.posts_90_days }} post{{ "s" if s.posts_90_days != 1 }} in 90 days<span class="sep">, </span>last {{ s.last_post_at|day }}. Out of their {{ s.posts_read }} newest posts:</p>
-          {% if s.mix %}
-          <ul class="post-mix">
-            {% for label, n, pct in s.mix[:6] %}<li><span>{{ label }}</span><span class="bar" aria-hidden="true"><span style="width: {{ pct }}%"></span></span><b>{{ n }}</b></li>{% endfor %}
-          </ul>
-          {% else %}<p class="small muted u-m-0">None of them names a jewellery product.</p>{% endif %}
-        </div>
-        {% if s.launches or s.top_posts %}
-        <div class="tile compact">
-          {% if s.launches %}
-          <h3 class="subtitle u-mb-2"{{ help_tip("report.launches") }}>Recent launches</h3>
-          <ul class="small u-mt-0 u-mb-3 u-pl-5">{% for p in s.launches %}<li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a>: {{ p.excerpt|truncate(110, true, "…") }}</li>{% endfor %}</ul>
-          {% endif %}
-          {% if s.top_posts %}
-          <h3 class="subtitle u-mb-2"{{ help_tip("report.top_posts") }}>Most engaged posts</h3>
-          <ul class="small u-m-0 u-pl-5">{% for p in s.top_posts %}<li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a>: {{ p.engagement }} likes and comments{% if p.topics %}, {{ p.topics|join(", ")|lower }}{% endif %}</li>{% endfor %}</ul>
-          {% endif %}
-        </div>
-        {% endif %}
-      </div>
-      {% endif %}
-      {% set a = v.run.analysis or {} %}
-      {% if a.get("tone") or a.get("themes") %}
-      <div class="grid-2 u-mt-4 u-items-start">
-        {% if a.get("tone") %}
-        <div class="tile compact">
-          <h3 class="subtitle u-mb-2">Tone of their posts: {{ a.tone.label }}</h3>
-          <p class="small u-mt-0 u-mb-2 u-mx-0">{{ a.tone.description }}</p>
-          <p class="tiny muted u-m-0">Shown in {% for url in a.tone.evidence %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow">post {{ loop.index }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
-        </div>
-        {% endif %}
-        {% if a.get("themes") %}
-        <div class="tile compact">
-          <h3 class="subtitle u-mb-2">What they post about</h3>
-          <ul class="small u-m-0 u-pl-5">{% for t in a.themes[:6] %}<li>{{ t.theme }}{% if t.evidence %} <a class="tiny" href="{{ t.evidence[0] }}" target="_blank" rel="noopener noreferrer nofollow">source</a>{% endif %}</li>{% endfor %}</ul>
-        </div>
-        {% endif %}
-      </div>
-      {% endif %}
-    </section>
-    {% endif %}
-
     {% if v.gaps or v.issues %}
-    <section id="gaps" class="briefing-section tab-panel" aria-labelledby="gaps-title">
-      <div class="section-head"><h2 id="gaps-title" class="title">Research notes</h2></div>
+    <section id="gaps" class="briefing-section" aria-labelledby="gaps-title">
+      <div class="section-head"><h2 id="gaps-title" class="title"{{ help_tip("report.gaps") }}>Research notes</h2></div>
       <div class="grid-2 u-items-start">
         {% if v.gaps %}
         <div class="tile">
@@ -534,9 +481,192 @@
       </div>
     </section>
     {% endif %}
+    </div>
+
+    {# 4. Social Media: their accepted profiles and what their posts show. #}
+    <section id="social" class="briefing-section tab-panel" aria-labelledby="profiles-title">
+      <div class="section-head"><h2 id="profiles-title" class="title"{{ help_tip("report.profiles") }}>Social profiles</h2></div>
+      {% if v.accounts %}
+      <ul class="list">
+        {% for a in v.accounts %}
+        <li>
+          {% set state = {"active": ("Active", "green", ""), "inactive": ("Inactive", "", "No posts in the last year"),
+               "empty": ("No posts", "", ""), "private": ("Private", "", "Posts are not public"),
+               "no_source": ("Not collected", "", "No data source for this platform yet"),
+               "failed": ("Could not collect", "orange", "Tried and failed; the next refresh tries again"),
+               "not_found": ("Not found", "red", "The profile no longer exists"),
+               "unavailable": ("Unavailable", "orange", "Needs a login or was rate-limited")}.get(a.activity) %}
+          <span class="grow profile-line"><span class="primary">{{ ui.icon(social_icons.get(a.platform, "link")) }}{{ platform_name(a.platform) }}</span>
+            <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.handle }}{{ ui.icon("external") }}</a>
+            {% if a.followers is not none %}<span class="small muted">{{ "{:,}".format(a.followers) }} followers</span>{% endif %}
+            {% if state %}{{ ui.badge(state[0], state[1]) }}{% if state[2] %}<span class="small muted">{{ state[2] }}</span>{% endif %}
+            {% elif a.activity %}<span class="small muted">{{ ui.humanize(a.activity) }}</span>{% endif %}</span>
+          {% set flag = flags.get(a.id) %}
+          {% if flag %}
+          <span class="row u-gap-2">{{ ui.badge("Flagged as wrong", "red") }}{% if flag.user_id == auth.user_id or auth.role == "admin" %}<form class="inline" method="post" action="/feedback/{{ flag.id }}/undo">{{ ui.csrf() }}<input type="hidden" name="next" value="/customers/{{ c.id }}/report#profiles-title"><button class="chip">Undo</button></form>{% endif %}</span>
+          {% else %}
+          <form class="inline" method="post" action="/feedback" data-confirm="Flag {{ platform_name(a.platform) }} {{ a.handle }} as not this company's profile? An admin reviews it on Rep feedback; you can undo it here.">{{ ui.csrf() }}<input type="hidden" name="account_id" value="{{ a.id }}"><button class="chip"{{ help_tip("report.wrong_profile") }} name="verdict" value="wrong_profile">Wrong profile</button></form>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ ui.empty("users", "No social profiles", "Research found no business profile for this company, or none was accepted on Review yet.", compact=true) }}
+      {% endif %}
+
+      {% if v.stats %}
+      <section id="activity" class="briefing-section" aria-labelledby="social-title">
+        <div class="section-head"><h2 id="social-title" class="title"{{ help_tip("report.social_activity") }}>Social activity</h2></div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Platform</th><th class="right">Posts a month</th><th>Last post</th><th class="hide-sm">Formats</th><th class="hide-sm">Top hashtags</th><th class="right">Likes and comments a post</th></tr></thead>
+            <tbody>
+            {% set trends = {"up": ("arrow-up-right", "rising", "green"), "down": ("arrow-down-right", "falling", "red"), "flat": (none, "steady", "")} %}
+            {% for platform, s in v.stats.items() %}
+            <tr><td class="u-fw-500">{{ platform_name(platform) }}</td>
+              <td class="right">{{ "%g"|format(s.posts_per_month) if s.posts_per_month else "0" }}</td>
+              <td class="u-nobreak">{{ s.last_post|day or "None" }}</td>
+              <td class="hide-sm">{{ s.formats.keys()|map("replace", "carousel_album", "carousel")|map("replace", "_", " ")|join(", ") }}</td>
+              <td class="hide-sm">{% for t in s.top_hashtags[:5] %}<span class="tag">#{{ t }}</span>{% endfor %}</td>
+              <td class="right u-nobreak">{{ s.avg_engagement if s.avg_engagement is not none else "None" }}{% if s.engagement_trend %}{% set t = trends.get(s.engagement_trend) %}{% if t %} <span class="trend {{ t[2] }}">{% if t[0] %}{{ ui.icon(t[0]) }}{% endif %}{{ t[1] }}</span>{% endif %}{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% set s = trade.social %}
+        {% if s and s.posts_read %}
+        <div class="grid-2 u-mt-4 u-items-start">
+          <div class="tile compact">
+            <h3 class="subtitle u-mb-2"{{ help_tip("report.post_mix") }}>Products in their posts</h3>
+            <p class="tiny muted u-mt-0 u-mb-3 u-mx-0">{{ s.activity_label }}<span class="sep">, </span>{{ s.posts_90_days }} post{{ "s" if s.posts_90_days != 1 }} in 90 days<span class="sep">, </span>last {{ s.last_post_at|day }}. Out of their {{ s.posts_read }} newest posts:</p>
+            {% if s.mix %}
+            <ul class="post-mix">
+              {% for label, n, pct in s.mix[:6] %}<li><span>{{ label }}</span><span class="bar" aria-hidden="true"><span style="width: {{ pct }}%"></span></span><b>{{ n }}</b></li>{% endfor %}
+            </ul>
+            {% else %}<p class="small muted u-m-0">None of them names a jewellery product.</p>{% endif %}
+          </div>
+          {% if s.launches or s.top_posts %}
+          <div class="tile compact">
+            {% if s.launches %}
+            <h3 class="subtitle u-mb-2"{{ help_tip("report.launches") }}>Recent launches</h3>
+            <ul class="small u-mt-0 u-mb-3 u-pl-5">{% for p in s.launches %}<li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a>: {{ p.excerpt|truncate(110, true, "…") }}</li>{% endfor %}</ul>
+            {% endif %}
+            {% if s.top_posts %}
+            <h3 class="subtitle u-mb-2"{{ help_tip("report.top_posts") }}>Most engaged posts</h3>
+            <ul class="small u-m-0 u-pl-5">{% for p in s.top_posts %}<li><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a>: {{ p.engagement }} likes and comments{% if p.topics %}, {{ p.topics|join(", ")|lower }}{% endif %}</li>{% endfor %}</ul>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+        {% endif %}
+        {% set a = v.run.analysis or {} %}
+        {% if a.get("tone") or a.get("themes") %}
+        <div class="grid-2 u-mt-4 u-items-start">
+          {% if a.get("tone") %}
+          <div class="tile compact">
+            <h3 class="subtitle u-mb-2">Tone of their posts: {{ a.tone.label }}</h3>
+            <p class="small u-mt-0 u-mb-2 u-mx-0">{{ a.tone.description }}</p>
+            <p class="tiny muted u-m-0">Shown in {% for url in a.tone.evidence %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer nofollow">post {{ loop.index }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+          </div>
+          {% endif %}
+          {% if a.get("themes") %}
+          <div class="tile compact">
+            <h3 class="subtitle u-mb-2">What they post about</h3>
+            <ul class="small u-m-0 u-pl-5">{% for t in a.themes[:6] %}<li>{{ t.theme }}{% if t.evidence %} <a class="tiny" href="{{ t.evidence[0] }}" target="_blank" rel="noopener noreferrer nofollow">source</a>{% endif %}</li>{% endfor %}</ul>
+          </div>
+          {% endif %}
+        </div>
+        {% endif %}
+      </section>
+      {% elif v.accounts %}
+      <p class="small muted u-mt-4">No posts collected yet: activity shows once their posts are read.</p>
+      {% endif %}
+    </section>
+
+    {# 5. Research History: every pass, opened or compared side by side. #}
+    <section id="history" class="briefing-section tab-panel" aria-labelledby="history-title">
+      <div class="section-head"><h2 id="history-title" class="title"{{ help_tip("report.history") }}>Research history</h2></div>
+      {% if stale_labels %}
+      <div class="notice info u-mb-4" role="status">{{ ui.icon("info") }}<p><b>Kept from the last successful research:</b> {{ stale_labels|join(", ") }}. These sources could not be read this time, so the earlier values are shown and may be out of date.</p></div>
+      {% endif %}
+      {% if passes|length > 1 %}
+      <form class="compare-form tile compact" method="get" action="/customers/{{ c.id }}/history/compare"{{ help_tip("report.compare") }}>
+        <label class="field"><span>Compare</span>
+          <select name="a">{% for p in passes %}<option value="{{ p.id }}"{% if loop.index == 2 %} selected{% endif %}>{{ ui.when(p.at) }}{% if loop.first %} (latest){% endif %}</option>{% endfor %}</select></label>
+        <label class="field"><span>with</span>
+          <select name="b">{% for p in passes %}<option value="{{ p.id }}"{% if loop.first %} selected{% endif %}>{{ ui.when(p.at) }}{% if loop.first %} (latest){% endif %}</option>{% endfor %}</select></label>
+        <button class="btn secondary">{{ ui.icon("compare") }}Compare side by side</button>
+      </form>
+      {% endif %}
+      {% if passes %}
+      <ol class="rtimeline">
+        {% for p in passes %}
+        <li class="tl-item">
+          <span class="tl-dot" aria-hidden="true"></span>
+          <div class="tl-body">
+            <div class="tl-head"><b>{{ ui.when(p.at) }}</b>{{ h.status_badge(p.status) }}{% if loop.first %}{{ ui.badge("Latest", "blue") }}{% endif %}</div>
+            <p class="tl-meta small muted">Requested by: {{ p.who }}{% if p.stale_labels %}<span class="sep">, </span>{{ p.stale_labels|length }} kept from earlier{% endif %}</p>
+            <p class="tl-links"><a class="textlink small" href="/customers/{{ c.id }}/history/{{ p.id }}">Open this research</a>{% if not loop.last %}<a class="textlink small" href="/customers/{{ c.id }}/history/compare?a={{ passes[loop.index].id }}&amp;b={{ p.id }}">Compare with the one before</a>{% endif %}</p>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      {{ ui.empty("history", "No research history yet", "Each research pass is kept from now on, with who asked for it.", compact=true) }}
+      {% endif %}
+    </section>
+
+    {# 6. Sales Notes: the team's own notes, kept apart from what research found. #}
+    <section id="notes" class="briefing-section tab-panel" aria-labelledby="calls-title">
+      <div class="card" id="calls">
+        <div class="row u-justify-between u-mb-2"><h2 class="title u-m-0" id="calls-title"{{ help_tip("report.sales_notes") }}>Sales notes</h2>{% if not c.suppressed %}<a class="textlink small"{{ help_tip("report.log_call") }} href="#log-call">Add a sales note</a>{% endif %}</div>
+        <p class="small muted u-mt-0">Written by your team. Research never reads or changes them.</p>
+        {% if calls %}
+        <ul class="call-history">
+          {% for call in calls %}
+          <li>
+            <div class="row u-justify-between u-gap-2">
+              <span>{{ ui.badge(outcomes[call.outcome].label, {"meeting": "green", "reached": "green", "not_interested": "red", "call_back": "blue"}.get(call.outcome, "")) }}</span>
+              <span class="tiny muted">{{ ui.when(call.created_at) }}</span>
+            </div>
+            <span class="tiny muted u-block u-mt-1">{{ callers.get(call.user_id, "Someone") }}{% if call.follow_up_on %}<span class="sep">, </span>follow up {{ call.follow_up_on|day }}{% endif %}</span>
+            {% if call.note %}<span class="note">{{ call.note }}</span>{% endif %}
+            {% if call.user_id == auth.user_id or auth.role == "admin" %}<form class="inline" method="post" action="/calls/{{ call.id }}/delete" data-confirm="Remove this sales note? Use it when it was saved by mistake.">{{ ui.csrf() }}<input type="hidden" name="next" value="/customers/{{ c.id }}/report#notes"><button class="textlink tiny u-mt-1"{{ help_tip("report.remove_call") }}>Remove</button></form>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="small muted u-m-0">No sales notes yet.</p>{% endif %}
+      </div>
+      {% if c.suppressed %}<p class="small muted u-mt-3">Opted out: sales notes are not saved for this customer.</p>{% else %}
+      <section class="card compact call-outcome u-mt-3" id="log-call" aria-labelledby="log-call-title">
+        <h3 id="log-call-title" class="subtitle u-mb-1">Add a sales note</h3>
+        {% if call_error %}{{ ui.notice(call_error, "error") }}{% endif %}
+        <form method="post" action="/customers/{{ c.id }}/calls#log-call">
+          {{ ui.csrf() }}
+          <fieldset class="outcomes"{{ help_tip("report.call_outcome") }}>
+            <legend class="visually-hidden">How did the contact go?</legend>
+            {% for key, o in outcomes.items() %}
+            <label class="outcome"><input type="radio" name="outcome" value="{{ key }}" required {% if call_form.get("outcome") == key %}checked{% endif %}><span>{{ o.label }}</span></label>
+            {% endfor %}
+          </fieldset>
+          <div class="field follow-up u-mt-3 u-mb-2 u-mx-0"{{ help_tip("report.follow_up") }}>
+            <label for="follow_up_on">Follow up on <span class="muted u-fw-400">(needed for "Call back later")</span></label>
+            <div class="date-presets js-only" role="group" aria-label="Quick follow-up dates">
+              {% for label, d in presets %}<button type="button" class="chip" data-date="{{ d.isoformat() }}" aria-pressed="{{ 'true' if call_form.get('follow_up_on') == d.isoformat() else 'false' }}">{{ label }}</button>{% endfor %}
+            </div>
+            <input id="follow_up_on" type="date" name="follow_up_on" min="{{ today.isoformat() }}" value="{{ call_form.get('follow_up_on', '') }}" aria-describedby="follow-up-said">
+            <p class="tiny muted u-mt-2 u-mb-0 u-mx-0" id="follow-up-said" data-follow-up-said aria-live="polite"></p>
+          </div>
+          <label class="field u-mb-3"{{ help_tip("report.call_note") }}><span>Note <span class="muted u-fw-400">(optional)</span></span>
+            <textarea id="call_note" name="note" maxlength="1000" rows="3" placeholder="What did they say? What should the next contact cover?">{{ call_form.get("note", "") }}</textarea></label>
+          <button class="btn accent"{{ help_tip("report.save_call") }}>Save note</button>
+        </form>
+      </section>
+      {% endif %}
+    </section>
 
     {% if around and (around.previous or around.next) %}
-    <nav class="brief-nav static" aria-label="Other reports in this list">
+    <nav class="brief-nav static" aria-label="Other briefings">
       {% if around.previous %}<a class="btn quiet" href="/customers/{{ around.previous }}/report" rel="prev">{{ ui.icon("chevron-left") }}Previous</a>{% else %}<span></span>{% endif %}
       <span class="small muted num">{{ around.position }} / {{ around.total }}</span>
       {% if around.next %}<a class="btn quiet" href="/customers/{{ around.next }}/report" rel="next">Next{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}

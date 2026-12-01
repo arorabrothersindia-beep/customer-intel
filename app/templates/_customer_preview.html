@@ -28,27 +28,13 @@
       {% if trade.price_tier %}<div{{ help_tip("customer_preview.price") }}><dt>{{ ui.icon("target") }}Price</dt><dd>{{ {"budget": "Budget", "mid": "Mid-range", "luxury": "Luxury"}[trade.price_tier] }}</dd></div>{% endif %}
       {% if accounts %}<div{{ help_tip("customer_preview.social") }}><dt>{{ ui.icon("users") }}Social</dt><dd class="chips">{% for a in accounts %}<a class="chip-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ platform_name(a.platform) }}</a>{% endfor %}</dd></div>{% endif %}
       <div{{ help_tip("customer_preview.with_us") }}><dt>{{ ui.icon("box") }}With us</dt><dd>{% if c.last_sale_on %}Last ordered {{ ui.when(c.last_sale_on, time=false) }}{% else %}No order yet{% endif %}</dd></div>
-      <div{{ help_tip("customer_preview.owner") }}><dt>{{ ui.icon("users") }}Owner</dt><dd>
-        {% if can_assign %}
-        <form method="post" action="/customers/{{ c.id }}/owner" class="pv-owner">{{ ui.csrf() }}<input type="hidden" name="next" value="/customers">
-          <label class="visually-hidden" for="pv-owner">Owner</label>
-          <select id="pv-owner" name="owner" class="small-input" data-autosubmit>
-            <option value="none">Unassigned</option>
-            {% for pid, pname in people %}<option value="{{ pid }}" {% if c.owner_id == pid %}selected{% endif %}>{{ pname }}</option>{% endfor %}
-          </select>
-          <noscript><button class="btn small secondary">Save</button></noscript>
-        </form>
-        {% else %}{{ owner_name or "Unassigned" }}{% endif %}</dd></div>
       <div{{ help_tip("customer_preview.last_call") }}><dt>{{ ui.icon("phone") }}Last call</dt><dd>{% if last_call %}{{ outcomes[last_call.outcome].label }}<span class="tiny muted u-block">{{ ui.when(last_call.created_at, time=false) }}{% if last_call.follow_up_on %}<span class="sep">, </span>follow up {{ last_call.follow_up_on|day }}{% endif %}</span>{% else %}<span class="muted">Not called yet</span>{% endif %}</dd></div>
     </dl>
   </div>
 
+  {% if report %}
   <footer class="pv-foot">
-    {% if report %}
-    <a class="btn secondary" href="/customers/{{ c.id }}/report">{{ ui.icon("doc") }}Open briefing</a>
-    <a class="btn accent" href="/customers/{{ c.id }}/brief"{{ help_tip("customer_preview.start_call") }}>{{ ui.icon("phone") }}Start call</a>
-    {% else %}
-    <a class="btn secondary block" href="/batches/{{ c.batch_id }}#customers">{{ ui.icon("list") }}Open its list</a>
-    {% endif %}
+    <a class="btn accent block" href="/customers/{{ c.id }}/report">{{ ui.icon("doc") }}Open briefing</a>
   </footer>
+  {% endif %}
 </div>

@@ -8,7 +8,6 @@
   if (!forms.length) return;
   // The new-lookup form when the page has one; in a conversation, the screenshot form.
   const target = forms.find((f) => !f.hidden) || forms[0];
-  let preview = "";
 
   const parts = (form) => ({
     input: form.querySelector("[data-shot-input]"),
@@ -34,7 +33,6 @@
     if (input) input.value = "";
     if (box) box.hidden = true;
     if (img) img.removeAttribute("src");
-    if (preview) { URL.revokeObjectURL(preview); preview = ""; }
     if (form.dataset.shotBusy && form.dataset.busyWas) form.dataset.busy = form.dataset.busyWas;
     if (form.hasAttribute("data-shot-form") && form.classList.contains("shot-form")) form.hidden = true;
     error(form, "");
@@ -48,9 +46,11 @@
     const files = new DataTransfer();
     files.items.add(file.name ? file : new File([file], "screenshot.png", { type: file.type }));
     input.files = files.files;
-    if (preview) URL.revokeObjectURL(preview);
-    preview = URL.createObjectURL(file);
-    if (img) img.src = preview;
+    if (img) {  // a data: address: the page's policy blocks blob: ones (D121)
+      const reader = new FileReader();
+      reader.onload = () => { img.src = String(reader.result); };
+      reader.readAsDataURL(file);
+    }
     if (name) name.textContent = file.name && file.name !== "image.png" ? file.name : "Pasted screenshot";
     if (box) box.hidden = false;
     if (form.dataset.shotBusy) {  // the button says what is happening while the image is read

@@ -70,7 +70,8 @@ def score(
     return total, {"parts": parts, "scored_at": today.isoformat()}
 
 
-def priority_step(ctx: StepContext) -> StepResult:
+def rank(ctx: StepContext) -> None:
+    """Score the customer from what is known so far."""
     customer, run = ctx.customer, ctx.run
     profile = build_profile(ctx.db, customer, run.id, contact=False)
     jewelry = profile.jewelry
@@ -92,6 +93,14 @@ def priority_step(ctx: StepContext) -> StepResult:
         today=dt.datetime.now(dt.UTC).date(),
     )
     customer.priority_parts = {**parts, "trade": trade_topics(jewelry)}  # for the list filter
+
+
+def priority_step(ctx: StepContext) -> StepResult:
+    rank(ctx)
+    # The pass is complete: keep an immutable record of it and what changed (D115).
+    from app.research.snapshots import snapshot_step_hook  # local: it imports this module
+
+    snapshot_step_hook(ctx.db, ctx.customer, ctx.run, getattr(ctx, "fetcher", None))
     return StepResult()
 
 

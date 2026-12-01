@@ -195,13 +195,9 @@ def test_every_surface_shows_the_same_fifteen_step_plan(cipher: PiiCipher) -> No
     assert "Written before the full call plan" not in page
     assert 'href="#c' in page  # plan lines keep their sources
 
-    brief = admin.get(f"/customers/{customer_id}/brief").text
-    assert "Full call plan" in brief
-    assert "Gatekeeper script" in brief
-    step4 = admin.get(f"/customers/{customer_id}/brief?step=4").text
-    assert "Book a meeting" in step4
-    assert "twenty minutes next week" in step4
-    assert "Solitaires for your bridal collection" in step4  # the copied follow-up email
+    assert "Book a meeting" in page
+    assert "twenty minutes next week" in page
+    assert "Solitaires for your bridal collection" in page  # the follow-up email
 
     docx = admin.get(f"/customers/{customer_id}/report.docx")
     text = "\n".join(p.text for p in Document(io.BytesIO(docx.content)).paragraphs)
@@ -239,6 +235,6 @@ def test_a_briefing_written_before_the_plan_says_so_and_still_shows(cipher: PiiC
     page = login("admin@lgd.test").get(f"/customers/{customer_id}/report")
     assert page.status_code == 200
     assert "Written before the full call plan" in page.text
-    assert "Add the full call plan now" in page.text  # admins and leads can rewrite it
+    assert "Add the full call plan now" in page.text  # sales admins can rewrite it
     assert "Call script" in page.text
     assert "Gatekeeper script" not in page.text

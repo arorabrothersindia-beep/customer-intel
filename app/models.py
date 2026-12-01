@@ -22,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TenantScoped, Timestamped, UUIDPk
 
-Role = Literal["admin", "lead", "rep"]
+Role = Literal["admin", "rep"]  # shown as Sales admin and Sales rep (D122)
 BatchStatus = Literal["uploaded", "imported", "failed"]
 CustomerKind = Literal["company", "individual"]
 CustomerStatus = Literal["imported", "ready", "needs_fix", "merged"]
@@ -142,7 +142,7 @@ class User(UUIDPk, Timestamped, TenantScoped, Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     display_name: Mapped[str | None] = mapped_column(String(120))  # shown instead of the email
     password_hash: Mapped[str] = mapped_column(String(255))
-    role: Mapped[Role] = mapped_column(_enum("admin", "lead", "rep", name="user_role"))
+    role: Mapped[Role] = mapped_column(_enum("admin", "rep", name="user_role"))
     active: Mapped[bool] = mapped_column(default=True)
     last_login_at: Mapped[dt.datetime | None]
     # Set when someone else chose the password (new user, admin reset); cleared on change.
@@ -836,3 +836,29 @@ Index("ix_run_steps_customer_id", RunStep.customer_id)
 Index("ix_llm_batch_items_customer_id", LLMBatchItem.customer_id)
 Index("ix_chat_threads_customer_id", ChatThread.customer_id)
 Index("ix_call_logs_customer_created", CallLog.customer_id, CallLog.created_at)
+
+
+class ResearchSnapshot(UUIDPk, Timestamped, TenantScoped, Base):
+    """What one research pass found, never changed afterwards (D115): the structured data
+    change detection compares, the changes since the previous snapshot rated by relevance,
+    the fields carried forward because a source failed, and a small copy of their logo."""
+
+    __tablename__ = "research_snapshots"
+    __table_args__ = (Index("ix_research_snapshots_customer_created", "customer_id", "created_at"),)
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"))
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("research_runs.id", ondelete="SET NULL")
+    )
+    report_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("reports.id", ondelete="SET NULL")
+    )
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(String(20))
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    changes: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    stale_fields: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    logo_png: Mapped[bytes | None] = mapped_column(LargeBinary)
+    content_hash: Mapped[str] = mapped_column(String(64))

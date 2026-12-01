@@ -1,4 +1,4 @@
-"""Reports page (D81): three ready-made reports a sales lead sends upward, each a table on the
+"""Reports page (D81): three ready-made reports a sales admin sends upward, each a table on the
 page and the same rows as an Excel download. Built on demand from data the tool keeps; no
 report is stored. Company and team figures only: no contact person, phone or email."""
 

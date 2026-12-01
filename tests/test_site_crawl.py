@@ -233,3 +233,49 @@ def test_site_names_decode_leftover_html_entities() -> None:
     org = '{"@type": "Organization", "name": "Forty-Seven &amp; Fifth"}'
     ld = f'<script type="application/ld+json">{org}</script>'
     assert extract(ld, "https://shop.test/").site_names[0] == "Forty-Seven & Fifth"
+
+
+@pytest.mark.usefixtures("db_clean")
+def test_a_refresh_sees_changed_pages_and_keeps_the_old_copies() -> None:
+    import datetime as dt
+
+    from sqlalchemy import select, update
+
+    from app.config import get_settings
+    from app.db.session import system_session
+    from app.models import Customer, ImportBatch, ResearchRun, Source
+    from app.research.pipeline import crawl_step
+    from app.worker import drain
+    from tests.factories import seed_tenant
+    from tests.test_research_queue import make_batch, start_batch
+
+    seed = seed_tenant("A", "a@a.test")
+    batch_id = make_batch(seed, 1)
+    with system_session() as db:
+        db.execute(update(Customer).values(website_status="confirmed", website_source="email",
+                                           resolved_website="https://acme.com/"))  # fmt: skip
+        db.commit()
+    start_batch(seed, batch_id)
+    drain(worker_id="w1", fetcher=SiteFetcher(_site()), settings=get_settings(),  # pyright: ignore[reportArgumentType]
+          steps=[("crawl", crawl_step)])  # fmt: skip
+
+    # Two days later the homepage and the about page have changed (D119).
+    with system_session() as db:
+        old = dt.datetime.now(dt.UTC) - dt.timedelta(days=2)
+        db.execute(update(Source).values(fetched_at=old))
+        db.execute(update(ResearchRun).values(status="queued", step="website",
+                                              next_attempt_at=old))  # fmt: skip
+        db.execute(update(ImportBatch).values(research_status="running"))
+        db.commit()
+    changed = _site(**{"about-us": _page("https://acme.com/about-us", "<p>Now lab-grown too.</p>")})
+    changed["https://acme.com/"] = _page("https://acme.com/", HOME + "<p>New showroom.</p>")
+    fetcher = SiteFetcher(changed)
+    drain(worker_id="w1", fetcher=fetcher, settings=get_settings(),  # pyright: ignore[reportArgumentType]
+          steps=[("crawl", crawl_step)])  # fmt: skip
+
+    assert "https://acme.com/" in fetcher.calls  # the old homepage was fetched again
+    with system_session() as db:
+        copies = [normalize(s.final_url) for s in db.scalars(select(Source))]
+    assert copies.count("https://acme.com/about-us") == 2  # new copy, old one kept
+    assert copies.count("https://acme.com/") == 2
+    assert copies.count("https://acme.com/products") == 1  # unchanged: not stored again

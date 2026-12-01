@@ -1,27 +1,20 @@
-{# Linear-style sidebar: one navigation for every width (a drawer on phones). Role rules are the
-   same as the old top bar's: Dashboard and Review for leads and admins, Products and the Admin
-   group for admins only. #}
+{# The navy sidebar (D117, Luke's spec): the same five primary places for every role, then the
+   extras each role may open in one folded "More" group, so nothing becomes unreachable. A
+   drawer on phones; collapses to icons on wider screens. #}
 {% import "_ui.html" as ui with context %}
-{% macro item(href, icon_name, label, current, tip=none, tone="") -%}
-<a class="sb-item{{ ' tone-' ~ tone if tone }}" href="{{ href }}" {% if current %}aria-current="page"{% endif %}{% if tip %}{{ help_tip(tip, place="right") }}{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
+{% macro item(href, icon_name, label, current, tip=none) -%}
+<a class="sb-item" href="{{ href }}" {% if current %}aria-current="page"{% endif %}{% if tip %}{{ help_tip(tip, place="right") }}{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
 {%- endmacro %}
+{% set staff = auth.role == "admin" %}
+{% set settings_href = "/admin/settings" if auth.role == "admin" else "/account/password" %}
 <nav class="sidebar" id="sidebar" aria-label="Main">
   <a class="brand" href="{{ home_for(auth.role) }}">{{ ui.mark() }}<span class="sb-label">Culet</span></a>
-  <ul class="sb-list">
-    {% if auth.role in ("admin", "lead") %}
-    <li>{{ item("/dashboard", "dashboard", "Dashboard", path.startswith("/dashboard"), "shell.nav_dashboard", "sapphire") }}</li>
-    {% endif %}
-    <li>{{ item("/queue", "phone", "Call queue", path.startswith("/queue"), "shell.nav_queue", "emerald") }}</li>
-    <li>{{ item("/assistant", "message", "Ask Culet", path.startswith("/assistant"), "shell.nav_assistant", "peridot") }}</li>
-    <li>{{ item("/batches", "list", "Lists", path.startswith("/batches"), "shell.nav_lists", "topaz") }}</li>
-    <li>{{ item("/customers", "building", "Customers", path.startswith("/customers"), "shell.nav_customers", "aqua") }}</li>
-    {% if auth.role in ("admin", "lead") %}
-    <li>{{ item("/reports", "doc", "Reports", path.startswith("/reports"), "shell.nav_reports", "ruby") }}</li>
-    <li>{% call item("/review/websites", "inbox", "Review", path.startswith("/review"), "shell.nav_review", "sapphire") %}{% if review_waiting %} <span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span><span class="visually-hidden">, {{ review_waiting }} waiting</span>{% endif %}{% endcall %}</li>
-    {% endif %}
-    {% if auth.role == "admin" %}
-    <li>{{ item("/admin/product-profile", "box", "Products", path.startswith("/admin/product-profile"), "shell.nav_products", "emerald") }}</li>
-    {% endif %}
+  <ul class="sb-list sb-primary">
+    <li>{{ item("/dashboard", "dashboard", "Dashboard", path.startswith("/dashboard"), "shell.nav_dashboard") }}</li>
+    <li>{{ item("/customers", "building", "All Companies", path.startswith("/customers"), "shell.nav_customers") }}</li>
+    <li>{{ item("/research/recent", "clock", "Recent Research", path.startswith("/research/recent"), "shell.nav_recent") }}</li>
+    <li>{{ item(settings_href, "gear", "Settings", path.startswith(settings_href), "shell.nav_settings" if auth.role == "admin" else "shell.nav_account") }}</li>
+    <li><form class="sb-logout" data-confirm="Are you sure you want to log out?" data-confirm-ok="Yes, log out" method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}"><button class="sb-item"{{ help_tip("shell.nav_logout", place="right") }}>{{ ui.icon("logout") }}<span class="sb-label">Logout</span></button></form></li>
   </ul>
   {% if pinned_views %}
   <p class="sb-heading"{{ help_tip("shell.pinned_views", place="right") }}><span class="sb-label">Pinned views</span></p>
@@ -31,23 +24,34 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% if auth.role == "admin" %}
-  {% set in_admin = path.startswith("/admin") and not path.startswith("/admin/product-profile") %}
-  <details class="sb-group" {% if in_admin or sidebar_collapsed %}open{% endif %}>
-    <summary><span>Admin</span>{{ ui.icon("chevron-down") }}</summary>
+  {# The extras, folded: open when one of them is the current page. #}
+  {% set more = [] %}
+  {% if staff %}{% set more = more + [("/review/websites", "inbox", "Review", "/review", "shell.nav_review")] %}{% endif %}
+  {% if auth.role == "admin" %}{% set more = more + [("/admin/product-profile", "box", "Products", "/admin/product-profile", "shell.nav_products"),
+      ("/admin/users", "users", "Users", "/admin/users", "shell.nav_users")] %}{% endif %}
+  {% if staff %}{% set more = more + [("/reports", "doc", "Reports", "/reports", "shell.nav_reports")] %}{% endif %}
+  {% if auth.role == "admin" %}{% set more = more + [("/admin/privacy", "shield", "Privacy", "/admin/privacy", "shell.nav_privacy"),
+      ("/admin/feedback", "message", "Rep feedback", "/admin/feedback", "shell.nav_feedback"),
+      ("/admin/health", "pulse", "Health", "/admin/health", "shell.nav_health"),
+      ("/admin/quality", "check-circle", "Quality", "/admin/quality", "shell.nav_quality"),
+      ("/admin/costs", "chart", "Costs", "/admin/costs", "shell.nav_costs")] %}{% endif %}
+  {% set more = more + [("/features", "info", "Features", "/features", "shell.nav_features")] %}
+  {% set ns_more = namespace(open=false) %}
+  {% for href, _, _, prefix, _ in more %}{% if path.startswith(prefix) or (prefix == "/admin/costs" and path.startswith("/admin/runs")) %}{% set ns_more.open = true %}{% endif %}{% endfor %}
+  <details class="sb-group" {% if ns_more.open or sidebar_collapsed %}open{% endif %}>
+    <summary><span>More</span>{% if review_waiting %}<span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span>{% endif %}{{ ui.icon("chevron-down") }}</summary>
     <ul class="sb-list">
-      <li>{{ item("/admin/users", "users", "Users", path.startswith("/admin/users"), "shell.nav_users") }}</li>
-      <li>{{ item("/admin/settings", "gear", "Settings and spend", path.startswith("/admin/settings"), "shell.nav_settings") }}</li>
-      <li>{{ item("/admin/privacy", "shield", "Privacy", path.startswith("/admin/privacy"), "shell.nav_privacy") }}</li>
-      <li>{{ item("/admin/feedback", "message", "Rep feedback", path.startswith("/admin/feedback"), "shell.nav_feedback") }}</li>
-      <li>{{ item("/admin/health", "pulse", "System health", path.startswith("/admin/health"), "shell.nav_health") }}</li>
-      <li>{{ item("/admin/quality", "check-circle", "Research quality", path.startswith("/admin/quality"), "shell.nav_quality") }}</li>
-      <li>{{ item("/admin/costs", "chart", "Costs and failures", path.startswith("/admin/costs") or path.startswith("/admin/runs"), "shell.nav_costs") }}</li>
+      {% for href, icon_name, label, prefix, tip in more %}
+      {% set current = path.startswith(prefix) or (prefix == "/admin/costs" and path.startswith("/admin/runs")) %}
+      {% if href == "/review/websites" %}
+      <li>{% call item(href, icon_name, label, current, tip) %}{% if review_waiting %} <span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span><span class="visually-hidden">, {{ review_waiting }} waiting</span>{% endif %}{% endcall %}</li>
+      {% else %}
+      <li>{{ item(href, icon_name, label, current, tip) }}</li>
+      {% endif %}
+      {% endfor %}
     </ul>
   </details>
-  {% endif %}
   <div class="sb-foot">
-    {{ item("/features", "info", "Features", path.startswith("/features"), "shell.nav_features") }}
     <button type="button" class="sb-item sb-collapse"{{ help_tip("shell.sidebar_collapse", place="right") }} data-sidebar-toggle aria-controls="sidebar" aria-expanded="{{ 'false' if sidebar_collapsed else 'true' }}" >{{ ui.icon("panel-left") }}<span class="sb-label" data-collapse-label>{{ 'Expand sidebar' if sidebar_collapsed else 'Collapse sidebar' }}</span></button>
   </div>
 </nav>

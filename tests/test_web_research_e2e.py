@@ -4,6 +4,8 @@ leads work the review queue, and research continues."""
 import hashlib
 import re
 import uuid
+from collections.abc import Iterable
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -85,6 +87,15 @@ def _csrf(client: TestClient, path: str) -> str:
     return match.group(1)
 
 
+def _research(client: TestClient, ids: Iterable[uuid.UUID]) -> Any:  # a Response
+    """Research the customers from the Customers table's bulk bar, as a lead does."""
+    return client.post(
+        "/customers/bulk",
+        data={"csrf_token": _csrf(client, "/customers"), "action": "research",
+              "customer_ids": [str(i) for i in ids], "next": "/customers"},
+    )  # fmt: skip
+
+
 def _customer(customer_id: uuid.UUID) -> Customer:
     with system_session() as db:
         customer = db.get(Customer, customer_id)
@@ -106,18 +117,12 @@ def _run_gaps(customer_id: uuid.UUID) -> list[str]:
 
 def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
-    batch_id, ids = _seed_batch(seed)
+    _batch_id, ids = _seed_batch(seed)
     lead = _client("admin@lgd.test")
 
-    response = lead.post(
-        f"/batches/{batch_id}/research",
-        data={
-            "csrf_token": _csrf(lead, f"/batches/{batch_id}"),
-            "action": "start",
-            "budget_cap_inr": "100",
-        },
-    )
+    response = _research(lead, ids.values())
     assert response.status_code == 303
+    assert response.headers["location"] == "/customers?done=queued&n=4"
 
     with serve() as (site, fetcher):
         site.html("acme-jewels.test", "/", ACME)
@@ -148,7 +153,7 @@ def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
     assert source.final_url == "http://acme-jewels.test"
     assert source.title == "Acme Jewels | San Francisco"
 
-    page = lead.get(f"/batches/{batch_id}")
+    page = lead.get("/customers")
     assert "Website confirmed" in page.text
     assert "Domain is parked or for sale" in page.text
 
@@ -185,13 +190,13 @@ def test_research_resolves_websites_and_review_queue_continues_runs() -> None:
 
     with system_session() as db:
         actions = set(db.scalars(select(AuditLog.action)))
-    assert {"research.started", "website.set_url"} <= actions
+    assert {"research.queued_selected", "website.set_url"} <= actions
 
 
 def test_controls_and_review_are_lead_only_and_tenant_scoped() -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
     add_user(seed, "rep@lgd.test", "rep")
-    batch_id, ids = _seed_batch(seed)
+    _batch_id, ids = _seed_batch(seed)
     with system_session() as db:
         customer = db.get(Customer, ids["plumber"])
         assert customer is not None
@@ -199,13 +204,7 @@ def test_controls_and_review_are_lead_only_and_tenant_scoped() -> None:
         db.commit()
 
     rep = _client("rep@lgd.test")
-    token = _csrf(rep, f"/batches/{batch_id}")
-    assert (
-        rep.post(
-            f"/batches/{batch_id}/research", data={"csrf_token": token, "action": "start"}
-        ).status_code
-        == 403
-    )
+    assert _research(rep, ids.values()).status_code == 403
     assert rep.get("/review/websites").status_code == 403
 
     seed_tenant("Other", "admin@other.test")
@@ -216,21 +215,17 @@ def test_controls_and_review_are_lead_only_and_tenant_scoped() -> None:
         data={"csrf_token": _csrf(intruder, "/review/websites"), "action": "reject"},
     )
     assert response.status_code == 404
-    response = intruder.post(
-        f"/batches/{batch_id}/research",
-        data={"csrf_token": _csrf(intruder, "/batches"), "action": "start"},
-    )
-    assert response.status_code == 404
+    response = _research(intruder, ids.values())
+    assert response.headers["location"] == "/customers?done=queued&n=0"  # none of theirs
+    with system_session() as db:
+        assert db.scalars(select(ResearchRun)).all() == []
 
 
 def test_blocked_and_failed_fetches_become_gaps_not_crashes() -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
-    batch_id, ids = _seed_batch(seed)
+    _batch_id, ids = _seed_batch(seed)
     lead = _client("admin@lgd.test")
-    lead.post(
-        f"/batches/{batch_id}/research",
-        data={"csrf_token": _csrf(lead, f"/batches/{batch_id}"), "action": "start"},
-    )
+    assert _research(lead, ids.values()).status_code == 303
 
     # acme-jewels.test resolves to a private address; plumber.test errors; parked times out.
     dns = {"acme-jewels.test": ["10.0.0.9"], "www.acme-jewels.test": ["192.168.1.5"]}

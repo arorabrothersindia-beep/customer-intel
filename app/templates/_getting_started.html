@@ -1,6 +1,6 @@
 {# Getting-started checklist (D77). Expects gs (onboarding.Checklist). Steps tick themselves
    off from what has happened; Hide sets a cookie for this browser. #}
-{% if gs.done >= 5 and gs.next %}
+{% if gs.next and gs.total - gs.done == 1 %}
 {# Nearly done (D106): one line with the next step, not five ticked rows. #}
 <section class="card getting-started is-compact" aria-labelledby="gs-title" data-getting-started>
   <div class="gs-head">

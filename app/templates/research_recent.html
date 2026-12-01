@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "_history.html" as h with context %}
+{% block title %}Recent Research · Culet{% endblock %}
+{% macro link(n) %}/research/recent{% if n > 1 %}?page={{ n }}{% endif %}{% endmacro %}
+{% block content %}
+<header class="page-head list-head">
+  <div>
+    <p class="eyebrow">Research</p>
+    <h1 class="display">Recent research</h1>
+    <p class="lede">Every research pass, newest first: who asked for it and how it went.</p>
+  </div>
+  <div class="actions"><a class="btn" href="/dashboard">{{ ui.icon("search") }}Find a company</a></div>
+</header>
+{% if p.rows %}
+<div class="table-wrap">
+  <table class="data history-table">
+    <caption class="visually-hidden">Research passes, newest first</caption>
+    <thead><tr><th scope="col">Company</th><th scope="col">Status</th><th scope="col" class="hide-sm"{{ help_tip("history.requested_by") }}>Requested by</th><th scope="col" class="right">When</th></tr></thead>
+    <tbody>
+    {% for r in p.rows %}
+    <tr>
+      <td><a class="cname" href="/customers/{{ r.customer_id }}/report">{{ r.company|name_case }}</a><span class="tiny muted show-sm">{{ r.who }}</span></td>
+      <td>{{ h.status_badge(r.status) }}{% if r.stale %}<span class="tiny muted u-block">{{ r.stale|length }} field{{ "s" if r.stale|length != 1 }} kept from earlier</span>{% endif %}</td>
+      <td class="hide-sm">{{ r.who }}</td>
+      <td class="right u-nobreak"><a class="tiny" href="/customers/{{ r.customer_id }}/history/{{ r.id }}">{{ ui.when(r.at) }}</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="small muted u-mt-3">{{ "{:,}".format(p.total) }} research pass{{ "es" if p.total != 1 }}.</p>
+{{ h.pager(p, link, "Research pages") }}
+{% else %}
+{{ ui.empty("clock", "No research yet", "Search for a company on the Dashboard to research it. Each pass shows here.", "/dashboard", "Go to Dashboard") }}
+{% endif %}
+{% endblock %}

@@ -32,6 +32,7 @@ from app.models import (
 )
 from app.pii.crypto import PiiCipher
 from app.pii.vault import build_pii_row
+from app.reports.exports import BATCH_COLUMNS, batch_rows, to_csv
 from app.research.steps import DEFAULT_STEPS
 from app.worker import drain
 from tests.factories import PASSWORD, ImageFetcher, Seed, add_user, seed_tenant
@@ -311,19 +312,18 @@ def test_report_page_contact_reveal_and_exports(cipher: PiiCipher) -> None:
     if pdf.status_code == 200:
         assert pdf.content.startswith(b"%PDF")
 
-    with system_session() as db:
-        batch_id = db.scalars(select(ImportBatch.id)).one()
-    assert rep.get(f"/batches/{batch_id}/export.xlsx").status_code == 403
-    sheet = load_workbook(io.BytesIO(admin.get(f"/batches/{batch_id}/export.xlsx").content)).active
+    assert rep.get("/customers/export.xlsx").status_code == 403
+    sheet = load_workbook(io.BytesIO(admin.get("/customers/export.xlsx").content)).active
     assert sheet is not None
     rows = list(sheet.iter_rows(values_only=True))
     assert rows[0][2] == "company"
     assert rows[1][2] == "'=Acme Jewels"  # formula injection neutralized
     assert rows[1][10] == 2  # verified facts
     assert rows[1][12] == "Solitaire supply for bridal line"
-    csv_rows = list(
-        csv.reader(io.StringIO(admin.get(f"/batches/{batch_id}/export.csv").text.lstrip("﻿")))
-    )
+    with system_session() as db:
+        export_rows = batch_rows(db, None, "http://testserver", [customer_id])
+    csv_text = to_csv(BATCH_COLUMNS, export_rows).decode("utf-8-sig")
+    csv_rows = list(csv.reader(io.StringIO(csv_text)))
     assert csv_rows[1][2] == "'=Acme Jewels"
 
     sample = admin.get("/admin/audit-sample.csv?n=10")
@@ -388,13 +388,13 @@ def test_reports_are_tenant_scoped(cipher: PiiCipher) -> None:
     for path in ("report", "report.docx", "report.pdf"):
         assert intruder.get(f"/customers/{customer_id}/{path}").status_code == 404
     response = intruder.post(
-        f"/customers/{customer_id}/contact", data={"csrf_token": _csrf(intruder, "/batches")}
+        f"/customers/{customer_id}/contact", data={"csrf_token": _csrf(intruder, "/customers")}
     )
     assert response.status_code == 404
     assert intruder.get("/admin/audit-sample.csv").text.count("\n") == 1  # header only
 
 
-def test_call_brief_fits_one_screen_and_steps_through_the_list(cipher: PiiCipher) -> None:
+def test_briefings_step_through_the_other_briefings(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
     customer_id = seed_customer_with_claims(seed, cipher)
     add_user(seed, "rep@lgd.test", "rep")
@@ -403,26 +403,11 @@ def test_call_brief_fits_one_screen_and_steps_through_the_list(cipher: PiiCipher
     run_pipeline(PitchModel())
 
     rep = _client("rep@lgd.test")
-    brief = rep.get(f"/customers/{customer_id}/brief")
-    assert brief.status_code == 200
-    assert "Your new bridal collection." in brief.text  # the personal points lead the brief
-    assert "Solitaire supply for bridal line" in brief.text  # best opportunity
-    assert 'id="email-text"' in brief.text
-    assert "Owner Secretname" not in brief.text
-    assert 'rel="next"' not in brief.text  # the only reported customer in its list
+    alone = rep.get(f"/customers/{customer_id}/report").text
+    assert 'rel="next"' not in alone  # the only customer with a briefing
 
-    revealed = rep.post(
-        f"/customers/{customer_id}/brief",
-        data={"csrf_token": _csrf(rep, f"/customers/{customer_id}/brief")},
-    )
-    assert 'href="tel:+14155552671"' in revealed.text
-    assert "Hi Owner," in revealed.text  # the email draft greets the contact
-    with system_session() as db:
-        view = db.scalars(select(AuditLog).where(AuditLog.action == "pii.viewed")).one()
-    assert view.details == {"purpose": "call_prep"}
-
-    # Two more reported customers in the same list: Previous / Next follow the call queue
-    # (best fit first; none is scored here, so by name).
+    # Two more briefed customers: Previous / Next follow best fit first (none is scored here,
+    # so by name).
     with system_session() as db:
         report = db.scalars(select(Report)).one()
         original = db.get(Customer, customer_id)
@@ -438,42 +423,13 @@ def test_call_brief_fits_one_screen_and_steps_through_the_list(cipher: PiiCipher
                           version=1, pitch=report.pitch))  # fmt: skip
             later.append(other.id)
         db.commit()
-    middle = rep.get(f"/customers/{later[0]}/brief").text
-    assert f'href="/customers/{customer_id}/brief" rel="prev"' in middle
-    assert f'href="/customers/{later[1]}/brief" rel="next"' in middle
+    middle = rep.get(f"/customers/{later[0]}/report").text
+    assert f'href="/customers/{customer_id}/report" rel="prev"' in middle
+    assert f'href="/customers/{later[1]}/report" rel="next"' in middle
     assert "2 / 3" in middle
     report_page = rep.get(f"/customers/{customer_id}/report").text
     assert f'href="/customers/{later[0]}/report" rel="next"' in report_page
-    assert f'href="/customers/{customer_id}/brief"' in report_page
-
-
-def test_call_mode_walks_through_the_call_one_step_at_a_time(cipher: PiiCipher) -> None:
-    seed = seed_tenant("LGD", "admin@lgd.test")
-    customer_id = seed_customer_with_claims(seed, cipher)
-    add_user(seed, "rep@lgd.test", "rep")
-    save_profile_via_ui(_client("admin@lgd.test"))
-    run_pipeline(PitchModel())
-    rep = _client("rep@lgd.test")
-    url = f"/customers/{customer_id}/brief"
-
-    points = rep.get(f"{url}?step=2").text
-    assert '<input type="checkbox"><span>You design lab-grown engagement rings.</span>' in points
-    assert f'href="{url}?step=3"' in points  # Next: ask
-    ask = rep.get(f"{url}?step=3").text
-    assert '<li data-copy-line="Which ring styles sell best for you?">' in ask
-    # All four steps are on the page (D103); only the asked one is shown.
-    step_card = ask.split('data-step-panel="3"')[1].split('data-step-panel="4"')[0]
-    assert step_card.startswith(">")  # not hidden
-    assert 'data-step-panel="1" hidden' in ask
-    assert "Hi, I&#39;m calling about your bridal launch." not in step_card  # not a question
-    assert "Copy a follow-up email" in rep.get(f"{url}?step=4").text
-    assert rep.get(f"{url}?step=5").status_code == 422
-
-    revealed = rep.post(url, data={"csrf_token": _csrf(rep, url), "step": "3"})
-    assert 'href="tel:+14155552671"' in revealed.text
-    assert '<a href="/customers/' in revealed.text
-    current = 'aria-current="step"><span class="step-n">3</span><span class="step-name">Ask</span>'
-    assert current in revealed.text  # stays on the step it was on
+    assert "/brief" not in report_page
 
 
 def test_report_shows_freshness_and_older_versions(cipher: PiiCipher) -> None:

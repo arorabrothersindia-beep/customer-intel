@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% import "_ui.html" as ui with context %}
+{% import "_history.html" as h with context %}
+{% set name = (customer.company_name or "Customer")|name_case %}
+{% block title %}{{ name }} · {{ "Compare research" if older else "Research pass" }}{% endblock %}
+{% block crumbs %}{{ ui.crumbs([("/customers", "All Companies"), ("/customers/" ~ customer.id ~ "/report", name), (none, "Compare research" if older else "Research of " ~ ui.when(snap.created_at, time=false))]) }}{% endblock %}
+{% macro who(s) %}{{ names.get(s.requested_by, "Someone") if s.requested_by else "Automatic" }}{% endmacro %}
+{% block content %}
+<header class="page-head list-head">
+  <div>
+    <p class="eyebrow"><a href="/customers/{{ customer.id }}/report#history">{{ ui.icon("chevron-left") }}{{ name }}, research history</a></p>
+    {% if older %}
+    <h1 class="display">Compare research</h1>
+    <p class="lede">{{ ui.when(older.created_at) }} against {{ ui.when(snap.created_at) }}, field by field. Highlighted rows differ.</p>
+    {% else %}
+    <h1 class="display">Research of {{ ui.when(snap.created_at) }}</h1>
+    <p class="lede">What this pass recorded, as it was then. Snapshots never change afterwards.</p>
+    {% endif %}
+  </div>
+  <div class="actions">
+    {% if not older and previous %}<a class="btn secondary" href="/customers/{{ customer.id }}/history/compare?a={{ previous.id }}&amp;b={{ snap.id }}">{{ ui.icon("compare") }}Compare with the one before</a>{% endif %}
+    <a class="btn quiet" href="/customers/{{ customer.id }}/report">Company profile</a>
+  </div>
+</header>
+
+{% if passes|length > 1 %}
+<form class="compare-form tile compact" method="get" action="/customers/{{ customer.id }}/history/compare"{{ help_tip("report.compare") }}>
+  <label class="field"><span>Compare</span>
+    <select name="a">{% for p in passes %}<option value="{{ p.id }}"{% if (older and p.id == older.id) or (not older and loop.index == 2) %} selected{% endif %}>{{ ui.when(p.at) }}{% if loop.first %} (latest){% endif %}</option>{% endfor %}</select></label>
+  <label class="field"><span>with</span>
+    <select name="b">{% for p in passes %}<option value="{{ p.id }}"{% if p.id == snap.id %} selected{% endif %}>{{ ui.when(p.at) }}{% if loop.first %} (latest){% endif %}</option>{% endfor %}</select></label>
+  <button class="btn secondary">{{ ui.icon("compare") }}Compare side by side</button>
+</form>
+{% endif %}
+
+{% if older %}
+{% if older.id == snap.id %}
+{{ ui.notice("Both sides are the same research pass. Choose two different dates to compare.", "info") }}
+{% else %}
+<div class="table-wrap compare-wrap">
+  <table class="data compare-table">
+    <caption class="visually-hidden">{{ name }}: research of {{ ui.when(older.created_at) }} compared with {{ ui.when(snap.created_at) }}</caption>
+    <thead><tr>
+      <th scope="col">Field</th>
+      <th scope="col">{{ ui.when(older.created_at) }}<span class="tiny muted u-block u-fw-400">{{ who(older) }}<span class="sep">, </span>{{ h.status_badge(older.status) }}</span></th>
+      <th scope="col">{{ ui.when(snap.created_at) }}<span class="tiny muted u-block u-fw-400">{{ who(snap) }}<span class="sep">, </span>{{ h.status_badge(snap.status) }}</span></th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr{% if r.differs %} class="is-differs"{% endif %}>
+      <th scope="row"><span class="cmp-label">{{ r.label }}</span></th>
+      <td>{% if r.field == "logo" and logos[0] %}<img class="logo-img" src="{{ logos[0] }}" alt="Logo on {{ ui.when(older.created_at, time=false) }}" width="56" height="56">{% else %}{{ h.lines(r.field, older.data.get(r.field)) }}{% endif %}{% if r.field in older.stale_fields %}<span class="tiny muted u-block">Kept from earlier research</span>{% endif %}</td>
+      <td>{% if r.field == "logo" and logos[1] %}<img class="logo-img" src="{{ logos[1] }}" alt="Logo on {{ ui.when(snap.created_at, time=false) }}" width="56" height="56">{% else %}{{ h.lines(r.field, snap.data.get(r.field)) }}{% endif %}{% if r.field in snap.stale_fields %}<span class="tiny muted u-block">Kept from earlier research</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% else %}
+<div class="snapshot-grid">
+  <section class="card" aria-labelledby="snap-fields">
+    <div class="dash-card-head"><h2 class="subtitle" id="snap-fields">What this research found</h2>{{ h.status_badge(snap.status) }}</div>
+    <p class="small muted u-mt-0">Requested by {{ who(snap) }}<span class="sep">, </span>{{ ui.when(snap.created_at) }}</p>
+    <dl class="snap-fields">
+      {% for key, label, lines in fields %}
+      <div><dt>{{ label }}{% if key in snap.stale_fields %} {{ ui.badge("Kept from earlier", "") }}{% endif %}</dt>
+        <dd>{% if key == "logo" and logos[1] %}<img class="logo-img" src="{{ logos[1] }}" alt="Their logo" width="56" height="56">{% else %}{{ h.lines(key, snap.data.get(key)) }}{% endif %}</dd></div>
+      {% endfor %}
+    </dl>
+  </section>
+  {% if stale %}<div class="notice info u-mt-4" role="status">{{ ui.icon("info") }}<p><b>Kept from the last successful research:</b> {{ stale|join(", ") }}.</p></div>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

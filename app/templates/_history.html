@@ -1,0 +1,35 @@
+{# Research history building blocks (D117): pass status, field values, paging.
+   Import with: {% import "_history.html" as h with context %} #}
+{% import "_ui.html" as ui with context %}
+
+{# A research pass or run, in words a sales team uses. #}
+{% macro status_badge(status) -%}
+{% set m = {
+  "queued": ("Queued", ""), "running": ("Researching", "blue live"),
+  "done": ("Complete", "green"), "partial": ("Complete, some gaps", "green"),
+  "review": ("Needs review", "orange"), "failed": ("Failed", "red"),
+  "cancelled": ("Cancelled", "")} %}
+{% set t = m.get(status, (status|capitalize, "")) %}{{ ui.badge(t[0], t[1]) }}
+{%- endmacro %}
+
+{% macro run_words(status) -%}
+{{ {"queued": "Waiting its turn", "running": "Research under way", "review": "Waiting for a decision on Review",
+    "failed": "Research stopped; try again from the company's page"}.get(status, "") }}
+{%- endmacro %}
+
+{% macro lines(field, value, empty="Nothing found") -%}
+{% set rows = field_lines(field, value) %}
+{% if rows %}<ul class="val-lines">{% for r in rows %}<li>{% if r.startswith("http") %}<a href="{{ r }}" target="_blank" rel="noopener noreferrer nofollow">{{ r.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</a>{% elif ": http" in r %}{% set k, u = r.split(": ", 1) %}{{ k }}: <a href="{{ u }}" target="_blank" rel="noopener noreferrer nofollow">{{ u.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</a>{% else %}{{ r }}{% endif %}</li>{% endfor %}</ul>
+{% else %}<p class="val-none">{{ empty }}</p>{% endif %}
+{%- endmacro %}
+
+{# Previous and next page links; `link(n)` builds page n's address. #}
+{% macro pager(p, link, label="Pages") -%}
+{% if p.pages > 1 %}
+<nav class="pager" aria-label="{{ label }}">
+  {% if p.page > 1 %}<a class="btn small secondary" href="{{ link(p.page - 1) }}" rel="prev">{{ ui.icon("chevron-left") }}Newer</a>{% else %}<span></span>{% endif %}
+  <span class="small muted num">Page {{ p.page }} of {{ p.pages }}</span>
+  {% if p.page < p.pages %}<a class="btn small secondary" href="{{ link(p.page + 1) }}" rel="next">Older{{ ui.icon("chevron-right") }}</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}

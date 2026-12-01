@@ -13,8 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.service import AuthContext
 from app.fmt import inr
-from app.models import Customer, ImportBatch, ResearchRun, SocialAccount
-from app.web.call_queue import due_follow_ups
+from app.models import Customer, ResearchRun, SocialAccount
 from app.web.deps import budget_warning
 
 SEEN_COOKIE = "ui_seen"
@@ -73,7 +72,7 @@ def load(
     db: Session, ctx: AuthContext, cookies: Mapping[str, str], *, now: dt.datetime | None = None
 ) -> Centre:
     now = now or dt.datetime.now(dt.UTC)
-    staff = ctx.role in ("admin", "lead")
+    staff = ctx.role == "admin"
     live = Customer.status != "merged"
     notes: list[Note] = []
 
@@ -111,41 +110,6 @@ def load(
             notes.append(Note(
                 "task", "users", f"{_n(profiles, 'social profile')} to check",
                 "Accepted profiles feed the briefing", "/review/profiles", _aware(newest, now),
-            ))  # fmt: skip
-
-    # The same follow-ups as the person's queue shows (feat-6): theirs and unassigned ones.
-    due = due_follow_ups(db, owner=None if staff else ctx.user_id)
-    if due:
-        first = min(due)
-        notes.append(Note(
-            "task", "phone", f"{len(due)} follow-up{'s' if len(due) != 1 else ''} due",
-            "Customers you said you would call back", "/queue",
-            dt.datetime.combine(first, dt.time(), dt.UTC),
-        ))  # fmt: skip
-
-    finished = db.execute(
-        select(  # customers, not runs: a customer researched again counts once
-            ImportBatch,
-            func.max(ResearchRun.finished_at),
-            func.count(func.distinct(ResearchRun.customer_id)),
-        )
-        .join(ResearchRun, ResearchRun.batch_id == ImportBatch.id)
-        .where(ImportBatch.research_status.in_(("done", "paused")))
-        .group_by(ImportBatch.id)
-        .having(func.max(ResearchRun.finished_at) >= now - RECENT)
-    ).all()
-    for batch, at, runs in finished:
-        if batch.research_status == "done":
-            notes.append(Note(
-                "alert", "check-circle", f"{batch.file_name}: research finished",
-                f"{_n(runs, 'customer')} researched; briefings are ready to call",
-                f"/batches/{batch.id}", _aware(at, now), "positive",
-            ))  # fmt: skip
-        else:
-            notes.append(Note(
-                "alert", "pause", f"{batch.file_name}: research paused",
-                batch.research_note or "Resume it from the list when you're ready",
-                f"/batches/{batch.id}", _aware(at, now), "warning",
             ))  # fmt: skip
 
     if staff:

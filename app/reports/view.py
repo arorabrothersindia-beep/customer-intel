@@ -399,7 +399,7 @@ def evidence_for(db: Session, claim_ids: list[uuid.UUID]) -> dict[uuid.UUID, lis
 @dataclass
 class Neighbours:
     """Where a customer sits among the reported customers of its list (best fit first), for
-    Previous / Next and the queue beside a briefing."""
+    Previous / Next and the rail beside a briefing."""
 
     previous: uuid.UUID | None
     next: uuid.UUID | None

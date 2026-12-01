@@ -248,7 +248,9 @@ def change_role(
             .where(User.tenant_id == user.tenant_id, User.role == "admin", User.active.is_(True))
         )
         if (admins or 0) <= 1:
-            raise LastAdminError("Keep at least one active admin. Make someone else admin first.")
+            raise LastAdminError(
+                "Keep at least one active sales admin. Make someone else one first."
+            )
     previous, user.role = user.role, role
     audit.record(
         db,

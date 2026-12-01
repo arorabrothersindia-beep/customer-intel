@@ -14,7 +14,7 @@ from sqlalchemy import func, select, text
 from app.admin.retention import run_retention
 from app.config import get_settings
 from app.db.base import Base
-from app.db.session import get_engine, system_session
+from app.db.session import get_engine, system_session, tenant_session
 from app.llm.router import Completion, Router
 from app.main import create_app
 from app.models import (
@@ -25,6 +25,7 @@ from app.models import (
     DataQualityIssue,
     DeletionRequest,
     Feedback,
+    ImportBatch,
     LLMCall,
     LoginAttempt,
     ProviderCall,
@@ -72,18 +73,24 @@ def _csrf(client: TestClient, path: str) -> str:
     return match.group(1)
 
 
-def _upload(client: TestClient, csv_text: str) -> str:
-    token = _csrf(client, "/batches")
-    response = client.post(
-        "/batches",
-        data={"csrf_token": token},
-        files={"file": ("list.csv", csv_text.encode(), "text/csv")},
-    )
-    mapping_url = response.headers["location"]
-    page = client.get(mapping_url).text
-    chosen = dict(re.findall(r'<select name="(col_\d+)".*?value="(\w+)" selected', page, re.S))
-    assert client.post(mapping_url, data={"csrf_token": token, **chosen}).status_code == 303
-    return mapping_url.split("/")[2]
+def _import(seed: Seed, cipher: PiiCipher, csv_text: str) -> uuid.UUID:
+    """A list imported with the suggested columns, as intake does for every new customer."""
+    from app.config import get_settings
+    from app.intake.mapping import suggest_mapping
+    from app.intake.service import create_batch, import_batch, load_table
+
+    rows = get_settings().max_upload_rows
+    with tenant_session(seed.tenant_id) as db:
+        batch, _ = create_batch(
+            db, cipher, tenant_id=seed.tenant_id, user_id=seed.admin_id, file_name="list.csv",
+            data=csv_text.encode(), max_rows=rows, ip=None,
+        )  # fmt: skip
+        db.flush()
+        headers = load_table(cipher, batch, max_rows=rows).headers
+        import_batch(db, cipher, batch=batch, mapping=suggest_mapping(headers),
+                     user_id=seed.admin_id, max_rows=rows, ip=None)  # fmt: skip
+        db.commit()
+        return batch.id
 
 
 def _enrich(seed: Seed, customer_id: uuid.UUID) -> None:
@@ -245,8 +252,10 @@ def test_opt_out_suppresses_existing_and_future_customers(cipher: PiiCipher) -> 
         entry = db.scalars(select(SuppressionEntry)).one()
     assert REAL_EMAIL not in entry.value_hash
 
-    batch_id = _upload(
-        admin, f"Company,E-mail,Country\nAcme Again,{REAL_EMAIL},US\nOther Co,a@other.in,US\n"
+    batch_id = _import(
+        seed,
+        cipher,
+        f"Company,E-mail,Country\nAcme Again,{REAL_EMAIL},US\nOther Co,a@other.in,US\n",
     )
     for kind, value in (("domain", "other.in"), ("company", "Third Gems Pvt Ltd")):
         admin.post(
@@ -254,22 +263,23 @@ def test_opt_out_suppresses_existing_and_future_customers(cipher: PiiCipher) -> 
             data={"csrf_token": _csrf(admin, "/admin/privacy"), "kind": kind, "value": value,
                   "confirm": "true"},
         )  # fmt: skip
-    _upload(admin, "Company,Country\nThird Gems,IN\n")
+    _import(seed, cipher, "Company,Country\nThird Gems,IN\n")
     with system_session() as db:
         flags = dict(db.execute(select(Customer.company_name, Customer.suppressed)).all())
     assert flags["Acme Again"] is True  # blocked at import
     assert flags["Other Co"] is True  # domain opt-out reached an existing customer
     assert flags["Third Gems"] is True  # company-name opt-out, suffix-insensitive
 
-    response = admin.post(
-        f"/batches/{batch_id}/research",
-        data={"csrf_token": _csrf(admin, f"/batches/{batch_id}"), "action": "start"},
-    )
+    from app.research.queue import start_research
+
+    with tenant_session(seed.tenant_id) as db:
+        batch = db.get(ImportBatch, batch_id)
+        assert batch is not None
+        start_research(db, batch=batch, budget_cap_inr=None, user_id=seed.admin_id, ip=None)
+        db.commit()
     with system_session() as db:
         queued = db.scalar(
-            select(func.count())
-            .select_from(ResearchRun)
-            .where(ResearchRun.batch_id == uuid.UUID(batch_id))
+            select(func.count()).select_from(ResearchRun).where(ResearchRun.batch_id == batch_id)
         )
     assert queued == 0
 
@@ -295,7 +305,7 @@ def test_opt_out_suppresses_existing_and_future_customers(cipher: PiiCipher) -> 
     assert (log.details or {})["reason"] == "Added by mistake"
 
 
-def test_erasure_can_start_from_privacy_search_or_a_list(cipher: PiiCipher) -> None:
+def test_erasure_can_start_from_privacy_search_or_the_customers_table(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
     customer_id = seed_report_customer(seed, cipher)
     admin = _client("admin@lgd.test")
@@ -311,12 +321,10 @@ def test_erasure_can_start_from_privacy_search_or_a_list(cipher: PiiCipher) -> N
     )
     assert "Erasure requested" in admin.get("/admin/privacy?q=acme").text
 
-    with system_session() as db:
-        batch_id = db.scalars(select(Customer.batch_id)).one()
-    rows = admin.get(f"/batches/{batch_id}").text
+    rows = admin.get("/customers").text
     assert 'value="erase"' in rows  # row menu offers erasure to admins
-    add_user(seed, "lead@lgd.test", "lead")
-    assert 'value="erase"' not in _client("lead@lgd.test").get(f"/batches/{batch_id}").text
+    add_user(seed, "rep3@lgd.test", "rep")
+    assert 'value="erase"' not in _client("rep3@lgd.test").get("/customers").text
 
 
 def test_erasure_removes_everything_and_keeps_only_anonymous_records(cipher: PiiCipher) -> None:
@@ -376,7 +384,7 @@ def test_erasure_removes_everything_and_keeps_only_anonymous_records(cipher: Pii
         assert secret not in audit_dump
         assert secret not in dr_dump
 
-    _upload(admin, f"Company,E-mail\nAcme Jewels,{EMAIL}\n")  # re-uploaded by mistake
+    _import(seed, cipher, f"Company,E-mail\nAcme Jewels,{EMAIL}\n")  # re-imported by mistake
     with system_session() as db:
         returned = db.scalars(select(Customer).where(Customer.company_name == "Acme Jewels")).one()
     assert returned.suppressed  # the opt-out taken at erasure blocks it
@@ -557,7 +565,7 @@ def test_rep_feedback_on_claims_and_profiles(cipher: PiiCipher) -> None:
         account = db.scalars(select(SocialAccount)).one()
         assert claim is not None
     rep = _client("rep@lgd.test")
-    token = _csrf(rep, "/batches")
+    token = _csrf(rep, "/customers")
 
     ok = rep.post(
         "/feedback",
@@ -594,7 +602,7 @@ def test_rep_feedback_on_claims_and_profiles(cipher: PiiCipher) -> None:
     response = intruder.post(
         "/feedback",
         data={
-            "csrf_token": _csrf(intruder, "/batches"),
+            "csrf_token": _csrf(intruder, "/customers"),
             "claim_id": str(claim.id),
             "verdict": "wrong",
         },
@@ -611,7 +619,7 @@ def test_a_wrong_profile_flag_can_be_undone_by_its_author_or_an_admin(cipher: Pi
     with system_session() as db:
         account = db.scalars(select(SocialAccount)).one()
     rep = _client("rep@lgd.test")
-    token = _csrf(rep, "/batches")
+    token = _csrf(rep, "/customers")
     report = f"/customers/{customer_id}/report"
 
     page = rep.get(report).text
@@ -631,7 +639,7 @@ def test_a_wrong_profile_flag_can_be_undone_by_its_author_or_an_admin(cipher: Pi
 
     other = _client("rep2@lgd.test")
     denied = other.post(
-        f"/feedback/{undo.group(1)}/undo", data={"csrf_token": _csrf(other, "/batches")}
+        f"/feedback/{undo.group(1)}/undo", data={"csrf_token": _csrf(other, "/customers")}
     )
     assert denied.status_code == 403
     done = rep.post(f"/feedback/{undo.group(1)}/undo", data={"csrf_token": token, "next": report})
@@ -650,7 +658,7 @@ def test_a_wrong_profile_flag_can_be_undone_by_its_author_or_an_admin(cipher: Pi
     assert flag  # admins remove any flag from Rep feedback
     removed = admin.post(
         f"/feedback/{flag.group(1)}/undo",
-        data={"csrf_token": _csrf(admin, "/batches"), "next": "/admin/feedback"},
+        data={"csrf_token": _csrf(admin, "/customers"), "next": "/admin/feedback"},
     )
     assert removed.headers["location"] == "/admin/feedback?done=feedback_removed"
     assert flag.group(1) not in admin.get("/admin/feedback").text

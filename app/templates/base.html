@@ -28,12 +28,14 @@
 {% if shell %}
 {% set path = request.url.path %}
 {% set sidebar_collapsed = request.cookies.get("ui_sidebar") == "collapsed" %}
-{% set sections = [("/dashboard", "Dashboard"), ("/queue", "Call queue"), ("/assistant", "Ask Culet"), ("/batches", "Lists"), ("/customers", "Customers"),
+{% set sections = [("/dashboard", "Dashboard"), ("/assistant", "Ask Culet"), ("/find", "Dashboard"), ("/customers", "All Companies"),
+   ("/research/recent", "Recent Research"), 
    ("/review", "Review"), ("/admin/product-profile", "Products"), ("/admin/users", "Users"), ("/admin/settings", "Settings and spend"),
    ("/admin/privacy", "Privacy"), ("/admin/feedback", "Rep feedback"), ("/admin/health", "System health"),
    ("/admin/quality", "Research quality"), ("/admin/costs", "Costs and failures"), ("/admin/runs", "Costs and failures"),
    ("/account", "Account"), ("/features", "Features"), ("/reports", "Reports")] %}
-{% set section_icons = {"Dashboard": "dashboard", "Call queue": "phone", "Ask Culet": "message", "Lists": "list", "Customers": "building",
+{% set section_icons = {"Dashboard": "dashboard", "Ask Culet": "message", "All Companies": "building",
+   "Recent Research": "clock",
    "Review": "inbox", "Products": "box", "Users": "users", "Settings and spend": "gear", "Privacy": "shield",
    "Rep feedback": "message", "System health": "pulse", "Research quality": "check-circle",
    "Costs and failures": "chart", "Account": "lock", "Features": "info", "Reports": "doc"} %}
@@ -48,14 +50,11 @@
   <nav class="topbar-crumbs" aria-label="Breadcrumb">{% block crumbs %}{% if ns.section %}<span class="crumb crumb-current" aria-current="page">{{ ui.icon(section_icons.get(ns.section, "doc")) }}<span>{{ ns.section }}</span></span>{% endif %}{% endblock %}</nav>
   <div class="topbar-tools">
     <form class="topbar-search"{{ help_tip("shell.search") }} method="get" action="/customers" role="search">
-      <label class="visually-hidden" for="global-search">Search all customers</label>
+      <label class="visually-hidden" for="global-search">Search all companies</label>
       {{ ui.icon("search") }}
-      <input id="global-search" type="search" name="q" placeholder="Search customers" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
+      <input id="global-search" type="search" name="q" placeholder="Search companies" value="{{ request.query_params.get('q', '') if path == '/customers' else '' }}">
       <kbd class="js-only"{{ help_tip("shell.go_to") }}>Ctrl K</kbd>
     </form>
-    {% if auth.role in ("admin", "lead") %}
-    <a class="btn secondary small topbar-upload"{{ help_tip("shell.upload") }} href="/batches#upload">{{ ui.icon("upload") }}Upload list</a>
-    {% endif %}
     {% set alerts = (1 if review_waiting else 0) + (1 if budget_alert else 0) %}
     <details class="menu">
       <summary class="iconbtn"{{ help_tip("shell.notifications") }} aria-label="Notifications{% if alerts %}, {{ alerts }} new{% endif %}">{{ ui.icon("bell") }}{% if alerts %}<span class="dot" aria-hidden="true"></span>{% endif %}</summary>
@@ -67,7 +66,7 @@
         {% if budget_alert %}
         <a href="{{ '/admin/settings' if auth.role == 'admin' else '#' }}">{{ ui.icon("alert") }}<span><b>{{ budget_alert.pct }}% of this month's budget used</b><span class="tiny muted">{{ (budget_alert.spent)|inr(0) }} of {{ (budget_alert.budget)|inr(0) }}</span></span></a>
         {% endif %}
-        {% if not alerts %}<p class="tiny muted notify-empty">Decisions, follow-ups and finished lists show up here.</p>{% endif %}
+        {% if not alerts %}<p class="tiny muted notify-empty">Decisions, failed research and budget alerts show up here.</p>{% endif %}
       </div>
     </details>
     <details class="menu">
@@ -78,9 +77,9 @@
         <a href="/account/password">{{ ui.icon("lock") }}Change password</a>
         <button type="button" data-help-toggle hidden>{{ ui.icon("info") }}<span data-help-toggle-label>Turn off help tips</span></button>
         <button type="button" data-keys-toggle hidden>{{ ui.icon("keyboard") }}<span data-keys-toggle-label>Turn off keyboard shortcuts</span></button>
-        <form method="post" action="/logout">
+        <form data-confirm="Are you sure you want to log out?" data-confirm-ok="Yes, log out" method="post" action="/logout">
           <input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}">
-          <button>{{ ui.icon("logout") }}Sign out</button>
+          <button>{{ ui.icon("logout") }}Logout</button>
         </form>
       </div>
     </details>
@@ -95,9 +94,10 @@
 {% if done %}
 {# A toast for what just happened (D77), with Undo where the action can be reversed. #}
 {% set undo = undo_target(request.query_params.get("undo")) %}
+{% set failed = done_failed(request.query_params.get("done")) %}
 <div class="toasts">
-  <div class="toast" role="status" aria-live="polite" data-toast>
-    <span class="toast-icon">{{ ui.icon("check-circle") }}</span>
+  <div class="toast{{ ' error' if failed }}" role="{{ 'alert' if failed else 'status' }}" aria-live="{{ 'assertive' if failed else 'polite' }}" data-toast>
+    <span class="toast-icon">{{ ui.icon("alert" if failed else "check-circle") }}</span>
     <p>{{ done }}</p>
     {% if undo %}<form method="post" action="{{ undo }}">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ without_done(request) }}"><button class="toast-undo">Undo</button></form>{% endif %}
     <button type="button" class="toast-close js-only" aria-label="Dismiss" data-toast-close>{{ ui.icon("x") }}</button>

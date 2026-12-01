@@ -184,14 +184,14 @@ def test_queries_are_tenant_scoped() -> None:
 def test_costs_page_admin_only() -> None:
     a = seed_tenant("A", "a@a.test")
     b = seed_tenant("B", "b@b.test")
-    add_user(a, "lead@a.test", "lead")
+    add_user(a, "rep@a.test", "rep")
     _llm(a, model="claude-haiku-5-5", cost="12.34")
     _llm(b, model="other-tenant-model", cost="99")
 
     client = TestClient(create_app(), follow_redirects=False)
     assert client.get("/admin/costs").status_code == 303  # signed out: to sign-in
 
-    client.post("/login", data={"email": "lead@a.test", "password": PASSWORD})
+    client.post("/login", data={"email": "rep@a.test", "password": PASSWORD})
     assert client.get("/admin/costs").status_code == 403
 
     admin = TestClient(create_app(), follow_redirects=False)

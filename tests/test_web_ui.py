@@ -19,64 +19,6 @@ def _signed_in(email: str) -> TestClient:
     return client
 
 
-def test_progress_endpoint_reports_live_counts_per_tenant() -> None:
-    seed = seed_tenant("A", "a@a.test")
-    other = seed_tenant("B", "b@b.test")
-    batch_id = make_batch(seed, 3)
-    start_batch(seed, batch_id)
-    client = _signed_in(seed.admin_email)
-
-    before = client.get(f"/batches/{batch_id}/progress").json()
-    assert before == {
-        "status": "running", "finished": 0, "total": 3, "ready": 0, "review": 0,
-        "queued": 3, "running": 0, "spent": "0.00", "now": None,
-    }  # fmt: skip
-    page = client.get(f"/batches/{batch_id}")
-    assert f'data-progress-url="/batches/{batch_id}/progress"' in page.text
-    assert "<b>Starting the next customer</b>" in page.text
-
-    # One customer past its website step: the live line names it and what it is doing (D74).
-    import datetime as dt
-
-    from sqlalchemy import select, update
-
-    from app.db.session import system_session
-    from app.models import Customer, ResearchRun
-
-    with system_session() as db:
-        run, name = db.execute(
-            select(ResearchRun, Customer.company_name)
-            .join(Customer, Customer.id == ResearchRun.customer_id)
-            .order_by(Customer.source_row)
-            .limit(1)
-        ).one()
-        run.status, run.step, run.started_at = "running", "crawl", dt.datetime.now(dt.UTC)
-        db.commit()
-    now = client.get(f"/batches/{batch_id}/progress").json()["now"]
-    assert now == {"stage": "Reading their pages", "name": name}
-    page = client.get(f"/batches/{batch_id}")
-    assert f'<b>Reading their pages</b><span class="run-now-name">{name}</span>' in page.text
-    assert 'class="run-bar is-running"' in page.text
-    with system_session() as db:
-        db.execute(
-            update(ResearchRun)
-            .where(ResearchRun.id == run.id)
-            .values(status="queued", step=None, started_at=None)
-        )
-        db.commit()
-
-    drain_steps(counting_steps(Counter(), cost=Decimal("0.5")))
-    after = client.get(f"/batches/{batch_id}/progress").json()
-    assert (after["status"], after["finished"], after["ready"], after["spent"]) == (
-        "done",
-        3,
-        3,
-        "3.00",
-    )  # 2 steps x Rs 0.50 x 3 customers
-
-    assert _signed_in(other.admin_email).get(f"/batches/{batch_id}/progress").status_code == 404
-
-
 def test_saving_shows_a_confirmation() -> None:
     seed = seed_tenant("A", "a@a.test")
     client = _signed_in(seed.admin_email)
@@ -96,7 +38,7 @@ def test_saving_shows_a_confirmation() -> None:
 
 def test_static_assets_are_versioned_and_cached() -> None:
     seed = seed_tenant("A", "a@a.test")
-    page = _signed_in(seed.admin_email).get("/batches")
+    page = _signed_in(seed.admin_email).get("/customers")
     css = re.search(r'href="(/static/app\.css\?v=[0-9a-f]{10})"', page.text)
     assert css
     response = TestClient(create_app()).get(css.group(1))
@@ -114,8 +56,8 @@ def test_errors_render_a_page_with_a_way_back() -> None:
 
     denied = rep.get("/review/websites", headers={"accept": "text/html"})
     assert denied.status_code == 403
-    assert "This page is for admins and sales leads." in denied.text
-    assert 'href="/batches">Back to your lists' in denied.text
+    assert "This page is for sales admins." in denied.text
+    assert 'href="/customers">Back to Culet' in denied.text  # a rep's home
     assert '"detail"' not in denied.text
 
     missing = rep.get(f"/customers/{uuid.uuid4()}/report", headers={"accept": "text/html"})
@@ -131,44 +73,44 @@ def test_machine_callers_still_get_json() -> None:
     seed = seed_tenant("A", "a@a.test")
     client = _signed_in(seed.admin_email)
     response = client.get(
-        f"/batches/{uuid.uuid4()}/progress", headers={"accept": "application/json"}
+        f"/customers/{uuid.uuid4()}/report", headers={"accept": "application/json"}
     )
     assert response.status_code == 404
     assert response.json()["detail"]
 
 
 def test_unexpected_errors_get_a_friendly_page(monkeypatch: pytest.MonkeyPatch) -> None:
-    import app.web.routes_batches as routes
+    import app.web.routes_customers as routes
 
     def boom(*args: object, **kwargs: object) -> None:
         raise RuntimeError("database fell over with secret detail")
 
-    monkeypatch.setattr(routes, "_lists_page", boom)
+    monkeypatch.setattr(routes.customer_table, "load_page", boom)
     seed = seed_tenant("A", "a@a.test")
     client = TestClient(create_app(), follow_redirects=False, raise_server_exceptions=False)
     client.post("/login", data={"email": seed.admin_email, "password": PASSWORD})
-    response = client.get("/batches", headers={"accept": "text/html"})
+    response = client.get("/customers", headers={"accept": "text/html"})
     assert response.status_code == 500
     assert "Something went wrong on our side" in response.text
     assert "secret detail" not in response.text
 
 
-def test_list_pages_and_searches_every_customer() -> None:
+def test_customers_pages_and_searches_every_customer() -> None:
     seed = seed_tenant("A", "a@a.test")
     batch_id = make_batch(seed, 250)
     client = _signed_in(seed.admin_email)
     rows = re.compile(r'<tr id="row-')
 
-    first = client.get(f"/batches/{batch_id}")
+    first = client.get("/customers")
     assert len(rows.findall(first.text)) == 100
     assert "1 to 100 of 250" in first.text  # the page range
     assert "Page 1 of 3" in first.text
 
-    last = client.get(f"/batches/{batch_id}?page=3")
+    last = client.get("/customers?page=3")
     assert len(rows.findall(last.text)) == 50
     assert "201 to 250 of 250" in last.text  # the page range
 
-    found = client.get(f"/batches/{batch_id}?q=Co+249")
+    found = client.get("/customers?q=Co+249")
     assert ">Co 249<" in found.text
     assert len(rows.findall(found.text)) == 1
     assert "1 customer" in found.text
@@ -176,9 +118,9 @@ def test_list_pages_and_searches_every_customer() -> None:
 
     start_batch(seed, batch_id)
     drain_steps(counting_steps(Counter()))
-    ready = client.get(f"/batches/{batch_id}?show=reports")
+    ready = client.get("/customers?show=reports")
     assert "No customers match" in ready.text  # counting steps write no reports
-    not_started = client.get(f"/batches/{batch_id}?show=not_started")
+    not_started = client.get("/customers?show=not_started")
     assert "No customers match" in not_started.text
 
 
@@ -227,8 +169,8 @@ def test_change_password_rules_and_other_sessions_end() -> None:
         data=form | {"new": "a brand new passphrase", "confirm": "a brand new passphrase"},
     )
     assert ok.headers["location"] == "/dashboard?done=password_changed"
-    assert laptop.get("/batches").status_code == 200  # this session survives
-    assert phone.get("/batches").headers["location"].startswith("/login")  # the other one is gone
+    assert laptop.get("/customers").status_code == 200  # this session survives
+    assert phone.get("/customers").headers["location"].startswith("/login")  # the other one is gone
     fresh = TestClient(create_app(), follow_redirects=False)
     assert (
         fresh.post(
@@ -253,28 +195,37 @@ def test_admin_reset_shows_a_one_time_password_and_forces_a_change() -> None:
     temporary = re.search(r'id="temp-password"[^>]*>([^<]+)<', page.text)
     assert temporary
     assert "temp-password" not in admin.get("/admin/users").text  # shown once only
-    assert rep_session.get("/batches").headers["location"].startswith("/login")  # signed out
+    assert rep_session.get("/customers").headers["location"].startswith("/login")  # signed out
 
     rep = TestClient(create_app(), follow_redirects=False)
     rep.post("/login", data={"email": "rep@a.test", "password": temporary.group(1)})
-    assert rep.get("/batches").headers["location"] == "/account/password"
+    assert rep.get("/customers").headers["location"] == "/account/password"
     assert "Choose your own password" in rep.get("/account/password").text
 
 
 def test_actions_confirm_what_happened() -> None:
+    from sqlalchemy import select
+
+    from app.db.session import system_session
+    from app.models import Customer
+
     seed = seed_tenant("A", "a@a.test")
-    batch_id = make_batch(seed, 2)
+    make_batch(seed, 2)
     client = _signed_in(seed.admin_email)
-    token = re.search(r'name="csrf_token" value="([^"]+)"', client.get(f"/batches/{batch_id}").text)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/customers").text)
     assert token
+    with system_session() as db:
+        ids = [str(i) for i in db.scalars(select(Customer.id))]
 
     started = client.post(
-        f"/batches/{batch_id}/research", data={"csrf_token": token.group(1), "action": "start"}
-    )
-    assert started.headers["location"] == f"/batches/{batch_id}?done=research_start"
+        "/customers/bulk",
+        data={"csrf_token": token.group(1), "action": "research", "customer_ids": ids,
+              "next": "/customers"},
+    )  # fmt: skip
+    assert started.headers["location"] == "/customers?done=queued&n=2"
     page = client.get(started.headers["location"])
-    assert "Research started. Progress updates live on this page." in page.text
-    assert "unknown-code" not in client.get(f"/batches/{batch_id}?done=unknown-code").text
+    assert "2 customers queued for research." in page.text
+    assert "unknown-code" not in client.get("/customers?done=unknown-code").text
 
 
 def test_review_link_shows_how_much_is_waiting() -> None:
@@ -288,38 +239,24 @@ def test_review_link_shows_how_much_is_waiting() -> None:
     make_batch(seed, 3)
     add_user(seed, "rep@a.test", "rep")
     client = _signed_in(seed.admin_email)
-    assert 'class="navcount"' not in client.get("/batches").text
+    assert 'class="navcount"' not in client.get("/customers").text
 
     with system_session() as db:
         db.execute(update(Customer).values(website_status="review"))
         db.commit()
-    page = client.get("/batches").text
+    page = client.get("/customers").text
     assert '<span class="navcount" aria-hidden="true">3</span>' in page
     assert ", 3 waiting" in page
-    assert 'class="navcount"' not in _signed_in("rep@a.test").get("/batches").text
+    assert 'class="navcount"' not in _signed_in("rep@a.test").get("/customers").text
 
 
-def test_cost_estimate_raise_limit_and_budget_banner() -> None:
+def test_budget_banner_warns_near_the_monthly_limit() -> None:
     from app.db.session import system_session
     from app.models import ProviderCall, Tenant
 
     seed = seed_tenant("A", "a@a.test")
-    first = make_batch(seed, 2)
     client = _signed_in(seed.admin_email)
-    page = client.get(f"/batches/{first}").text
-    assert "At most ₹30" in page  # 2 customers x Rs 15 default cap, no history yet
-
-    start_batch(seed, first)
-    drain_steps(counting_steps(Counter(), cost=Decimal("2")))  # Rs 4 per customer
-    second = make_batch(seed, 10)
-    page = client.get(f"/batches/{second}").text
-    assert "About ₹40" in page
-    assert "₹4.00 each on average over your last 2 researched" in page
-
-    start_batch(seed, second, cap=Decimal("5"))
-    drain_steps(counting_steps(Counter(), cost=Decimal("2")))
-    page = client.get(f"/batches/{second}").text
-    assert "Raise limit and resume" in page
+    assert "research budget is used" not in client.get("/customers").text
 
     with system_session() as db:
         tenant = db.get(Tenant, seed.tenant_id)
@@ -329,7 +266,7 @@ def test_cost_estimate_raise_limit_and_budget_banner() -> None:
                             operation="posts", results=1, units=1, cost_inr=Decimal(85),
                             latency_ms=1, status="ok"))  # fmt: skip
         db.commit()
-    banner = client.get("/batches").text
+    banner = client.get("/customers").text
     assert "of this month's ₹100 research budget is used (85%)" in banner
     assert 'href="/admin/settings">Adjust budget' in banner
 
@@ -441,13 +378,12 @@ def test_downloads_have_readable_names() -> None:
     import datetime as dt
 
     seed = seed_tenant("A", "a@a.test")
-    batch_id = make_batch(seed, 1)  # file name "f.csv"
+    make_batch(seed, 1)
     client = _signed_in(seed.admin_email)
     today = dt.date.today().isoformat()
-    export = client.get(f"/batches/{batch_id}/export.xlsx")
-    assert f'filename="f-results-{today}.xlsx"' in export.headers["content-disposition"]
-    fixes = client.get(f"/batches/{batch_id}/needs-fixing.csv")
-    assert f'filename="f-rows-to-fix-{today}.csv"' in fixes.headers["content-disposition"]
+    export = client.get("/customers/export.xlsx")
+    disposition = export.headers["content-disposition"]
+    assert f'filename="filtered-customers-results-{today}.xlsx"' in disposition
 
 
 def test_error_page_survives_a_broken_layout(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -460,7 +396,7 @@ def test_error_page_survives_a_broken_layout(monkeypatch: pytest.MonkeyPatch) ->
     response = TestClient(create_app()).get("/no-such-page", headers={"accept": "text/html"})
     assert response.status_code == 404
     assert "find that" in response.text
-    assert 'href="/batches"' in response.text
+    assert 'href="/customers"' in response.text
 
 
 def test_features_page_shows_this_workspaces_numbers_by_role() -> None:
@@ -490,7 +426,9 @@ def test_features_page_shows_this_workspaces_numbers_by_role() -> None:
     assert rep.status_code == 200
     assert "Run the workspace" not in rep.text
     assert 'aria-label="Open spending limits"' not in rep.text  # no links they cannot open
-    assert 'href="/queue"' in rep.text
+    assert 'href="/customers"' in rep.text
+    assert 'href="/queue"' not in rep.text
+    assert 'href="/batches' not in rep.text
 
 
 def test_customers_index_searches_across_lists() -> None:
@@ -503,7 +441,7 @@ def test_customers_index_searches_across_lists() -> None:
 
     page = client.get("/customers").text
     assert "1 to 5 of 5" in page  # both lists, not the other workspace
-    assert page.count('href="/batches/') >= 5  # list column links back
+    assert 'href="/batches' not in page  # no list pages to link to
     found = client.get("/customers?q=Co+1").text
     assert "1 to 2 of 2" in found  # "Co 1" in each list
     assert 'id="global-search"' in found
@@ -516,7 +454,7 @@ def test_customers_filter_by_trade() -> None:
     from app.models import Customer
 
     seed = seed_tenant("A", "a@a.test")
-    batch_id = make_batch(seed, 3)
+    make_batch(seed, 3)
     with system_session() as db:
         rows = db.scalars(select(Customer).order_by(Customer.source_row)).all()
         rows[0].priority_parts = {"parts": [], "trade": ["lab_grown", "bridal"]}
@@ -538,8 +476,6 @@ def test_customers_filter_by_trade() -> None:
     assert "2 selected" in both
     assert 'href="/customers?trade=bridal"' in both  # Lab-grown chip now removes itself
     assert "1 to 3 of 3" in client.get("/customers?trade=nonsense").text  # unknown keys ignored
-    on_list = client.get(f"/batches/{batch_id}?trade=lab_grown").text
-    assert "1 to 1 of 1" in on_list
 
 
 def test_bulk_research_rewrite_export_and_retry() -> None:
@@ -549,18 +485,18 @@ def test_bulk_research_rewrite_export_and_retry() -> None:
     from app.models import Customer, ResearchRun
 
     seed = seed_tenant("A", "a@a.test")
-    batch_id = make_batch(seed, 4)
+    make_batch(seed, 4)
     client = _signed_in(seed.admin_email)
     token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/customers").text)
     assert token
     with system_session() as db:
         ids = [str(i) for i in db.scalars(select(Customer.id).order_by(Customer.source_row))]
 
-    form = {"csrf_token": token.group(1), "next": f"/batches/{batch_id}#customers"}
+    form = {"csrf_token": token.group(1), "next": "/customers?show=all#row-x"}
     queued = client.post(
         "/customers/bulk", data=form | {"action": "research", "customer_ids": ids[:2]}
     )
-    assert queued.headers["location"] == f"/batches/{batch_id}?done=queued&n=2#customers"
+    assert queued.headers["location"] == "/customers?show=all&done=queued&n=2#row-x"
     assert "2 customers queued for research" in client.get(queued.headers["location"]).text
     again = client.post(
         "/customers/bulk", data=form | {"action": "research", "customer_ids": ids[:2]}
@@ -584,12 +520,13 @@ def test_bulk_research_rewrite_export_and_retry() -> None:
     with system_session() as db:
         db.execute(update(ResearchRun).values(status="failed"))
         db.commit()
-    page = client.get(f"/batches/{batch_id}").text
-    assert "Try 2 failed customers again" in page
+    page = client.get("/customers?show=failed").text
+    assert "1 to 2 of 2" in page
+    assert page.count(">Try again</button>") == 2  # each failed row offers it
     retry = client.post(
-        f"/batches/{batch_id}/research", data={"csrf_token": token.group(1), "action": "retry"}
+        "/customers/bulk", data=form | {"action": "research", "customer_ids": ids[:2]}
     )
-    assert retry.headers["location"] == f"/batches/{batch_id}?done=retry_queued&n=2"
+    assert retry.headers["location"] == "/customers?show=all&done=queued&n=2#row-x"
 
 
 def test_lead_fixes_customer_details_in_the_app() -> None:
@@ -599,7 +536,7 @@ def test_lead_fixes_customer_details_in_the_app() -> None:
     from app.models import AuditLog, Customer, DataQualityIssue
 
     seed = seed_tenant("A", "a@a.test")
-    batch_id = make_batch(seed, 2)
+    make_batch(seed, 2)
     client = _signed_in(seed.admin_email)
     with system_session() as db:
         first = db.scalars(select(Customer).order_by(Customer.source_row)).first()
@@ -618,10 +555,9 @@ def test_lead_fixes_customer_details_in_the_app() -> None:
         )  # fmt: skip
         db.commit()
 
-    table = client.get(f"/batches/{batch_id}").text
+    table = client.get("/customers").text
     assert f"/customers/{cid}/edit?next=" in table
-    assert f"/batches/{batch_id}?issue=missing_name" in table.replace("&amp;", "&")
-    filtered = client.get(f"/batches/{batch_id}?issue=missing_name").text
+    filtered = client.get("/customers?issue=missing_name").text
     assert "1 to 1 of 1" in filtered  # only the affected row
 
     page = client.get(f"/customers/{cid}/edit")
@@ -629,7 +565,7 @@ def test_lead_fixes_customer_details_in_the_app() -> None:
     assert "Add a name" in page.text
     token = re.search(r'name="csrf_token" value="([^"]+)"', page.text)
     assert token
-    form = {"csrf_token": token.group(1), "next": f"/batches/{batch_id}#row-{cid}"}
+    form = {"csrf_token": token.group(1), "next": f"/customers?show=all#row-{cid}"}
     empty = client.post(f"/customers/{cid}/edit", data=form)
     assert empty.status_code == 400
     assert "at least a company name or a website" in empty.text
@@ -638,7 +574,7 @@ def test_lead_fixes_customer_details_in_the_app() -> None:
         f"/customers/{cid}/edit",
         data=form | {"company_name": "Acme Jewels", "website": "acme-jewels.test", "city": "Surat"},
     )
-    assert saved.headers["location"] == f"/batches/{batch_id}?done=customer_saved#row-{cid}"
+    assert saved.headers["location"] == f"/customers?show=all&done=customer_saved#row-{cid}"
     with system_session() as db:
         c = db.get(Customer, cid)
         assert c
@@ -663,25 +599,6 @@ def test_lead_fixes_customer_details_in_the_app() -> None:
         f"/customers/{cid}/edit", data=form | {"company_name": "X", "next": "//evil.test"}
     )
     assert evil.headers["location"].startswith("/customers?")
-
-
-def test_duplicates_compare_side_by_side() -> None:
-    from sqlalchemy import select
-
-    from app.db.session import system_session
-    from app.models import Customer, DuplicateCandidate
-
-    seed = seed_tenant("A", "a@a.test")
-    batch_id = make_batch(seed, 2)
-    with system_session() as db:
-        a, b = db.scalars(select(Customer).order_by(Customer.source_row)).all()
-        db.add(DuplicateCandidate(tenant_id=seed.tenant_id, batch_id=batch_id, customer_a_id=a.id,
-                                  customer_b_id=b.id, reasons="name", status="open"))  # fmt: skip
-        db.commit()
-    page = _signed_in(seed.admin_email).get(f"/batches/{batch_id}").text
-    assert 'class="dup-compare"' in page
-    assert "Keep row 2" in page
-    assert "Keep row 3" in page
 
 
 def test_review_counts_only_websites_that_hold_a_customer_up() -> None:
@@ -794,10 +711,9 @@ def test_admin_changes_roles_and_names_but_keeps_an_admin() -> None:
     from tests.factories import add_user
 
     seed = seed_tenant("A", "a@a.test")
-    lead_id = add_user(seed, "lead@a.test", "lead")
-    batch_id = make_batch(seed, 1)
+    rep_id = add_user(seed, "rep@a.test", "rep")
     admin = _signed_in(seed.admin_email)
-    lead = _signed_in("lead@a.test")
+    rep = _signed_in("rep@a.test")
     token = re.search(r'name="csrf_token" value="([^"]+)"', admin.get("/admin/users").text)
     assert token
     csrf = {"csrf_token": token.group(1)}
@@ -807,25 +723,25 @@ def test_admin_changes_roles_and_names_but_keeps_an_admin() -> None:
     assert "change your own role" in own.text
 
     promoted = admin.post(
-        f"/admin/users/{lead_id}/role", data=csrf | {"role": "admin", "confirm": "yes"}
+        f"/admin/users/{rep_id}/role", data=csrf | {"role": "admin", "confirm": "yes"}
     )
     assert promoted.headers["location"] == "/admin/users?done=role_changed"
-    assert lead.get("/admin/users").status_code == 200  # applies on their next page
+    assert rep.get("/admin/users").status_code == 200  # applies on their next page
 
-    lead_token = re.search(r'name="csrf_token" value="([^"]+)"', lead.get("/admin/users").text)
-    assert lead_token
-    lead_csrf = {"csrf_token": lead_token.group(1)}
-    demoted = lead.post(f"/admin/users/{seed.admin_id}/role", data=lead_csrf | {"role": "rep"})
+    rep_token = re.search(r'name="csrf_token" value="([^"]+)"', rep.get("/admin/users").text)
+    assert rep_token
+    rep_csrf = {"csrf_token": rep_token.group(1)}
+    demoted = rep.post(f"/admin/users/{seed.admin_id}/role", data=rep_csrf | {"role": "rep"})
     assert demoted.headers["location"] == "/admin/users?done=role_changed"
     assert admin.get("/admin/users").status_code == 403  # no longer an admin
 
-    with system_session() as db:  # the promoted lead is now the only admin
-        only = db.get(User, lead_id)
+    with system_session() as db:  # the promoted rep is now the only admin
+        only = db.get(User, rep_id)
         assert only
         with pytest.raises(LastAdminError):
-            change_role(db, user=only, role="lead", changed_by=seed.admin_id, ip=None)
-    restored = lead.post(
-        f"/admin/users/{seed.admin_id}/role", data=lead_csrf | {"role": "admin", "confirm": "yes"}
+            change_role(db, user=only, role="rep", changed_by=seed.admin_id, ip=None)
+    restored = rep.post(
+        f"/admin/users/{seed.admin_id}/role", data=rep_csrf | {"role": "admin", "confirm": "yes"}
     )
     assert restored.headers["location"] == "/admin/users?done=role_changed"
 
@@ -840,26 +756,24 @@ def test_admin_changes_roles_and_names_but_keeps_an_admin() -> None:
         roles = db.scalars(select(AuditLog).where(AuditLog.action == "user.role_changed")).all()
         assert {(r.details or {}).get("to") for r in roles} == {"admin", "rep"}
     assert "Priya Shah" in admin.get("/admin/users").text
-    assert "by Priya Shah" in admin.get("/batches").text
-    assert "by Priya Shah" in admin.get(f"/batches/{batch_id}").text
 
 
-def test_reps_start_on_the_call_queue_staff_on_the_dashboard_and_return_after_sign_in() -> None:
+def test_reps_start_on_customers_staff_on_the_dashboard_and_return_after_sign_in() -> None:
     from tests.factories import add_user
 
     seed = seed_tenant("A", "a@a.test")
     add_user(seed, "rep@a.test", "rep")
     fresh = TestClient(create_app(), follow_redirects=False)
-    rep_home = "/queue"
+    rep_home = "/customers"
     signed = fresh.post("/login", data={"email": "rep@a.test", "password": PASSWORD})
     assert signed.headers["location"] == rep_home
     assert fresh.get("/").headers["location"] == rep_home
     rep_page = fresh.get(rep_home).text
     assert f'class="brand" href="{rep_home}"' in rep_page
-    assert 'href="/dashboard"' not in rep_page  # no Dashboard, Review or Admin for reps
-    assert 'href="/review/websites"' not in rep_page
+    assert 'href="/dashboard"' in rep_page  # every role has the dashboard (D117)
+    assert 'href="/review/websites"' not in rep_page  # but no Review or Admin for reps
     assert 'href="/admin/users"' not in rep_page
-    assert fresh.get("/dashboard").status_code == 403
+    assert fresh.get("/dashboard").status_code == 200
     admin = TestClient(create_app(), follow_redirects=False)
     assert (
         admin.post("/login", data={"email": seed.admin_email, "password": PASSWORD}).headers[
@@ -885,29 +799,17 @@ def test_reps_start_on_the_call_queue_staff_on_the_dashboard_and_return_after_si
     for evil in ("//evil.test/x", "https://evil.test", "/login", r"/\evil.test"):
         other = TestClient(create_app(), follow_redirects=False)
         assert other.post("/login", data=login | {"next": evil}).headers["location"] == rep_home
-    assert visitor.post("/batches", data={}).status_code == 403  # posts never bounce via next
+    assert visitor.post("/customers/bulk", data={}).status_code == 403  # posts never bounce
 
 
-def test_reps_see_call_briefs_and_no_set_up_links() -> None:
-    from sqlalchemy import update
-
+def test_reps_see_briefings_and_no_set_up_links() -> None:
     from app.db.session import system_session
-    from app.models import ImportBatch
     from tests.factories import add_user
 
     seed = seed_tenant("A", "a@a.test")
     add_user(seed, "rep@a.test", "rep")
     batch_id = make_batch(seed, 1)
-    pending = make_batch(seed, 1)
-    with system_session() as db:
-        db.execute(update(ImportBatch).where(ImportBatch.id == pending).values(status="uploaded"))
-        db.commit()
     rep = _signed_in("rep@a.test")
-    lists = rep.get("/batches").text
-    assert f"/batches/{pending}/mapping" not in lists
-    assert "Being set up" in lists
-    assert "Upload a spreadsheet" not in lists
-    assert f"/batches/{pending}/mapping" in _signed_in(seed.admin_email).get("/batches").text
 
     with system_session() as db:
         from sqlalchemy import select
@@ -923,7 +825,56 @@ def test_reps_see_call_briefs_and_no_set_up_links() -> None:
                       version=1, pitch={}))  # fmt: skip
         db.commit()
         cid = customer.id
-    assert f'href="/customers/{cid}/brief"' in rep.get(f"/batches/{batch_id}").text
+    table = rep.get("/customers").text
+    assert f'href="/customers/{cid}/report"' in table
+    assert "/edit?next=" not in table  # fixing details is for sales admins
+    assert 'id="bulk-form"' not in table
+    assert "Upload" not in table
+
+
+def test_there_are_two_roles_and_nothing_else_is_accepted() -> None:
+    """D122: Luke asked for Sales rep and Sales admin only."""
+    from sqlalchemy import select, text
+    from sqlalchemy.exc import IntegrityError
+
+    from app.db.session import system_session
+    from app.models import User
+    from tests.factories import add_user
+
+    seed = seed_tenant("A", "a@a.test")
+    rep_id = add_user(seed, "rep@a.test", "rep")
+    admin = _signed_in(seed.admin_email)
+    page = admin.get("/admin/users").text
+    for picker in re.findall(r'<select id="(?:role|r-[0-9a-f-]+)".*?</select>', page, re.S):
+        offered = re.findall(r'<option value="(\w+)"[^>]*>([^<]+)<', picker)
+        assert offered == [("rep", "Sales rep"), ("admin", "Sales admin")]
+    assert "Sales lead" not in page
+    token = re.search(r'name="csrf_token" value="([^"]+)"', page)
+    assert token
+    csrf = {"csrf_token": token.group(1)}
+    new = csrf | {"email": "x@a.test", "role": "lead", "password": "a long enough password"}
+    assert admin.post("/admin/users", data=new).status_code == 422
+    changed = admin.post(f"/admin/users/{rep_id}/role", data=csrf | {"role": "lead"})
+    assert changed.status_code == 422
+    with system_session() as db:
+        assert sorted(db.scalars(select(User.email))) == ["a@a.test", "rep@a.test"]
+        with pytest.raises(IntegrityError):  # the database refuses it too
+            db.execute(text("UPDATE users SET role = 'lead' WHERE email = 'rep@a.test'"))
+
+
+def test_a_rep_cannot_open_what_a_sales_admin_can() -> None:
+    from tests.factories import add_user
+
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    admin, rep = _signed_in(seed.admin_email), _signed_in("rep@a.test")
+    for path in ("/review/profiles", "/reports", "/reports/calls.xlsx", "/customers/export.xlsx",
+                 "/admin/users", "/admin/product-profile", "/admin/settings", "/admin/privacy",
+                 "/admin/feedback", "/admin/health", "/admin/quality", "/admin/costs"):  # fmt: skip
+        assert rep.get(path).status_code == 403, path
+        assert admin.get(path).status_code == 200, path
+    for path in ("/dashboard", "/customers", "/research/recent", "/features"):
+        assert rep.get(path).status_code == 200, path
 
 
 def test_promoting_to_admin_asks_first_and_roles_are_explained() -> None:
@@ -932,7 +883,7 @@ def test_promoting_to_admin_asks_first_and_roles_are_explained() -> None:
     from tests.factories import add_user
 
     seed = seed_tenant("A", "a@a.test")
-    lead_id = add_user(seed, "lead@a.test", "lead")
+    rep_id = add_user(seed, "rep@a.test", "rep")
     admin = _signed_in(seed.admin_email)
     page = admin.get("/admin/users").text
     assert "What each role can do" in page
@@ -940,18 +891,18 @@ def test_promoting_to_admin_asks_first_and_roles_are_explained() -> None:
     assert token
     csrf = {"csrf_token": token.group(1)}
 
-    ask = admin.post(f"/admin/users/{lead_id}/role", data=csrf | {"role": "admin"})
+    ask = admin.post(f"/admin/users/{rep_id}/role", data=csrf | {"role": "admin"})
     assert ask.status_code == 200
-    assert "Make <b>lead@a.test</b> an admin?" in ask.text
+    assert "Make <b>rep@a.test</b> a sales admin?" in ask.text
     with system_session() as db:
-        user = db.get(User, lead_id)
+        user = db.get(User, rep_id)
         assert user
-        assert user.role == "lead"  # nothing changes until confirmed
+        assert user.role == "rep"  # nothing changes until confirmed
     done = admin.post(
-        f"/admin/users/{lead_id}/role", data=csrf | {"role": "admin", "confirm": "yes"}
+        f"/admin/users/{rep_id}/role", data=csrf | {"role": "admin", "confirm": "yes"}
     )
     assert done.headers["location"] == "/admin/users?done=role_changed"
-    down = admin.post(f"/admin/users/{lead_id}/role", data=csrf | {"role": "rep"})
+    down = admin.post(f"/admin/users/{rep_id}/role", data=csrf | {"role": "rep"})
     assert down.headers["location"] == "/admin/users?done=role_changed"  # no ask to step down
 
 
@@ -960,12 +911,49 @@ def test_sign_out_needs_the_page_token_and_unknown_pairs_are_404() -> None:
     client = _signed_in(seed.admin_email)
     forged = client.post("/logout", data={}, headers={"accept": "text/html"})
     assert forged.status_code == 403
-    assert client.get("/batches").status_code == 200  # still signed in
-    token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/batches").text)
+    assert client.get("/customers").status_code == 200  # still signed in
+    token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/customers").text)
     assert token
-    gone = client.post(f"/duplicates/{uuid.uuid4()}", data={"csrf_token": token.group(1),
-                                                            "action": "dismiss"})  # fmt: skip
-    assert gone.status_code == 404
     out = client.post("/logout", data={"csrf_token": token.group(1)})
     assert out.headers["location"] == "/login"
-    assert client.get("/batches").headers["location"].startswith("/login")
+    assert client.get("/customers").headers["location"].startswith("/login")
+
+
+def test_list_upload_the_call_queue_and_the_call_screen_are_gone() -> None:
+    """Lists, the call queue and the step-by-step call screen were removed: every route of
+    theirs is a 404 and no page links to them."""
+    from app.db.session import system_session
+    from app.models import Customer
+    from tests.test_calls import briefed
+
+    seed = seed_tenant("A", "a@a.test")
+    (customer_id,) = briefed(seed, 1)
+    client = _signed_in(seed.admin_email)
+    page = client.get("/customers").text
+    token = re.search(r'name="csrf_token" value="([^"]+)"', page)
+    assert token
+    csrf = {"csrf_token": token.group(1)}
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        batch_id = customer.batch_id
+    gets = [
+        "/batches", f"/batches/{batch_id}", f"/batches/{batch_id}/progress",
+        f"/batches/{batch_id}/mapping", f"/batches/{batch_id}/needs-fixing.csv",
+        f"/batches/{batch_id}/export.xlsx", f"/batches/{batch_id}/export.csv", "/queue",
+        f"/customers/{customer_id}/brief", f"/batch/{batch_id}", f"/batch/{batch_id}/export",
+    ]  # fmt: skip
+    for path in gets:
+        assert client.get(path, headers={"accept": "text/html"}).status_code == 404, path
+    posts = [
+        "/batches", f"/batches/{batch_id}/mapping", f"/batches/{batch_id}/research",
+        f"/duplicates/{uuid.uuid4()}", f"/customers/{customer_id}/owner",
+        f"/customers/{customer_id}/brief", "/upload", "/research/batch",
+    ]  # fmt: skip
+    for path in posts:
+        assert client.post(path, data=csrf).status_code in (404, 405), path
+    for path in ("/customers", "/dashboard", f"/customers/{customer_id}/report", "/features",
+                 "/assistant", "/reports"):  # fmt: skip
+        html = client.get(path).text
+        for gone in ('href="/batches', 'href="/queue', "/brief", "Upload list", "Call queue"):
+            assert gone not in html, (path, gone)

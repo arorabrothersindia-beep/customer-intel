@@ -2,7 +2,6 @@
 the trusted proxy, and no row locks held while a model answers."""
 
 import re
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -18,8 +17,6 @@ from app.localtime import zone_for
 from app.main import create_app
 from app.models import Claim, Opportunity, Report
 from app.pii.crypto import PiiCipher
-from app.research.queue import BatchControlError
-from app.web.routes_research import _parse_cap  # pyright: ignore[reportPrivateUsage]
 from tests.factories import seed_tenant
 from tests.test_analyze_e2e import FakeModel
 from tests.test_analyze_e2e import _run as run_analysis  # pyright: ignore[reportPrivateUsage]
@@ -31,21 +28,6 @@ from tests.test_reports_e2e import (
     seed_customer_with_claims,
 )
 from tests.test_reports_e2e import _client as login  # pyright: ignore[reportPrivateUsage]
-
-
-@pytest.mark.parametrize("value", ["NaN", "nan", "Infinity", "-Infinity", "sNaN"])
-def test_a_spending_limit_that_is_not_a_number_is_refused(value: str) -> None:
-    with pytest.raises(BatchControlError, match="number of rupees"):
-        _parse_cap(value)
-
-
-def test_a_spending_limit_is_bounded_and_kept_to_paise() -> None:
-    with pytest.raises(BatchControlError, match="at most"):
-        _parse_cap("1e20")
-    with pytest.raises(BatchControlError, match="more than zero"):
-        _parse_cap("0")
-    assert _parse_cap("250.456") == Decimal("250.46")
-    assert _parse_cap("") is None
 
 
 def test_a_huge_csv_cell_is_a_clear_error_not_a_crash() -> None:

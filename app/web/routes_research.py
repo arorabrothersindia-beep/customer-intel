@@ -1,5 +1,4 @@
 import uuid
-from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
@@ -8,89 +7,14 @@ from sqlalchemy import ColumnElement, func, select
 
 from app.auth.service import AuthContext
 from app.models import Customer, ImportBatch, SocialAccount
-from app.research.queue import (
-    BatchControlError,
-    failed_customers,
-    queue_customers,
-    refresh_social,
-    requeue_after_profile,
-    set_research_status,
-    start_research,
-)
+from app.research.queue import refresh_social, requeue_after_profile
 from app.research.review import ReviewError, resolve_website_review
 from app.social.review import ProfileReviewError, add_profile, decide_profile
 from app.web.customer_table import website_waiting
 from app.web.deps import Csrf, Db, client_ip, render, require_role, safe_next, with_done
 
 router = APIRouter()
-Lead = Annotated[AuthContext, Depends(require_role("admin", "lead"))]
-
-
-def _batch_or_404(db: Db, batch_id: uuid.UUID) -> ImportBatch:
-    batch = db.get(ImportBatch, batch_id)
-    if batch is None:
-        raise HTTPException(status_code=404)
-    return batch
-
-
-MAX_CAP_INR = 10_000_000  # one crore: far above any batch, well inside Numeric(12,2) (L8)
-
-
-def _parse_cap(value: str) -> Decimal | None:
-    value = value.strip()
-    if not value:
-        return None
-    try:
-        cap = Decimal(value)
-    except InvalidOperation as exc:
-        raise BatchControlError("Enter the spending limit as a number of rupees") from exc
-    if not cap.is_finite():  # "NaN" and "Infinity" parse, then crashed the comparison (L8)
-        raise BatchControlError("Enter the spending limit as a number of rupees")
-    if cap <= 0:
-        raise BatchControlError("The spending limit must be more than zero")
-    if cap > MAX_CAP_INR:
-        raise BatchControlError(f"The spending limit can be at most {MAX_CAP_INR:,} rupees")
-    return cap.quantize(Decimal("0.01"))
-
-
-@router.post("/batches/{batch_id}/research", dependencies=[Csrf])
-def research_control(
-    request: Request,
-    db: Db,
-    ctx: Lead,
-    batch_id: uuid.UUID,
-    action: Annotated[Literal["start", "pause", "resume", "cancel", "retry"], Form()],
-    budget_cap_inr: Annotated[str, Form(max_length=20)] = "",
-) -> Response:
-    batch = _batch_or_404(db, batch_id)
-    if action == "retry":
-        n = queue_customers(
-            db, customers=failed_customers(db, batch), user_id=ctx.user_id, ip=client_ip(request)
-        )
-        db.commit()
-        return RedirectResponse(f"/batches/{batch.id}?done=retry_queued&n={n}", status_code=303)
-    try:
-        if action == "start":
-            start_research(
-                db,
-                batch=batch,
-                budget_cap_inr=_parse_cap(budget_cap_inr),
-                user_id=ctx.user_id,
-                ip=client_ip(request),
-            )
-        else:
-            set_research_status(
-                db,
-                batch=batch,
-                action=action,
-                user_id=ctx.user_id,
-                ip=client_ip(request),
-                new_cap=_parse_cap(budget_cap_inr) if action == "resume" else None,
-            )
-    except BatchControlError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    db.commit()
-    return RedirectResponse(f"/batches/{batch.id}?done=research_{action}", status_code=303)
+Admin = Annotated[AuthContext, Depends(require_role("admin"))]
 
 
 def _review_counts(db: Db) -> dict[str, int]:
@@ -192,7 +116,7 @@ def _websites_page(
 def website_review_page(
     request: Request,
     db: Db,
-    ctx: Lead,
+    ctx: Admin,
     error: str | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     batch: uuid.UUID | None = None,
@@ -263,7 +187,7 @@ def _profiles_page(
 def profile_review_page(
     request: Request,
     db: Db,
-    ctx: Lead,
+    ctx: Admin,
     page: Annotated[int, Query(ge=1)] = 1,
     batch: uuid.UUID | None = None,
 ) -> Response:
@@ -274,7 +198,7 @@ def profile_review_page(
 def profile_review_action(
     request: Request,
     db: Db,
-    ctx: Lead,
+    ctx: Admin,
     account_id: uuid.UUID,
     action: Annotated[Literal["accept", "reject"], Form()],
     next: Annotated[str, Form(max_length=2000)] = "",
@@ -299,7 +223,7 @@ def profile_review_action(
 
 
 @router.post("/customers/{customer_id}/refresh-social", dependencies=[Csrf])
-def refresh_social_action(request: Request, db: Db, ctx: Lead, customer_id: uuid.UUID) -> Response:
+def refresh_social_action(request: Request, db: Db, ctx: Admin, customer_id: uuid.UUID) -> Response:
     customer = db.get(Customer, customer_id)
     if customer is None:
         raise HTTPException(status_code=404)
@@ -307,7 +231,7 @@ def refresh_social_action(request: Request, db: Db, ctx: Lead, customer_id: uuid
         raise HTTPException(status_code=409, detail="Research this customer before refreshing")
     db.commit()
     return RedirectResponse(
-        f"/batches/{customer.batch_id}?done=refresh_started#customers", status_code=303
+        f"/customers/{customer.id}/report?done=refresh_started", status_code=303
     )
 
 
@@ -315,7 +239,7 @@ def refresh_social_action(request: Request, db: Db, ctx: Lead, customer_id: uuid
 def add_profile_action(
     request: Request,
     db: Db,
-    ctx: Lead,
+    ctx: Admin,
     customer_id: uuid.UUID,
     url: Annotated[str, Form(max_length=500)],
 ) -> Response:
@@ -329,16 +253,14 @@ def add_profile_action(
         return _profiles_page(request, db, ctx, str(exc))
     requeue_after_profile(db, customer=customer, user_id=ctx.user_id, ip=client_ip(request))
     db.commit()
-    return RedirectResponse(
-        f"/batches/{customer.batch_id}?done=profile_added#customers", status_code=303
-    )
+    return RedirectResponse(f"/customers/{customer.id}/report?done=profile_added", status_code=303)
 
 
 @router.post("/review/websites/{customer_id}", dependencies=[Csrf])
 def website_review_action(
     request: Request,
     db: Db,
-    ctx: Lead,
+    ctx: Admin,
     customer_id: uuid.UUID,
     action: Annotated[Literal["confirm", "reject", "set_url"], Form()],
     url: Annotated[str, Form(max_length=2048)] = "",

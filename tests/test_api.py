@@ -1,5 +1,5 @@
-"""JSON research API: start one company or a CSV batch, read the result; jobs queue in the
-background, writes need the session's CSRF token in a header, individuals are off by default."""
+"""JSON research API: start one company, read the result; jobs queue in the background,
+writes need the session's CSRF token in a header, individuals are off by default."""
 
 import uuid
 
@@ -8,11 +8,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.db.session import system_session
+from app.db.session import system_session, tenant_session
 from app.main import create_app
 from app.models import AuditLog, Customer, ResearchRun
 from app.pii.crypto import PiiCipher
-from tests.factories import PASSWORD, add_user, seed_tenant
+from tests.factories import PASSWORD, Seed, add_user, seed_tenant
 from tests.test_reports_e2e import (
     PitchModel,
     run_pipeline,
@@ -61,22 +61,6 @@ def test_one_company_is_queued_and_readable_by_the_team_only() -> None:
     assert admin.get(f"/research/{uuid.uuid4()}").status_code == 404
 
 
-def test_a_csv_batch_is_imported_with_suggested_columns_and_queued() -> None:
-    seed = seed_tenant("A", "a@a.test")
-    admin, headers = _client(seed.admin_email)
-    csv = b"Company,Country,Website\nAcme Gems,US,acmegems.test\nNorthlight Jewelers,US,\n"
-
-    response = admin.post("/research/batch", files={"file": ("leads.csv", csv, "text/csv")},
-                          headers=headers)  # fmt: skip
-
-    assert response.status_code == 202
-    data = response.json()
-    assert (data["imported"], data["queued"]) == (2, 2)
-    bad = admin.post("/research/batch", files={"file": ("x.txt", b"\x00\x01", "text/plain")},
-                     headers=headers)  # fmt: skip
-    assert bad.status_code == 400
-
-
 def test_the_result_has_profile_facts_and_a_pitch_that_passes_the_audit(cipher: PiiCipher) -> None:
     seed = seed_tenant("LGD", "admin@lgd.test")
     customer_id = seed_customer_with_claims(seed, cipher)
@@ -96,24 +80,43 @@ def test_the_result_has_profile_facts_and_a_pitch_that_passes_the_audit(cipher: 
     assert result["cost_inr"] != "0"
 
 
-def test_individuals_are_not_researched_unless_switched_on(monkeypatch: pytest.MonkeyPatch) -> None:
+def _import_and_queue(seed: Seed, cipher: PiiCipher, name: str, data: bytes) -> tuple[int, int]:
+    """Intake as every new customer goes through it (suggested columns), then queue research:
+    (customers imported, customers queued)."""
+    from app.intake.mapping import suggest_mapping
+    from app.intake.service import create_batch, import_batch, load_table
+    from app.research.queue import queue_customers
+
+    rows = get_settings().max_upload_rows
+    with tenant_session(seed.tenant_id) as db:
+        batch, _ = create_batch(db, cipher, tenant_id=seed.tenant_id, user_id=seed.admin_id,
+                                file_name=name, data=data, max_rows=rows, ip=None)  # fmt: skip
+        db.flush()
+        headers = load_table(cipher, batch, max_rows=rows).headers
+        import_batch(db, cipher, batch=batch, mapping=suggest_mapping(headers),
+                     user_id=seed.admin_id, max_rows=rows, ip=None)  # fmt: skip
+        customers = list(db.scalars(select(Customer).where(Customer.batch_id == batch.id)))
+        queued = queue_customers(db, customers=customers, user_id=seed.admin_id, ip=None)
+        db.commit()
+        return len(customers), queued
+
+
+def test_individuals_are_not_researched_unless_switched_on(
+    monkeypatch: pytest.MonkeyPatch, cipher: PiiCipher
+) -> None:
     seed = seed_tenant("A", "a@a.test")
-    admin, headers = _client(seed.admin_email)
     person = b"Contact Person,E-mail\nJo Bloggs,jo@acmegems.com\n"
 
-    off = admin.post("/research/batch", files={"file": ("p.csv", person, "text/csv")},
-                     headers=headers).json()  # fmt: skip
-    assert (off["imported"], off["queued"]) == (1, 0)
+    assert _import_and_queue(seed, cipher, "p.csv", person) == (1, 0)
 
     monkeypatch.setenv("RESEARCH_INDIVIDUALS", "true")
     get_settings.cache_clear()
     try:
-        on = admin.post("/research/batch", files={"file": ("p2.csv", person, "text/csv")},
-                        headers=headers).json()  # fmt: skip
+        on = _import_and_queue(seed, cipher, "p2.csv", person)
     finally:
         monkeypatch.delenv("RESEARCH_INDIVIDUALS")
         get_settings.cache_clear()
-    assert on["queued"] == 1
+    assert on[1] == 1
     with system_session() as db:
         kinds = set(db.scalars(select(Customer.kind)))
         logged = db.scalars(select(AuditLog).where(AuditLog.action == "research.individual")).all()
@@ -122,7 +125,7 @@ def test_individuals_are_not_researched_unless_switched_on(monkeypatch: pytest.M
 
 
 def test_reps_get_no_spend_from_the_api() -> None:
-    """Audit L2: spend is for leads and admins on every page, so the JSON API hides it too."""
+    """Audit L2: spend is for sales admins on every page, so the JSON API hides it too."""
     from tests.factories import add_customer
 
     seed = seed_tenant("A", "a@a.test")

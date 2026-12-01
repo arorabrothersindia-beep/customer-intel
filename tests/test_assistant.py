@@ -86,7 +86,7 @@ def _post(client: TestClient, path: str, page: str, **form: str) -> Any:
 
 
 def _lookup(client: TestClient, **form: str) -> uuid.UUID:
-    response = _post(client, "/assistant/lookup", "/assistant", **form)
+    response = _post(client, "/assistant/lookup", "/dashboard", **form)
     assert response.status_code == 303, response.text[:500]
     return uuid.UUID(response.headers["location"].split("/")[2].split("#")[0])
 
@@ -247,7 +247,7 @@ def test_a_mobile_number_alone_asks_for_a_name_and_saves_nothing() -> None:
     assert "company name or website" in messages[-1].body["text"]
     with system_session() as db:
         assert db.scalars(select(Customer)).first() is None
-    bad = _post(client, "/assistant/lookup", "/assistant", email="not-an-email")
+    bad = _post(client, "/assistant/lookup", "/dashboard", email="not-an-email")
     assert bad.status_code == 400
     assert "email address" in bad.text
 
@@ -367,10 +367,10 @@ def test_chats_are_private_erased_with_the_customer_and_unfinished_details_expir
 ) -> None:
     seed = seed_tenant("A", "a@a.test")
     customer_id = _researched(seed, cipher)
-    add_user(seed, "lead@a.test", "lead")
+    add_user(seed, "rep2@a.test", "rep")
     owner = _client(seed.admin_email)
     thread_id = _lookup(owner, email=EMAIL)
-    assert _client("lead@a.test").get(f"/assistant/{thread_id}").status_code == 404
+    assert _client("rep2@a.test").get(f"/assistant/{thread_id}").status_code == 404
     unfinished = _lookup(owner, company="Acme Jewels", phone="+14155550111")  # left at the matches
 
     with system_session() as db:  # a day later, the unfinished lookup's details are gone

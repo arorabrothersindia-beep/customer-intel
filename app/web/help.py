@@ -1,7 +1,7 @@
 """Help tips: a short explanation that appears when someone hovers over or tabs to a field,
 filter, button or section (D87).
 
-Templates put ``{{ help_tip("queue.whose") }}`` inside an element's opening tag; that renders
+Templates put ``{{ help_tip("report.fit") }}`` inside an element's opening tag; that renders
 ``data-help-title`` and ``data-help`` attributes, and app/static/help.js shows them in a
 tooltip. All the words live here, in one place, so they read alike and can be edited without
 touching templates. A key that is not here fails the page loudly in tests, never silently.
@@ -25,8 +25,8 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "shell.go_to": (
         "Go to anything",
-        "Press Ctrl K on any page to jump to a customer, list or page by typing its name. "
-        "Press ? to see every keyboard shortcut.",
+        "Press Ctrl K on any page to jump to a customer or page by typing its name. Press ? "
+        "to see every keyboard shortcut.",
     ),
     "shell.nav_costs": (
         "Costs and failures",
@@ -34,14 +34,14 @@ HELP: dict[str, tuple[str, str]] = {
         "research step, plus the customers research gave up on.",
     ),
     "shell.nav_customers": (
-        "Customers",
-        "Every customer from all your lists in one table. Search, filter by research status "
-        "or trade, sort by fit, and save filters you use often as a view.",
+        "All Companies",
+        "Every company in one table. Search, filter by research status or trade, sort by "
+        "fit, and save filters you use often as a view.",
     ),
     "shell.nav_dashboard": (
         "Dashboard",
-        "Key numbers, what is waiting for you, fit and spend charts and recent activity on "
-        "one page. Leads and admins start here.",
+        "Search to research any company, the research figures that matter and the latest "
+        "research activity, on one page.",
     ),
     "shell.nav_features": (
         "Features",
@@ -56,11 +56,6 @@ HELP: dict[str, tuple[str, str]] = {
         "System health",
         "How each research step, data source and model is doing, the data checks over the "
         "last 7 days, and recent failures.",
-    ),
-    "shell.nav_lists": (
-        "Lists",
-        "Every customer file that has been uploaded. Open one to see its research progress, "
-        "spend, data checks and possible duplicates.",
     ),
     "shell.nav_privacy": (
         "Privacy",
@@ -77,15 +72,10 @@ HELP: dict[str, tuple[str, str]] = {
         "How often your team agrees with the websites and profiles research picked, from "
         "every decision on Review, and what research most often could not find.",
     ),
-    "shell.nav_queue": (
-        "Call queue",
-        "Who to call next: follow-ups due first, then customers with a briefing, best fit "
-        "first. Customers called recently wait until they are due again.",
-    ),
     "shell.nav_reports": (
         "Reports",
         "Three ready-made team reports: Calls by rep, Research by list and Pipeline by fit, "
-        "each with an Excel download. Leads and admins only.",
+        "each with an Excel download. Sales admins only.",
     ),
     "shell.nav_review": (
         "Review",
@@ -93,38 +83,45 @@ HELP: dict[str, tuple[str, str]] = {
         "research can finish; the number is how many are waiting.",
     ),
     "shell.nav_settings": (
-        "Settings and spend",
-        "This month's spend, the monthly budget and per-customer limit, which data sources "
-        "research may use, and how long data is kept.",
+        "Settings",
+        "Workspace settings for admins: this month's spend and budget, which data sources "
+        "research may use, order values and how long data is kept.",
     ),
     "shell.nav_users": (
         "Users",
-        "Add team members and choose each one's role: sales rep, sales lead or admin. "
+        "Add team members and choose each one's role: sales rep or sales admin. "
         "Deactivate someone, or reset their password.",
     ),
     "shell.notifications": (
         "Notifications",
-        "Decisions waiting for you, follow-ups due, lists that finished or paused, and budget "
-        "warnings. A dot means something waits on Review or this month's budget is 80% used.",
+        "Decisions waiting for you, failed research and budget warnings. A dot means "
+        "something waits on Review or this month's budget is 80% used.",
     ),
     "shell.pinned_views": (
         "Pinned views",
-        "Customer filters you saved and pinned, one click away. Pin or unpin a view where you "
-        "saved it, on Customers or on a list.",
+        "Customer filters you saved and pinned, one click away. Pin or unpin a view on the "
+        "Customers page, where you saved it.",
     ),
     "shell.search": (
         "Search customers",
-        "Finds customers by company name, city, country, website or account ID across all your "
-        "lists, and shows the matches on the Customers page.",
+        "Finds customers by company name, city, country, website or account ID, and shows "
+        "the matches on the Customers page.",
     ),
     "shell.sidebar_collapse": (
         "Collapse sidebar",
         "Shrinks the sidebar to icons to give pages more room. This browser remembers your choice.",
     ),
-    "shell.upload": (
-        "Upload list",
-        "Add an Excel or CSV customer export on the Lists page. Nothing is spent until you "
-        "set the list's spending limit and press Start. Leads and admins only.",
+    "shell.nav_recent": (
+        "Recent Research",
+        "Every research pass, newest first, with who asked for it and how it went.",
+    ),
+    "shell.nav_account": (
+        "Settings",
+        "Your account settings: change the password you sign in with.",
+    ),
+    "shell.nav_logout": (
+        "Logout",
+        "Signs you out of Culet on this device. Other devices stay signed in.",
     ),
     # account_password
     "account_password.current": (
@@ -137,290 +134,24 @@ HELP: dict[str, tuple[str, str]] = {
         "At least 12 characters and different from your current one. When you save, you stay "
         "signed in here and every other device is signed out.",
     ),
-    # batch
-    "batch.board_basis": (
-        "Briefing basis",
-        "Website confirmed: the briefing draws on their own site. From your record only: no "
-        "website was confirmed, so it rests mainly on your file.",
-    ),
-    "batch.board_decide": (
-        "Needs your decision",
-        "Research isn't sure which website is theirs, or found none. Confirm or reject it on "
-        "Review and their research carries on.",
-    ),
-    "batch.board_fit": (
-        "Fit score",
-        "How well this customer fits what you sell, out of 100. It counts order history, "
-        "segment, a confirmed website and checked jewellery-trade facts.",
-    ),
-    "batch.board_match": (
-        "Website match",
-        "How sure research is that this website belongs to the customer. Strong matches are "
-        "confirmed automatically; the rest wait for you.",
-    ),
-    "batch.board_ready": (
-        "Ready to call",
-        "Customers with a briefing, best fit first. Open one to read the briefing and start "
-        "the call.",
-    ),
-    "batch.board_research": (
-        "Still to research",
-        "Customers waiting their turn or being researched now, with how far each one has got.",
-    ),
-    "batch.cancel": (
-        "Cancel research",
-        "Stops research on every customer not finished yet. Finished briefings are kept, and "
-        "you can start the rest again later.",
-    ),
-    "batch.cost": (
-        "Cost so far",
-        "What research on this list has cost so far in rupees, and the average per customer "
-        "researched.",
-    ),
-    "batch.decide_now": (
-        "Decide now",
-        "Opens Review, where you confirm or reject the website research found for each "
-        "customer. The rest of the list keeps going meanwhile.",
-    ),
-    "batch.done_count": (
-        "Customers done",
-        "Customers whose research has finished, whatever the result: briefing ready, waiting "
-        "for a decision, failed or cancelled.",
-    ),
-    "batch.duplicates": (
-        "Possible duplicates",
-        "Customers sharing an account ID, email, phone or website, or with a very similar "
-        "name in the same city or postcode, in this list or another.",
-    ),
-    "batch.estimate": (
-        "Cost estimate",
-        'The likely cost, from the average of your last researched customers (up to 100). "At '
-        'most" assumes every customer reaches the per-customer limit.',
-    ),
-    "batch.export": (
-        "Export",
-        "Download this list's results as Excel or CSV, or just the rows that need fixing. "
-        "These files hold no contact details.",
-    ),
-    "batch.export_results": (
-        "Results file",
-        "One row per customer: website, profiles, research status, top opportunity, opener "
-        "and a link to the briefing. No contact details.",
-    ),
-    "batch.keep_row": (
-        "Keep this row",
-        "Merges the pair: keeps this row and its contact details, hides the other everywhere "
-        "and skips it from research. There is no undo.",
-    ),
-    "batch.legend": (
-        "Progress colours",
-        "Green: briefings ready. Amber: waiting for a lead to confirm the website. Grey: "
-        "still to research.",
-    ),
-    "batch.needs_fixing_csv": (
-        "Rows to fix",
-        "A CSV of the rows with problems that block research or need checking, with a "
-        "suggested fix for each. Minor notes are left out.",
-    ),
-    "batch.new_limit": (
-        "New spending limit",
-        "This list reached its spending limit, so research paused. Enter a higher limit in "
-        "rupees, more than already spent, to carry on.",
-    ),
-    "batch.not_duplicate": (
-        "Not a duplicate",
-        "Marks the pair as two different customers. Both stay in the list and are researched.",
-    ),
-    "batch.pause": (
-        "Pause",
-        "Stops starting new customers. A customer mid-way stops after its current step and "
-        "waits. Resume carries on from there.",
-    ),
-    "batch.quality_issues": (
-        "Data quality issues",
-        'Problems in the uploaded details. "Blocks research" means no company name, website '
-        "or business email. Select an issue to see those customers.",
-    ),
-    "batch.rejected": (
-        "Rows not imported",
-        "Rows skipped at import because they had no company, contact name, email, phone or "
-        "website. Fix them in your file and upload again.",
-    ),
-    "batch.researched_excel": (
-        "Researched Excel",
-        "Your spreadsheet with every column as uploaded, contact details included, plus the "
-        "research: fit rank, website, pitch and more. Each download is logged.",
-    ),
-    "batch.resume": (
-        "Resume",
-        "Carries on researching the customers not done yet, from where each one stopped.",
-    ),
-    "batch.retry_failed": (
-        "Try failed again",
-        "Researches again, from the start, every customer whose last attempt failed. Each one "
-        "costs money again.",
-    ),
-    "batch.spending_limit": (
-        "Spending limit",
-        "Optional cap in rupees for this whole list. Research pauses when spending reaches it "
-        "and you can raise it to carry on. Blank means no list limit.",
-    ),
-    "batch.spent": (
-        "Spent so far",
-        "What research on this list has cost so far. If a spending limit is set, research "
-        "pauses when it reaches it.",
-    ),
-    "batch.start": (
-        "Start research",
-        "Queues every customer here who is ready and not yet researched; ones that need "
-        "fixing or have opted out are skipped. Briefings appear as each finishes.",
-    ),
-    "batch.status": (
-        "List status",
-        "Where research on this list stands: Not started, Researching, Paused (by a lead or a "
-        "spending limit), Cancelled or Done.",
-    ),
-    "batch.step_checked": (
-        "Data checked",
-        "Each customer is checked for missing or wrong details and possible duplicates. "
-        "Quality, out of 100, shows how complete the records are.",
-    ),
-    "batch.step_decision": (
-        "Your decision",
-        "Customers where research found a website but isn't sure it's theirs. A lead confirms "
-        "or rejects it on Review, then their research carries on.",
-    ),
-    "batch.step_researched": (
-        "Researched",
-        "How many customers have a briefing ready to use, and how many are still to research.",
-    ),
-    "batch.step_uploaded": (
-        "Uploaded",
-        "Rows read from your file. Rows with no company, contact name, email, phone or "
-        "website are not imported; they are listed under Needs attention.",
-    ),
-    "batch.time_left": (
-        "Time left",
-        "A rough guess from how long finished customers took and how many are left. It shows "
-        "once two customers have finished.",
-    ),
-    "batch.view": (
-        "Table or Board",
-        "Table lists every customer with filters and bulk actions. Board groups them by "
-        "stage: still to research, needs your decision, ready to call.",
-    ),
-    "batch.working": (
-        "Research steps",
-        "Each customer goes through Website, Pages, Facts and Pitch. Green is done, "
-        "highlighted is under way, orange waits for a website decision.",
-    ),
-    # batches
-    "batches.being_set_up": (
-        "Being set up",
-        "A lead is still checking this list's columns. It opens here once its customers are "
-        "imported.",
-    ),
-    "batches.list_status": (
-        "List status",
-        "Check columns: the import isn't finished. Otherwise where research stands: Not "
-        "started, Researching, Paused, Cancelled or Done.",
-    ),
-    "batches.progress": (
-        "Research progress",
-        "How many customers in this list have finished research, counting ones that failed or "
-        "wait for a decision as finished.",
-    ),
-    "batches.upload": (
-        "Upload a list",
-        "Drop or choose an Excel (.xlsx) or CSV file of customers, up to 5,000 rows and 10 "
-        "MB. Next you check what each column holds; nothing is researched until you press "
-        "Start.",
-    ),
-    # brief
-    "brief.best_product": (
-        "Best product to offer",
-        "The product from your product list that fits them best, and why. Inferred means no "
-        "verified fact backs it, so confirm it on the call.",
-    ),
-    "brief.copy_email": (
-        "Follow-up email",
-        "Copies a ready email to paste: a subject, the opener, the top three points and why "
-        "the product fits. Read it through before you send it.",
-    ),
-    "brief.fit": (
-        "Fit score",
-        "How well this customer suits you, 0 to 100, from their order history, segment, a "
-        "confirmed website and checked trade facts. The full briefing shows every reason.",
-    ),
-    "brief.follow_up": (
+    # report: the call form on the Calls tab
+    "report.follow_up": (
         "Follow-up date",
-        "The day to call again. Tap a quick date or pick one; it replaces the usual wait for "
-        "the outcome. Needed for Call back later. On that day they appear under Follow-ups "
-        "due.",
+        "The day to call again. Tap a quick date or pick one. Needed for Call back later.",
     ),
-    "brief.full_briefing": (
-        "Full briefing",
-        "Back to the full briefing: every fact with its source, the products to offer and the "
-        "call history.",
+    "report.call_note": (
+        "Note",
+        "Optional, up to 1,000 characters. It shows on the Sales Notes tab, so the next "
+        "person who calls knows what was said.",
     ),
-    "brief.latest_post": (
-        "Latest post",
-        "Their newest public post on a social profile accepted as theirs. A current, specific "
-        "thing to mention.",
+    "report.call_outcome": (
+        "How it went",
+        "Pick what happened. Call back later needs a follow-up date; the others can have one too.",
     ),
-    "brief.next_customer": (
-        "Next customer",
-        "Opens the call view for the next customer with a briefing in this list, in fit "
-        "order, best first.",
-    ),
-    "brief.note": (
-        "Call note",
-        "Optional, up to 1,000 characters. It shows in the queue and on the briefing's Calls "
-        "tab, so the next person who calls knows what was said.",
-    ),
-    "brief.local_time": (
-        "Their time",
-        "The time where they are, and whether it is business hours there. Outside hours it "
-        "says when they open, in your time.",
-    ),
-    "brief.gatekeeper": (
-        "If someone else answers",
-        "Lines for reception or staff: who you are, and asking for the owner or the person "
-        "who buys. From the call plan's gatekeeper script.",
-    ),
-    "brief.objections": (
-        "If they say",
-        "Likely objections, each with a short answer. Open one to see the reply.",
-    ),
-    "brief.only_for_them": (
-        "Only for them",
-        "The three points most specific to this customer, ones that would not fit any other "
-        "business. Each rests on a verified fact.",
-    ),
-    "brief.order_history": (
-        "Order history",
-        "From your customer file: the date of their last order with you, or No order with us "
-        "yet when they are in your records but have never ordered.",
-    ),
-    "brief.outcome": (
-        "How the call went",
-        "Pick what happened; it sets when they come back to the queue: Spoke 14 days, Meeting "
-        "30, Voicemail 3, No answer 2, Not interested 180. Call back later uses your date.",
-    ),
-    "brief.save_call": (
-        "Save call",
-        "Saves the call and returns you to the queue, where you can undo it. If you are a rep "
-        "and nobody owns this customer yet, they become yours.",
-    ),
-    "brief.show_contact": (
-        "Show contact",
-        "Shows the contact's name, phone and email from your uploaded file. They are stored "
-        "encrypted, and every time someone opens them it is recorded.",
-    ),
-    "brief.steps": (
-        "Steps of the call",
-        "The call in four steps: open, talking points, questions, close. Move with the "
-        "arrows, or press N for next and P for previous.",
+    "report.save_call": (
+        "Save note",
+        "Saves the note to this company's Sales Notes tab. A toast lets you undo it for a "
+        "few seconds.",
     ),
     # costs
     "costs.by_day": (
@@ -527,11 +258,6 @@ HELP: dict[str, tuple[str, str]] = {
         "The outcome of the latest call anyone logged on this customer, with its date and any "
         "follow-up.",
     ),
-    "customer_preview.owner": (
-        "Owner",
-        "Who calls this customer. Leads and admins can change it here; it saves at once. "
-        "Unassigned customers are anyone's; the first rep to log a call becomes the owner.",
-    ),
     "customer_preview.price": (
         "Price",
         "Their price level (budget, mid-range or luxury), judged from the prices research found.",
@@ -540,11 +266,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Social",
         "Profiles accepted as this customer's own. Research reads their recent posts for the "
         "briefing.",
-    ),
-    "customer_preview.start_call": (
-        "Start call",
-        "Opens the call screen, which walks you through the call step by step and lets you log the "
-        "outcome. Logging a call on an unassigned customer makes it yours.",
     ),
     "customer_preview.business": (
         "Business",
@@ -558,8 +279,8 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "customer_preview.website": (
         "Website",
-        'Their own website, once confirmed. "Waiting for a decision" means a lead still has '
-        "to confirm the site research found.",
+        'Their own website, once confirmed. "Waiting for a decision" means a sales admin '
+        "still has to confirm the site research found.",
     ),
     "customer_preview.with_us": (
         "With us",
@@ -570,11 +291,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Add a social profile",
         "Paste their business page link. It's saved as theirs and the briefing updates; posts "
         "are read from Instagram, Facebook, YouTube and X. Personal profiles aren't allowed.",
-    ),
-    "customer_row_menu.call_brief": (
-        "Start call",
-        "Opens the call screen: the briefing one step at a time, with the contact details and a "
-        "place to log the outcome.",
     ),
     "customer_row_menu.edit": (
         "Edit details",
@@ -607,11 +323,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Where research stands: Queued, Researching, Ready, Needs review, Failed or "
         "Cancelled. Notes list what research could not find or check.",
     ),
-    "customer_table.bulk_assign": (
-        "Assign",
-        "Gives the selected customers to one person, or makes them unassigned. A rep's call "
-        "queue shows their own customers plus unassigned ones.",
-    ),
     "customer_table.bulk_erase": (
         "Request erasure",
         "Asks for all data on the selected customers to be erased. You complete it from the "
@@ -631,11 +342,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Rewrite briefings",
         "Writes the briefing again for selected customers that have finished research, from "
         "the facts already found. No new searching.",
-    ),
-    "customer_table.call": (
-        "Call",
-        "Opens the call screen for this customer, step by step, where you log how the call went. "
-        "Logging a call on an unassigned customer makes it yours.",
     ),
     "customer_table.decide": (
         "Decide",
@@ -657,20 +363,10 @@ HELP: dict[str, tuple[str, str]] = {
         "How well a customer fits what you sell, 0 to 100, from order history, segment, a "
         "confirmed website and checked jewellery-trade facts. Higher means call sooner.",
     ),
-    "customer_table.owner_filter": (
-        "Owner",
-        "Show customers owned by you, by one person, or by no one. Unassigned customers are "
-        "anyone's to call; the first rep to log a call becomes the owner.",
-    ),
-    "customer_table.owner_tag": (
-        "Owner",
-        "Who calls this customer. Unassigned customers are anyone's; the first rep to log a "
-        "call on one becomes its owner.",
-    ),
     "customer_table.pick_all": (
         "Select all",
         "Ticks every customer on this page. Then use the bar at the bottom to research, "
-        "rewrite, export or assign them, up to 500 at once.",
+        "rewrite, export or erase them, up to 500 at once.",
     ),
     "customer_table.pin_view": (
         "Pin to sidebar",
@@ -679,8 +375,8 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "customer_table.preview": (
         "Preview",
-        "Opens a side panel with this customer's fit reasons, website, trade, owner and last "
-        "call, without leaving the table.",
+        "Opens a side panel with this customer's fit reasons, website, trade and last call, "
+        "without leaving the table.",
     ),
     "customer_table.save_view": (
         "Save view",
@@ -717,7 +413,7 @@ HELP: dict[str, tuple[str, str]] = {
     "customer_table.show_review": (
         "Needs your decision",
         "Research isn't sure which website is theirs, or found none and has no briefing yet. "
-        "A lead decides on Review.",
+        "A sales admin decides on Review.",
     ),
     "customer_table.sort": (
         "Sort",
@@ -741,90 +437,167 @@ HELP: dict[str, tuple[str, str]] = {
     "customer_table.website_col": (
         "Website",
         "Their website and its status: confirmed, in review, rejected or missing, with how "
-        'sure the match is. Profiles marked "in review" wait for a lead.',
+        'sure the match is. Profiles marked "in review" wait for a sales admin.',
+    ),
+    "dashboard.search": (
+        "Find a company",
+        "Type its name or paste its website or social profile link. Its report opens; a "
+        "company you don't have yet is researched.",
+    ),
+    "dashboard.drop": (
+        "Search with an image",
+        "Any picture that shows the company's name. AI reads the name, finds the company and "
+        "drops the picture; it is never stored.",
+    ),
+    "find.matches": (
+        "Companies that match",
+        "Companies you already have that look like your search, and why. Open the right one.",
+    ),
+    "find.new": (
+        "Research as new",
+        "Adds the company to All Companies and researches it. Its report opens and fills in "
+        "by itself.",
+    ),
+    "find.others": (
+        "Also in your image",
+        "Other companies your image names. Find one of them instead.",
+    ),
+    "progress.start": (
+        "Start research",
+        "Researches this company now. The page follows along and becomes the report.",
+    ),
+    "progress.steps": (
+        "Research progress",
+        "The steps of this company's first research. You can leave this page; research goes on.",
+    ),
+    "progress.website": (
+        "Check the website",
+        "Open the site and see if it is the same company. No means the report rests on your "
+        "own records.",
+    ),
+    "dashboard.kpi_researched": (
+        "Companies researched",
+        "Every company research has started on, finished or not. Opens Recent Research.",
+    ),
+    "dashboard.kpi_succeeded": (
+        "Successfully researched",
+        "Companies with a sales brief written from their research, ready for a call. "
+        "Opens them in All Companies.",
+    ),
+    "dashboard.kpi_pending": (
+        "Pending research",
+        "Companies whose latest research is waiting its turn or running now. Opens them "
+        "in All Companies.",
+    ),
+    "dashboard.kpi_failed": (
+        "Failed research",
+        "Companies whose latest research stopped with an error. Open one and use Fetch "
+        "Latest Details to try again.",
+    ),
+    "dashboard.prospects": (
+        "Call these first",
+        "The companies with the highest fit scores and a sales brief ready. Companies that "
+        "opted out are left out.",
+    ),
+    "dashboard.fit": (
+        "Fit strength",
+        "How the fit scores of companies with a sales brief spread, from 0 to 100. 60 and "
+        "over is a strong fit.",
+    ),
+    "dashboard.kinds": (
+        "Types of business",
+        "What each company is, from its newest research. A company can be more than one "
+        "type, so the bars add up to more than the total.",
+    ),
+    "dashboard.products": (
+        "What they sell",
+        "What the researched companies sell, from their newest research. A company can sell "
+        "several of these.",
+    ),
+    "history.requested_by": (
+        "Requested by",
+        "Who asked for this research. Automatic means a scheduled refresh, or research from "
+        "before Culet recorded who asked.",
+    ),
+    "customer_table.show_pending": (
+        "Researching",
+        "Companies whose latest research is queued or running now. They move to Ready to "
+        "call when it finishes.",
+    ),
+    "report.call_plan_head": (
+        "Call plan",
+        "Fifteen steps in calling order, from company research and the gatekeeper to the "
+        "close and the follow-up. Lines about the customer rest on checked facts.",
+    ),
+    "report.social_tab": (
+        "Social Media",
+        "Their accepted social profiles, how active each one is, and what their posts show.",
+    ),
+    "report.history_tab": (
+        "Research History",
+        "Every research pass for this company: when, who asked and how it went. Open one, or "
+        "compare any two.",
+    ),
+    "report.sales_notes": (
+        "Sales notes",
+        "Notes your team saved about calls and contacts with this company, newest first. "
+        "Research never reads or changes them.",
+    ),
+    "report.copy_section": (
+        "Copy section",
+        "Copies this section as plain text, ready to paste into notes, a CRM or an email.",
+    ),
+    "report.fetch_latest": (
+        "Fetch Latest Details",
+        "Researches the company again from their website onward, social profiles "
+        "included. Not while research is running. Sales admins only.",
+    ),
+    "report.view_history": (
+        "View Previous Research",
+        "Opens Research History: every earlier research pass, to open or compare side by side.",
+    ),
+    "report.add_note": (
+        "Add Sales Note",
+        "Opens the Sales Notes tab at the form, to save how a call or contact went.",
+    ),
+    "report.research_status": (
+        "Research status",
+        "Where this company's latest research is: queued, researching, complete, waiting "
+        "on Review, or failed.",
+    ),
+    "report.category": (
+        "Business category",
+        "What kind of business they are, from their own website, else their Google "
+        "listing's category.",
+    ),
+    "report.last_researched": (
+        "Last researched",
+        "When research last finished for this company. Fetch Latest Details researches them again.",
+    ),
+    "report.to_verify": (
+        "Information to verify",
+        "Facts that were inferred rather than read word for word, likely needs and the "
+        "findings research could not make. Confirm them on the call.",
+    ),
+    "report.gaps": (
+        "Research notes",
+        "What research could not find, and problems in your uploaded data for this customer.",
+    ),
+    "report.history": (
+        "Research history",
+        "Each research pass is kept unchanged. Open one to see what it recorded, or "
+        "compare two side by side, field by field.",
+    ),
+    "report.compare": (
+        "Compare research",
+        "Pick two research dates to see every field side by side. Rows that differ are "
+        "highlighted.",
     ),
     # dashboard
     "dashboard.activity": (
-        "Recent activity",
-        "The team's latest 8 actions: uploads, research started, Review decisions, rewritten "
-        "briefings, calls and new users. Repeats by one person within an hour show as one "
-        "line.",
-    ),
-    "dashboard.fit_chart": (
-        "Fit scores",
-        "Customers with a briefing, grouped by fit score from 0 to 100. Points come from "
-        "order history, segment, a confirmed website and what they sell; 60 or more is a "
-        "strong fit.",
-    ),
-    "dashboard.insights": (
-        "Worth a look",
-        "Things worth acting on, such as strong fits not yet called or possible duplicates. A "
-        "card you dismiss with X stays hidden in this browser until its number changes.",
-    ),
-    "dashboard.kpi_calls": (
-        "Calls",
-        "Calls the whole team logged in the chosen period. Spoke with them includes meetings "
-        "booked. Opens the call queue.",
-    ),
-    "dashboard.kpi_customers": (
-        "Customers",
-        "Every customer across all your lists, not counting merged duplicates. The note "
-        "counts confirmed websites in your newest list.",
-    ),
-    "dashboard.kpi_ready": (
-        "Ready to call",
-        "Customers who have a briefing, so a rep can call them prepared. The green note "
-        "counts briefings written in the chosen period.",
-    ),
-    "dashboard.kpi_spend": (
-        "Spent this month",
-        "AI and search spend this calendar month. The bar turns amber at 80% of the monthly "
-        "budget and research pauses at 100%. Per customer spreads it over all customers.",
-    ),
-    "dashboard.kpi_waiting": (
-        "Waiting on you",
-        "Websites to confirm, or to find when there is no site and no briefing yet, plus "
-        "social profiles to check. Research waits for these. Opens Review.",
-    ),
-    "dashboard.open_queue": (
-        "Open call queue",
-        "Who to call next, follow-ups due first and then best fits. As a lead or admin you "
-        "see everyone's customers; switch to just yours on the queue.",
-    ),
-    "dashboard.overview": (
-        "Research overview",
-        "How your newest list stands: briefings ready, websites confirmed and social profiles "
-        "read. While research runs, the figures update by themselves.",
-    ),
-    "dashboard.overview_briefings": (
-        "Briefings",
-        "Briefings ready out of this list's customers in research. Amber ones wait for a "
-        "decision on Review before they can finish.",
-    ),
-    "dashboard.overview_profiles": (
-        "Social profiles read",
-        "Business profiles accepted for this list's customers, and the posts read from them. "
-        "Only accepted profiles feed the briefing.",
-    ),
-    "dashboard.overview_websites": (
-        "Websites",
-        "This list's websites: confirmed by research or a person, not found, rejected as "
-        "someone else's, or still to check on Review.",
-    ),
-    "dashboard.period": (
-        "Period",
-        "Sets the time span for new briefings, calls logged and the daily spend chart: 7, 30 "
-        "or 90 days. Spent this month always covers the calendar month.",
-    ),
-    "dashboard.spend_chart": (
-        "Research spend per day",
-        "AI and web search spend for each day of the chosen period, in rupees. Point at a bar "
-        "for that day's figure.",
-    ),
-    "dashboard.tasks": (
-        "Pending tasks",
-        "What needs someone now: follow-ups due, websites and profiles to decide, failed "
-        "research and rows to fix. Each count links to where you deal with it.",
+        "Recent research activity",
+        "The latest research: passes that finished, with what changed, and research still "
+        "waiting, running or stopped.",
     ),
     # features
     "features.briefings_ready": (
@@ -856,7 +629,7 @@ HELP: dict[str, tuple[str, str]] = {
     "features.waiting": (
         "Waiting for a decision",
         "Websites and social profiles waiting for someone to keep or reject them on Review. "
-        "Leads and admins can open Review from here.",
+        "Sales admins can open Review from here.",
     ),
     "features.websites_confirmed": (
         "Websites confirmed",
@@ -959,28 +732,6 @@ HELP: dict[str, tuple[str, str]] = {
         "You stay signed in on this device for up to 24 hours, and are signed out after 8 "
         "hours without use.",
     ),
-    # mapping
-    "mapping.column": (
-        "Column",
-        "What this column holds; Ignore skips it. Customer ID lets a later upload update "
-        "these customers instead of adding them again. Last sale and Segment feed the fit "
-        "score.",
-    ),
-    "mapping.import": (
-        "Import rows",
-        "Imports the rows with these columns, then checks data quality and looks for "
-        "duplicates. Research doesn't start until you press Start on the list.",
-    ),
-    "mapping.save_template": (
-        "Save this mapping",
-        "Name these column choices to reuse them on the next upload from the same system. "
-        "Using a name you saved before replaces that mapping.",
-    ),
-    "mapping.saved": (
-        "Saved mapping",
-        "Fills in the column choices you saved from an earlier upload. Pick the one for the "
-        "system this file came from.",
-    ),
     # notifications
     "notifications.keep": (
         "Keep",
@@ -1007,8 +758,8 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "notifications.tabs": (
         "Tasks and alerts",
-        "Tasks need you to act: website and profile decisions, and follow-ups due. Alerts say "
-        "what happened: lists finished or paused, failed research and budget warnings.",
+        "Tasks need you to act: website and profile decisions. Alerts say what happened: "
+        "failed research and budget warnings.",
     ),
     # privacy
     "privacy.add_optout": (
@@ -1188,93 +939,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Of the websites people decided in Review, the share where they kept the site "
         "research had found, rather than entering another or rejecting it.",
     ),
-    # queue
-    "queue.check_website": (
-        "Check website",
-        "This website was found by a web search and accepted on its own, but the match is not "
-        "certain. Open it and make sure it is theirs before you rely on the briefing.",
-    ),
-    "queue.download_excel": (
-        "Researched Excel",
-        "Downloads this list as Excel: every column you uploaded, contact details included, "
-        "plus the research results. Leads and admins only; each download is recorded.",
-    ),
-    "queue.facts": (
-        "Checked facts",
-        "How many facts about them were checked against their website and posts. From your "
-        "record means none could be, so the briefing rests on your file alone.",
-    ),
-    "queue.fit": (
-        "Minimum fit",
-        "Show only customers whose fit score is at least this number out of 100. Any fit "
-        "shows everyone, including customers not scored yet.",
-    ),
-    "queue.fit_score": (
-        "Fit score",
-        "How well a customer suits you, 0 to 100, from their order history, segment, a "
-        "confirmed website and checked trade facts. The queue is sorted by it, highest first.",
-    ),
-    "queue.follow_ups": (
-        "Follow-ups due",
-        "Customers whose last call set a follow-up for today or earlier, oldest date first. "
-        "Orange means the date has passed. They stay here until someone logs a new call.",
-    ),
-    "queue.fresh": (
-        "Not called yet",
-        "Hides every customer anyone on the team has already logged a call for, so you only "
-        "see people nobody has rung.",
-    ),
-    "queue.latest_list": (
-        "Latest list",
-        "Your newest uploaded list. Ready means the briefing is done; to review means it "
-        "waits for a decision in Review; without a briefing means research failed or was "
-        "stopped.",
-    ),
-    "queue.list": (
-        "List",
-        "Show briefings from one uploaded list only. All lists shows every list with a briefing.",
-    ),
-    "queue.local_time": (
-        "Their local time",
-        "The time where they are now. A green dot means they are inside business hours (9:00 "
-        "to 18:00, Monday to Friday); otherwise it says when they open, in your time.",
-    ),
-    "queue.needs_decision": (
-        "Needs your decision",
-        "Customers research cannot finish without a person, mostly a likely website we are "
-        "not sure is theirs. Decide in Review and research carries on. The % is how close the "
-        "match is.",
-    ),
-    "queue.now": (
-        "Callable now",
-        "Shows only customers inside business hours where they are right now: 9:00 to 18:00, "
-        "Monday to Friday, their time. Customers whose time zone is unknown are left out.",
-    ),
-    "queue.resting": (
-        "Called recently",
-        "After a call a customer rests until due again: 2 days after No answer, 3 after a "
-        "voicemail, 14 after speaking, 30 after a meeting, 180 if not interested, or until "
-        "the follow-up date.",
-    ),
-    "queue.segment": (
-        "Segment",
-        "Show one type of customer only, such as retailer or wholesaler, as named in the "
-        "segment column of your uploaded file.",
-    ),
-    "queue.state": (
-        "State",
-        "Show customers in one US state or Canadian province only, taken from the address in "
-        "your file.",
-    ),
-    "queue.whose": (
-        "Whose customers",
-        "Mine and unassigned: your own customers plus ones nobody owns yet. Everyone's: the "
-        "whole team's. Reps start on their own, leads and admins on everyone's.",
-    ),
-    "queue.why": (
-        "Why this fit",
-        "The two strongest reasons behind the fit score. Open the briefing for the full breakdown.",
-    ),
     # report
     "report.access_export": (
         "Export everything held",
@@ -1287,25 +951,19 @@ HELP: dict[str, tuple[str, str]] = {
         "points or products.",
     ),
     "report.copy_pitch": (
-        "Copy call plan",
-        "Copies the whole call plan, section by section, as plain text, ready to paste into "
-        "notes or an email.",
+        "Copy Sales Brief",
+        "Copies the whole call plan, section by section, as plain text, ready to paste "
+        "into notes or an email.",
     ),
     "report.call_plan": (
-        "Call plan",
-        "Fifteen steps in calling order, from company research and the gatekeeper to the "
-        "close, the follow-up and research notes. Lines about the customer rest on checked "
-        "facts.",
+        "AI Sales Brief",
+        "What changed, how to prepare, the call plan, business potential, products to "
+        "offer and what to verify. Each section has its own Copy button.",
     ),
     "report.add_plan": (
         "Add the full call plan",
         "Writes this briefing again with every call plan section. It costs one pitch, about "
         "half a rupee, and keeps this version in the history.",
-    ),
-    "brief.call_plan": (
-        "Full call plan",
-        "All fifteen steps of the call plan for this customer, from research to follow-up. "
-        "Lines you can say or send copy with one click.",
     ),
     "report.download": (
         "Download",
@@ -1323,9 +981,9 @@ HELP: dict[str, tuple[str, str]] = {
         "file. Adding their website in Review gives a full briefing.",
     ),
     "report.evidence_tab": (
-        "Evidence",
-        "Every verified and inferred fact behind this briefing, with the quote and the page "
-        "or post it came from. The number is how many.",
+        "Website Intelligence",
+        "Every verified and inferred fact behind this profile by topic, with the quote "
+        "and the page it came from, and what research could not find.",
     ),
     "report.facts": (
         "Verified and inferred",
@@ -1344,16 +1002,18 @@ HELP: dict[str, tuple[str, str]] = {
         "formatted field. Correct them in your own system so the next upload is clean.",
     ),
     "report.last_call": (
-        "Last call",
-        "The most recent call anyone on the team logged, with the follow-up date if one was set.",
+        "Last sales note",
+        "The most recent sales note anyone on the team saved, with the follow-up date if "
+        "one was set.",
     ),
     "report.log_call": (
-        "Log a call",
-        "Opens the call view at the form for recording how a call went.",
+        "Add a sales note",
+        "Opens the form for saving how a call or contact went.",
     ),
     "report.notes_tab": (
-        "Research notes",
-        "What research could not find, and problems in your uploaded data for this customer.",
+        "Sales Notes",
+        "Your team's own notes on calls and contacts, with who wrote each and when. Kept "
+        "apart from what research found.",
     ),
     "report.offer_first": (
         "Offer first",
@@ -1389,9 +1049,8 @@ HELP: dict[str, tuple[str, str]] = {
         "not theirs, use Wrong profile.",
     ),
     "report.rail": (
-        "Briefings in this list",
-        "Other customers in this list with a briefing, best fit first. The number is each "
-        "one's fit score.",
+        "Other briefings",
+        "Other customers with a briefing, best fit first. The number is each one's fit score.",
     ),
     "report.rate_fact": (
         "Rate this fact",
@@ -1399,14 +1058,14 @@ HELP: dict[str, tuple[str, str]] = {
         "every rating in Rep feedback and use it to improve research.",
     ),
     "report.remove_call": (
-        "Remove call",
-        "Deletes a call logged by mistake. Only the person who logged it, or an admin, can "
-        "remove it.",
+        "Remove note",
+        "Deletes a sales note saved by mistake. Only the person who wrote it, or an "
+        "admin, can remove it.",
     ),
     "report.rewrite": (
-        "Rewrite with current products",
-        "Writes the products and pitch again from the facts already found, using your current "
-        "product list. No new research is done. Leads and admins only.",
+        "Regenerate Sales Brief",
+        "Writes the sales brief again from the facts already found, with your current "
+        "product list. No new research is done. Sales admins only.",
     ),
     "report.show_contact": (
         "Show contact",
@@ -1422,11 +1081,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Older than 6 months",
         "The newest page or post behind this fact is more than six months old. Check it is "
         "still true before you mention it.",
-    ),
-    "report.start_call": (
-        "Start call",
-        "Opens the call view: the pitch step by step, the contact details and the form to log "
-        "how the call went.",
     ),
     "report.summary": (
         "Summary",
@@ -1464,25 +1118,45 @@ HELP: dict[str, tuple[str, str]] = {
         "Needs worked out from their own facts, each with a question to confirm it. They are "
         "guesses until the customer says so.",
     ),
-    "prep.general": (
-        "General",
-        "This line rests only on our records, not on their website or posts. Add something "
-        "specific to them when you say it.",
-    ),
     "report.google": (
         "Google",
         "Their Google business listing: rating, number of reviews and category. What the "
         "reviews say is in the facts, under What customers say.",
     ),
+    "report.research_tab": (
+        "Overview",
+        "Everything research found, in five blocks: website, social media, business "
+        "potential, pre-call preparation and additional research parameters.",
+    ),
+    "blocks.website": (
+        "Website Research Criteria",
+        "What their own website shows: business model, products, customers, positioning, and "
+        "what in their current offer points to an opportunity for us.",
+    ),
+    "blocks.social": (
+        "Social Media Research Criteria",
+        "Their business profiles: activity, products in their posts, launches, engagement, and "
+        "interest in lab-grown, natural and coloured diamonds and custom jewellery.",
+    ),
+    "blocks.potential": (
+        "Business Potential",
+        "Whether they are worth prospecting, buying power, gaps we could fill, and signs of "
+        "repeat business, each from checked facts. Not available means not found.",
+    ),
+    "blocks.precall": (
+        "Pre-Call Preparation",
+        "What to know before the call, likely needs with a question to confirm each, the "
+        "opener and questions with the fact behind them, and how personal the plan is.",
+    ),
+    "blocks.additional": (
+        "Additional Research",
+        "Google reputation and reviews, diamond sourcing, online selling, trade shows, hiring, "
+        "stores, certifications, and which sources were checked.",
+    ),
     "report.potential": (
         "Business potential",
         "Whether they are worth pursuing, judged only from checked facts. Each finding is "
         "Verified, Indicators only or Not available; ratings are capped when evidence is thin.",
-    ),
-    "report.potential_tab": (
-        "Potential",
-        "Overall potential, priority, buying capacity, what to offer, and nine findings with "
-        "their sources.",
     ),
     "report.estimate": (
         "Revenue opportunity",
@@ -1521,10 +1195,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Versions",
         "Each time the briefing is written again it is kept as a new version. Pick an older "
         "one to see what it said then.",
-    ),
-    "report.whole_queue": (
-        "Whole queue",
-        "Opens the call queue showing this list only.",
     ),
     "report.why_fit": (
         "Why this fit",
@@ -1788,8 +1458,8 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "users.change_role": (
         "Change role",
-        "Takes effect straight away. Making someone admin asks you to confirm first, and the "
-        "workspace must always keep at least one active admin.",
+        "Takes effect straight away. Making someone a sales admin asks you to confirm first. "
+        "The workspace must always keep at least one active sales admin.",
     ),
     "users.copy_password": (
         "Copy password",
@@ -1798,8 +1468,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "users.deactivate": (
         "Deactivate or reactivate",
-        "Deactivating signs them out at once, blocks sign-in and hands their assigned "
-        "customers back to everyone. Reactivate them at any time.",
+        "Deactivating signs them out at once and blocks sign-in. Reactivate them at any time.",
     ),
     "users.deactivated": (
         "Deactivated",
@@ -1808,7 +1477,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "users.display_name": (
         "Display name",
-        "How this person appears to everyone, for example on assigned customers. Leave it "
+        "How this person appears to everyone, for example on the calls they log. Leave it "
         "empty to show their email instead.",
     ),
     "users.email": (
@@ -1816,7 +1485,7 @@ HELP: dict[str, tuple[str, str]] = {
         "The address they sign in with. An address can belong to only one user.",
     ),
     "users.make_admin": (
-        "Make admin",
+        "Make sales admin",
         "Gives full control, including users, roles, settings, the budget and erasure.",
     ),
     "users.manage": (
@@ -1836,8 +1505,8 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "users.role": (
         "Role",
-        "Sales rep reads briefings and calls. Sales lead also uploads lists, runs research "
-        "and reviews matches. Admin can do everything, including users and erasure.",
+        "A sales rep finds companies, reads briefings and logs calls. A sales admin can do "
+        "everything, including reviews, users and erasure.",
     ),
     "users.roles_table": (
         "Role permissions",
@@ -1848,46 +1517,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Temporary password",
         "At least 12 characters. Give it to them privately; they must replace it with their "
         "own password the first time they sign in.",
-    ),
-    "shell.nav_assistant": (
-        "Ask Culet",
-        "Look up any customer by company name, mobile, website or email, get their business "
-        "at a glance and a cold-call pitch, then ask follow-up questions.",
-    ),
-    "assistant.company": (
-        "Company name",
-        "The business name, as you know it. Close spellings still match, and a new customer "
-        "needs a name or a website to be researched.",
-    ),
-    "assistant.mobile": (
-        "Mobile number",
-        "Finds a customer whose file has this number. It is only compared with your records, "
-        "never stored in the chat or sent to the AI or search engines.",
-    ),
-    "assistant.website": (
-        "Website",
-        "Their web address, with or without www. Matches customers with the same website, and "
-        "gives research a head start for someone new.",
-    ),
-    "assistant.address": (
-        "Address",
-        "Finds a customer at the same street number and postcode. For someone new it is kept, "
-        "encrypted, to confirm their website. Never sent to the AI or search engines.",
-    ),
-    "assistant.email": (
-        "Email address",
-        "Finds a customer with this email. A business address also matches their website's "
-        "domain. Never sent to the AI or search engines.",
-    ),
-    "assistant.country": (
-        "Country",
-        "Helps read a mobile number typed without the + country code. Without it, Culet tries "
-        "the countries most of your customers are in.",
-    ),
-    "assistant.find": (
-        "Find customer",
-        "Looks for matching customers first. If none match, Culet offers to add them to the "
-        "Chat lookups list and research them, which takes a few minutes.",
     ),
     "assistant.screenshot": (
         "Screenshot",
