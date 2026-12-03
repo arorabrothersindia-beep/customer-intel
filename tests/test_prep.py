@@ -83,14 +83,14 @@ def test_likely_needs_are_checked_and_the_pages_show_the_preparation(cipher: Pii
     page = admin.get(f"/customers/{customer_id}/report")
     assert "Before you call" in page.text
     assert "Likely needs to confirm on the call" in page.text
-    assert "lines are about them" in page.text
     for heading in (  # Luke's five blocks (D116), those this test customer has data for
         "Website Research Criteria",
         "Business Potential and Opportunity Identification",
         "Pre-Call Preparation and Sales Approach",
     ):
         assert heading in page.text
-    # Nothing found, nothing shown: no Google listing or reviews for this customer.
-    assert "Additional Research Parameters" not in page.text
+    # No Google listing or reviews for this customer: the block holds only what to ask (D125).
+    assert "<dt>Google rating</dt>" not in page.text
+    assert "Who supplies your diamonds today?" in page.text
     assert "Not available" not in page.text.split('id="overview"')[1].split("</section>")[0]
     assert page.text.index('id="overview"') < page.text.index('id="pitch"')  # shown first

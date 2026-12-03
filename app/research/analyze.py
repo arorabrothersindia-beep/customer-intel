@@ -37,6 +37,7 @@ from app.crawl.site import priority as crawl_priority
 from app.db.session import system_session
 from app.intake.normalize import is_listing_host
 from app.llm.router import (
+    LOCAL_PREFIX,
     AwaitingBatchError,
     BatchKey,
     Budget,
@@ -58,9 +59,16 @@ from app.models import (
 from app.reports.view import evidence_for
 from app.research import prompts
 from app.research.budget import month_left
+from app.research.highlights import is_current, prepare, read_highlights
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult, same_site
 from app.research.places import GOOGLE_ADAPTERS, PLACES_ADAPTER, REVIEWS_ADAPTER
-from app.research.reuse import analysis_fingerprint, copy_claims, reusable_analysis
+from app.research.reuse import (
+    analysis_fingerprint,
+    copy_claims,
+    has_brief,
+    last_brief_run,
+    reusable_analysis,
+)
 from app.research.site_facts import store_site_facts
 
 log = logging.getLogger(__name__)
@@ -243,6 +251,16 @@ def _render(docs: list[Doc], max_chars: int) -> str:
     return "\n\n".join(parts)
 
 
+def _budget(ctx: StepContext) -> Budget:
+    return Budget(
+        customer_left_inr=tenant_settings.customer_cap(
+            ctx.db, ctx.customer.tenant_id, ctx.settings.per_customer_cap_inr
+        )
+        - ctx.run.pass_cost_inr,
+        month_left_inr=tenant_month_left(ctx),
+    )
+
+
 def analyze_step(ctx: StepContext) -> StepResult:
     if ctx.llm is None:
         return StepResult(gaps=["Analysis skipped: no language model is configured"])
@@ -259,23 +277,31 @@ def analyze_step(ctx: StepContext) -> StepResult:
     fingerprint = analysis_fingerprint(rendered, images, ctx.settings)
     earlier = reusable_analysis(ctx.db, ctx.customer.id, fingerprint)
     if earlier is not None:
-        # Same pages, posts, prompts and models as a complete earlier analysis: reuse it.
+        # Same pages, posts, prompts and models as a complete earlier analysis: reuse it. Only
+        # what is new and attractive is read when that was not done then (D125), before any
+        # write: a model answer can take a minute.
+        kept = {**(earlier.analysis or {}), "reused_from": str(earlier.id)}
+        extra = _budget(ctx)
+        if not is_current(kept):
+            found = read_highlights(prepare(ctx, docs), ctx.llm, extra, ledger_sink(ctx))
+            kept = {**kept, "highlights": found} if found else kept
         if earlier.id != ctx.run.id:
             ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
             copy_claims(ctx.db, earlier, ctx.run)
         store_site_facts(ctx.db, ctx.customer, ctx.run)  # what their site shows now (D114)
         ctx.db.flush()
-        ctx.run.analysis = {**(earlier.analysis or {}), "reused_from": str(earlier.id)}
-        return StepResult()
+        ctx.run.analysis = kept
+        return StepResult(cost_inr=extra.spent_inr)
 
-    budget = Budget(
-        customer_left_inr=tenant_settings.customer_cap(
-            ctx.db, ctx.customer.tenant_id, ctx.settings.per_customer_cap_inr
-        )
-        - ctx.run.pass_cost_inr,
-        month_left_inr=tenant_month_left(ctx),
-    )
-    sink = ledger_sink(ctx)
+    budget = _budget(ctx)
+    ledger = ledger_sink(ctx)
+    answered: list[tuple[str, str]] = []  # (task, model) of each usable answer
+
+    def sink(call: CallLog) -> None:
+        if call.status == "ok":
+            answered.append((call.task, call.model))
+        ledger(call)
+
     gaps: list[str] = []
     # Every model question first, every write after: a delete or an insert here locks rows
     # (the old claims; the customer, by its key) that a page may need, and a model answer can
@@ -286,12 +312,18 @@ def analyze_step(ctx: StepContext) -> StepResult:
     seen: list[_Seen] = []
     key = batch_key_for(ctx)
     name = ctx.customer.company_name
+    to_read = prepare(ctx, docs)
     # D110: in a live run the post images are read while the facts are extracted and checked
     # (they need none of it). In a batch run the step is entered again for every round, so the
     # images wait for the last entry, as before, and are asked once.
-    pool = ThreadPoolExecutor(max_workers=1) if key is None else None
+    pool = ThreadPoolExecutor(max_workers=2) if key is None else None
     image_job: Future[tuple[list[_Seen], str | None]] | None = (
         pool.submit(_images_or_gap, ctx, docs, budget, sink, name) if pool else None
+    )
+    # What is new and attractive (D125), read alongside; its own sink, so it has no say in
+    # whether the facts were read by the main model.
+    read_job: Future[dict[str, Any] | None] | None = (
+        pool.submit(read_highlights, to_read, ctx.llm, budget, ledger) if pool else None
     )
     try:
         extracted = ctx.llm.run(
@@ -334,6 +366,22 @@ def analyze_step(ctx: StepContext) -> StepResult:
     )
     if image_gap:
         gaps.append(image_gap)
+    found = read_job.result() if read_job else read_highlights(to_read, ctx.llm, budget, ledger)
+
+    main = ctx.settings.llm_route("extract").model
+    weak = not main.startswith(LOCAL_PREFIX) and any(
+        task in ("extract", "verify") and model.startswith(LOCAL_PREFIX) for task, model in answered
+    )
+    failed = any(g.startswith(("Analysis failed", "Per-customer cost cap")) for g in gaps)
+    if (weak or failed) and has_brief(ctx.db, ctx.customer.id):
+        # The AI service is down: facts it checked earlier are never replaced by nothing, or by
+        # the small local model's (D123: a rejected key emptied a good report that way).
+        mine = select(Claim.id).where(Claim.run_id == ctx.run.id).limit(1)
+        source = last_brief_run(ctx.db, ctx.customer.id)
+        if source is not None and ctx.db.scalar(mine) is None:  # a new run: it starts with none
+            copy_claims(ctx.db, source, ctx.run)
+            ctx.db.flush()
+        return StepResult(cost_inr=budget.spent_inr, gaps=[KEPT_FACTS])
 
     # A rerun (refresh or resume) replaces this run's claims.
     ctx.db.execute(delete(Claim).where(Claim.run_id == ctx.run.id))
@@ -343,6 +391,7 @@ def analyze_step(ctx: StepContext) -> StepResult:
     ctx.db.flush()
     ctx.run.analysis = {
         **content_stats(ctx), **content_summary(ctx), "tone": tone,
+        **({"highlights": found} if found else {}),
         # A later run with the same inputs reuses this, but only if nothing failed here.
         "fingerprint": fingerprint, "complete": not gaps,
     }  # fmt: skip
@@ -360,6 +409,9 @@ def _tone(
         return None  # no evidence, no tone
     links = [p.permalink for p in ctx.db.scalars(select(SocialPost).where(SocialPost.id.in_(ids)))]
     return {"label": out.label, "description": out.description[:200], "evidence": links[:5]}
+
+
+KEPT_FACTS = "The AI could not read everything this time, so the facts found earlier were kept"
 
 
 def content_summary(ctx: StepContext) -> dict[str, Any]:

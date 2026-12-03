@@ -279,7 +279,13 @@ def test_profile_review_is_lead_only_and_tenant_scoped(cipher: PiiCipher) -> Non
     account = _accounts(ids["star"])[("instagram", "sd_ldn_official")]
 
     rep = _client("rep@lgd.test")
-    assert rep.get("/review/profiles").status_code == 403
+    # A rep reviews only the companies they searched themselves (D131): not this list's.
+    assert "sd_ldn_official" not in rep.get("/review/profiles").text
+    refused = rep.post(
+        f"/review/profiles/{account.id}",
+        data={"csrf_token": _csrf(rep, "/review/profiles"), "action": "accept"},
+    )
+    assert refused.status_code == 404
 
     seed_tenant("Other", "admin@other.test")
     intruder = _client("admin@other.test")

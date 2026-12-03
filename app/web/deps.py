@@ -22,6 +22,7 @@ from app.localtime import local_time, opens_for_team
 from app.models import Customer, Role, SocialAccount, Tenant, User
 from app.pii.crypto import PiiCipher, cipher_for
 from app.reports.call_plan import build_plan, plan_text
+from app.reports.summary import as_text
 from app.research.jewelry import TRADE_TONES, TRADE_TOPICS
 from app.research.snapshots import logo_data_uri
 from app.social.urls import platform_name
@@ -79,11 +80,18 @@ DONE_MESSAGES: dict[str, str] = {
     "view_deleted": "View removed.",
     "views_full": "You have 20 saved views. Remove one to save another.",
     "fetch_started": "Fetching the latest details. The profile updates when research finishes.",
+    "profiles_decided": "Saved. Accepted pages are used; removed ones never are.",
     "research_not_started": "Research couldn't start for this company. Check its details.",
+    "company_deleted": "Company deleted.",
+    "delete_busy": "Not deleted: research is running for this company. Try again when it ends.",
+    "delete_erasure_open": "Not deleted: an erasure request is open. Complete it on Privacy.",
     "fetch_busy": "Research is already running for this company. Try again when it finishes.",
 }
 # Codes whose toast reports something that did not happen: shown as an alert, in red.
-DONE_FAILED = frozenset({"fetch_busy", "nothing_selected", "views_full", "research_not_started"})
+DONE_FAILED = frozenset({
+    "fetch_busy", "nothing_selected", "views_full", "research_not_started", "delete_busy",
+    "delete_erasure_open",
+})  # fmt: skip
 
 # Undo targets a toast may offer (D77): only these POST routes, so a crafted link cannot point
 # the Undo button anywhere else.
@@ -222,6 +230,7 @@ templates.env.filters["jewel"] = jewel
 templates.env.filters["greet"] = greet  # "[contact]" in a spoken line (D103)
 templates.env.filters["name_case"] = name_case  # names in capitals, shown in title case (D97)
 templates.env.filters["readable"] = readable
+templates.env.filters["call_summary_text"] = lambda points, name: as_text(name, points)  # pyright: ignore
 templates.env.filters["day"] = day
 
 
@@ -345,19 +354,22 @@ def user_labels(db: Session) -> dict[uuid.UUID, str]:
     ).all()}  # fmt: skip
 
 
-def review_waiting(tenant_id: uuid.UUID) -> int:
-    """Websites and social profiles waiting for a person: the number on the Review link."""
-    with tenant_session(tenant_id) as db:
+def review_waiting(ctx: AuthContext) -> int:
+    """Websites and social profiles waiting for this person: the number on the Review link. A
+    sales rep counts only the companies they searched (D131)."""
+    from app.web.review_scope import mine
+
+    with tenant_session(ctx.tenant_id) as db:
         websites = db.scalar(
             select(func.count())
             .select_from(Customer)
-            .where(website_waiting(), Customer.status != "merged")
+            .where(website_waiting(), Customer.status != "merged", mine(ctx))
         )
         profiles = db.scalar(
             select(func.count())
             .select_from(SocialAccount)
             .join(Customer, Customer.id == SocialAccount.customer_id)
-            .where(SocialAccount.status == "review", Customer.status != "merged")
+            .where(SocialAccount.status == "review", Customer.status != "merged", mine(ctx))
         )
     return (websites or 0) + (profiles or 0)
 
@@ -393,7 +405,7 @@ def render(request: Request, name: str, ctx: AuthContext | None, **context: Any)
     staff = ctx is not None and ctx.role == "admin"
     signed_in = ctx is not None
     extras: dict[str, Any] = {
-        "review_waiting": review_waiting(ctx.tenant_id) if ctx and staff else 0,
+        "review_waiting": review_waiting(ctx) if ctx and signed_in else 0,
         "budget_alert": budget_warning(ctx.tenant_id) if ctx and staff else None,
         "pinned_views": pinned_views(ctx) if ctx and signed_in and not name.startswith("_") else [],
     }

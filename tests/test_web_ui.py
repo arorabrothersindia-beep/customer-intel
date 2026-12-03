@@ -54,7 +54,7 @@ def test_errors_render_a_page_with_a_way_back() -> None:
     add_user(seed, "rep@a.test", "rep")
     rep = _signed_in("rep@a.test")
 
-    denied = rep.get("/review/websites", headers={"accept": "text/html"})
+    denied = rep.get("/admin/users", headers={"accept": "text/html"})
     assert denied.status_code == 403
     assert "This page is for sales admins." in denied.text
     assert 'href="/customers">Back to Culet' in denied.text  # a rep's home
@@ -771,7 +771,7 @@ def test_reps_start_on_customers_staff_on_the_dashboard_and_return_after_sign_in
     rep_page = fresh.get(rep_home).text
     assert f'class="brand" href="{rep_home}"' in rep_page
     assert 'href="/dashboard"' in rep_page  # every role has the dashboard (D117)
-    assert 'href="/review/websites"' not in rep_page  # but no Review or Admin for reps
+    assert 'href="/review/websites"' in rep_page  # Review of their own searches (D131)
     assert 'href="/admin/users"' not in rep_page
     assert fresh.get("/dashboard").status_code == 200
     admin = TestClient(create_app(), follow_redirects=False)
@@ -868,12 +868,13 @@ def test_a_rep_cannot_open_what_a_sales_admin_can() -> None:
     seed = seed_tenant("A", "a@a.test")
     add_user(seed, "rep@a.test", "rep")
     admin, rep = _signed_in(seed.admin_email), _signed_in("rep@a.test")
-    for path in ("/review/profiles", "/reports", "/reports/calls.xlsx", "/customers/export.xlsx",
+    for path in ("/reports", "/reports/calls.xlsx", "/customers/export.xlsx",
                  "/admin/users", "/admin/product-profile", "/admin/settings", "/admin/privacy",
                  "/admin/feedback", "/admin/health", "/admin/quality", "/admin/costs"):  # fmt: skip
         assert rep.get(path).status_code == 403, path
         assert admin.get(path).status_code == 200, path
-    for path in ("/dashboard", "/customers", "/research/recent", "/features"):
+    for path in ("/dashboard", "/customers", "/research/recent", "/features", "/review/websites",
+                 "/review/profiles"):  # fmt: skip
         assert rep.get(path).status_code == 200, path
 
 

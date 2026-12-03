@@ -12,11 +12,12 @@ from app.admin import deletion
 from app.auth.service import AuthContext
 from app.intake.repair import repair_customer
 from app.models import Customer, DataQualityIssue, Report, SavedView
+from app.ops.health import ai_down
 from app.reports.exports import BATCH_COLUMNS, batch_rows, to_xlsx
 from app.research.queue import queue_customers, regenerate_report
+from app.web import company as company_page
 from app.web import (
     customer_table,
-    dashboard,
     features,
     notifications,
     onboarding,
@@ -50,10 +51,18 @@ def home(ctx: Auth) -> Response:
 
 
 @router.get("/dashboard")
-def dashboard_page(request: Request, db: Db, ctx: Auth) -> Response:
-    """Every role's overview (D117): search to research a company, the research figures and
-    the latest research activity. Sales admins also see their getting-started steps."""
-    return render_dashboard(request, db, ctx)
+def dashboard_page(
+    request: Request, db: Db, ctx: Auth, company: uuid.UUID | None = None
+) -> Response:
+    """Every role's start (D117, D123, D127): the search and, once a company was searched
+    for, its details. Sales admins also see their getting-started steps."""
+    if company is None:
+        return render_dashboard(request, db, ctx)
+    customer = company_page.find_customer(db, company)
+    if customer is None:
+        gone = "That company is no longer on file. Search again."
+        return render_dashboard(request, db, ctx, error=gone, status=404)
+    return render_dashboard(request, db, ctx, customer=customer)
 
 
 def render_dashboard(
@@ -64,14 +73,17 @@ def render_dashboard(
     error: str | None = None,
     q: str = "",
     status: int = 200,
+    customer: Customer | None = None,
+    company_error: str | None = None,
 ) -> Response:
     """The dashboard, with what went wrong when its search could not be answered (D121)."""
     response = render(
         request, "dashboard.html", ctx,
-        dash=dashboard.load_dashboard(db, ctx.tenant_id),
+        ai_down=ai_down(db, ctx.tenant_id),  # the search can't read images then (D123)
         gs=onboarding.for_user(db, ctx, request.cookies),
         now=dt.datetime.now(dt.UTC),  # the band's date line, shown in India time
         error=error, q=q,
+        company=company_page.load(db, customer, error=company_error) if customer else None,
     )  # fmt: skip
     response.status_code = status
     return response
@@ -113,7 +125,7 @@ def report_download(request: Request, db: Db, ctx: Admin, key: str, days: int = 
 def features_page(request: Request, db: Db, ctx: Auth) -> Response:
     """What the tool does, with this workspace's own numbers (D76). Every role sees it."""
     return render(
-        request, "features.html", ctx, f=features.load_features(db), strong_fit=dashboard.STRONG_FIT
+        request, "features.html", ctx, f=features.load_features(db), strong_fit=features.STRONG_FIT
     )
 
 
@@ -308,6 +320,30 @@ def bulk_action(
             continue  # already requested; the Privacy page lists it
     db.commit()
     return RedirectResponse(with_done("/admin/privacy", "erasures_requested", n), status_code=303)
+
+
+@router.post("/customers/{customer_id}/delete", dependencies=[Csrf])
+def delete_customer(
+    request: Request,
+    db: Db,
+    ctx: Admin,
+    customer_id: uuid.UUID,
+    next: Annotated[str, Form(max_length=2000)] = "/customers",
+) -> Response:
+    """Delete a company that is not needed (D126). Sales admins only; the page asks first."""
+    customer = _customer_or_404(db, customer_id)
+    back = safe_next(next, "/customers")
+    try:
+        deletion.delete_company(
+            db, customer=customer, user_id=ctx.user_id, ip=client_ip(request)
+        )  # fmt: skip
+    except deletion.DeletionError as exc:
+        db.rollback()
+        return RedirectResponse(with_done(back, f"delete_{exc}"), status_code=303)
+    db.commit()
+    if str(customer_id) in back:  # its own page is gone
+        back = "/dashboard" if back.startswith("/dashboard") else "/customers"
+    return RedirectResponse(with_done(back, "company_deleted"), status_code=303)
 
 
 def _customer_or_404(db: Db, customer_id: uuid.UUID) -> Customer:

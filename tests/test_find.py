@@ -1,5 +1,5 @@
-"""The dashboard's search (D121): a name, website, social link or picture opens the company's
-report page, asking first when it is not sure which company was meant."""
+"""The dashboard's search (D121, D123): a name, website, social link or picture shows the company's
+details, asking first when it is not sure which company was meant."""
 
 import datetime as dt
 import re
@@ -19,6 +19,7 @@ from app.chat.lookup import Details
 from app.config import get_settings
 from app.crawl.extract import PageFacts
 from app.db.session import system_session, tenant_session
+from app.llm.router import ProviderError
 from app.models import (
     AuditLog,
     ChatThread,
@@ -61,7 +62,9 @@ def choose(client: TestClient, page: str, choice: str, which: int = 0) -> Any:
 
 def report_of(response: Any) -> uuid.UUID:
     assert response.status_code == 303, response.text[:600]
-    match = re.fullmatch(r"/customers/([0-9a-f-]{36})/report", response.headers["location"])
+    match = re.fullmatch(
+        r"/dashboard\?company=([0-9a-f-]{36})#company", response.headers["location"]
+    )
     assert match
     return uuid.UUID(match.group(1))
 
@@ -230,8 +233,8 @@ def test_a_new_company_is_added_once_researched_and_its_page_opens() -> None:
     assert len(customers()) == 1
     page = rep.get(f"/customers/{first}/report")
     assert page.status_code == 200
-    assert "Waiting to start" in page.text
-    assert "The report opens here by itself." in page.text
+    assert "in line" in page.text
+    assert "Please wait, we are searching for Brand New Gems" in page.text
 
 
 def test_a_new_company_from_its_website_or_profile() -> None:
@@ -371,6 +374,40 @@ def test_a_picture_without_a_company_says_so(monkeypatch: pytest.MonkeyPatch) ->
     assert "couldn&#39;t read a company name" in page.text
 
 
+class Refuses:
+    """The AI service with a key it does not accept, or that does not answer."""
+
+    name = "anthropic"
+
+    def __init__(self, why: str, kind: str, outage: bool = True) -> None:
+        self.why, self.kind, self.outage = why, kind, outage
+
+    def complete(self, **kw: Any) -> Any:
+        raise ProviderError(self.kind, self.why, outage=self.outage)  # pyright: ignore[reportArgumentType]
+
+
+@pytest.mark.parametrize(
+    ("why", "kind", "says"),
+    [
+        ("auth: AuthenticationError", "fatal", "no longer accepts Culet&#39;s key"),
+        ("overloaded", "retryable", "isn&#39;t answering"),
+        # 3 Dec: the laptop had just woken and no connection reached the service (D133).
+        ("APIConnectionError", "retryable-no-outage", "isn&#39;t answering"),
+    ],
+)
+def test_a_service_that_is_down_is_never_blamed_on_the_picture(
+    monkeypatch: pytest.MonkeyPatch, why: str, kind: str, says: str
+) -> None:
+    seed_tenant("A", "a@a.test")
+    refuses = Refuses(why, kind.removesuffix("-no-outage"), outage=not kind.endswith("no-outage"))
+    monkeypatch.setattr(shots, "router_for", _router(refuses))
+    page = find(signed_in("a@a.test"), image=_png())
+    assert page.status_code == 400
+    assert says in page.text
+    assert "sharper" not in page.text
+    assert customers() == []
+
+
 # --- "Which company?" is answered only by whoever was asked -----------------------------------
 
 
@@ -419,8 +456,8 @@ def company(seed: Seed, status: RunStatus | None, step: str | None = None) -> uu
 @pytest.mark.parametrize(
     ("status", "says", "waits"),
     [
-        (None, "Not researched yet", False), ("queued", "Waiting to start", True),
-        ("running", "Researching now", True), ("review", "website?", False),
+        (None, "Not researched yet", False), ("queued", "in line", True),
+        ("running", "Please wait, we are searching for Co 0", True), ("review", "website?", False),
         ("failed", "Research didn&#39;t finish", False),
         ("cancelled", "Research was stopped", False),
         ("partial", "No report could be written", False),
@@ -624,3 +661,225 @@ def test_other_companies_are_researched_as_before(monkeypatch: pytest.MonkeyPatc
         assert social_first.read_profile_first(ctx) == StepResult()
         assert ctx.customer.company_name == "Co 0"
     assert pipeline.website_step  # the step that calls it
+
+
+# --- the company on the dashboard (D123) ------------------------------------------------------
+
+
+def test_what_the_dashboard_shows_follows_the_research() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    rep = signed_in("rep@a.test")
+    where = find(rep, "Brand New Gems").headers["location"]
+    customer_id = uuid.UUID(re.findall(r"company=([0-9a-f-]{36})", where)[0])
+    page = rep.get(where).text
+    assert "Please wait, we are searching for Brand New Gems" in page
+    assert f'data-progress="/customers/{customer_id}/progress"' in page
+    assert "fb-block" not in page
+    with system_session() as db:
+        run = db.scalars(select(ResearchRun)).one()
+        run.status = "done"
+        db.add(Report(tenant_id=seed.tenant_id, run_id=run.id, customer_id=customer_id, version=1,
+                      summary_claims=[], pitch={}, dropped={}))  # fmt: skip
+        db.commit()
+    page = rep.get(where).text
+    assert "Pre-Call Preparation and Sales Approach" in page
+    assert "Please wait, we are" not in page.split("wait-dialog")[0]
+    assert f'href="/customers/{customer_id}/report"' in page  # the full report is a click away
+    with system_session() as db:
+        db.scalars(select(ResearchRun)).one().status = "queued"
+        db.commit()
+    page = rep.get(where).text
+    assert "Please wait, we are updating Brand New Gems" in page
+    assert "fb-block" in page  # what is known stays while it is updated
+
+
+def test_questions_asked_on_the_dashboard_come_back_to_it() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    customer_id = company(seed, "review", "website")
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        customer.website_status, customer.resolved_website = "review", "https://co-zero.test"
+        db.commit()
+    admin = signed_in("a@a.test")
+    here = f"/dashboard?company={customer_id}#company"
+    form = {"csrf_token": _csrf(admin, here), "back": "dashboard"}
+    url = f"/customers/{customer_id}/confirm-website"
+    bad = admin.post(url, data=form | {"action": "set_url", "url": "not a site"})
+    assert bad.status_code == 400
+    assert "Enter a valid website address" in bad.text
+    assert "Company intelligence" in bad.text
+    assert admin.post(url, data=form | {"action": "confirm"}).headers["location"] == here
+    evil = admin.post(url, data=form | {"action": "confirm", "back": "https://evil.test"})
+    assert evil.status_code == 422
+
+
+def test_an_unknown_company_on_the_dashboard_says_so() -> None:
+    seed_tenant("A", "a@a.test")
+    other = seed_tenant("B", "b@b.test")
+    theirs = company(other, "done")
+    admin = signed_in("a@a.test")
+    for missing in (theirs, uuid.uuid4()):
+        page = admin.get(f"/dashboard?company={missing}")
+        assert page.status_code == 404
+        assert "no longer on file" in page.text
+        assert "Co 0" not in page.text
+    assert admin.get("/dashboard?company=nonsense").status_code == 422
+
+
+# --- two pages on one platform, or one Culet is unsure of -------------------------------------
+
+
+def with_report(seed: Seed, status: RunStatus = "done") -> uuid.UUID:
+    customer_id = company(seed, status, "priority")
+    with system_session() as db:
+        run = db.scalars(select(ResearchRun).where(ResearchRun.customer_id == customer_id)).one()
+        db.add(Report(tenant_id=seed.tenant_id, run_id=run.id, customer_id=customer_id, version=1,
+                      summary_claims=[], pitch={}, dropped={}))  # fmt: skip
+        db.commit()
+    return customer_id
+
+
+def accounts(customer_id: uuid.UUID) -> dict[str, SocialAccount]:
+    with system_session() as db:
+        found = db.scalars(select(SocialAccount).where(SocialAccount.customer_id == customer_id))
+        return {a.handle: a for a in found}
+
+
+def decide(client: TestClient, customer_id: uuid.UUID, **choices: str) -> Any:
+    known = accounts(customer_id)
+    form = {"csrf_token": _csrf(client, "/dashboard"), "back": "dashboard"}
+    form |= {f"profile_{known[h].id}": choice for h, choice in choices.items()}
+    return client.post(f"/customers/{customer_id}/decide-profiles", data=form)
+
+
+@pytest.mark.parametrize("role", ["admin", "rep"])
+def test_a_rep_or_an_admin_accepts_the_real_page_and_removes_the_fake(role: str) -> None:
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    customer_id = with_report(seed)
+    add_account(seed, customer_id, "real_gems", status="review")
+    add_account(seed, customer_id, "real_gems_fake", status="review")
+    client = signed_in("a@a.test" if role == "admin" else "rep@a.test")
+    page = client.get(f"/dashboard?company={customer_id}").text
+    assert 'id="decide-profiles"' in page
+    assert "real_gems_fake" in page
+    assert "2 social pages may not be theirs" in page
+    assert "2 social pages may not be theirs" in client.get(f"/customers/{customer_id}/report").text
+    saved = decide(client, customer_id, real_gems="accept", real_gems_fake="reject")
+    assert saved.headers["location"] == (
+        f"/dashboard?company={customer_id}&done=profiles_decided#company"
+    )
+    known = accounts(customer_id)
+    assert known["real_gems"].status == "accepted"
+    assert known["real_gems_fake"].status == "rejected"
+    assert all(a.decided_by for a in known.values())
+    run = run_of(customer_id)
+    assert (run.status, run.step) == ("queued", "social")  # the accepted page is read now
+    page = client.get(f"/dashboard?company={customer_id}").text
+    assert 'id="decide-profiles"' not in page
+    assert "Please wait, we are updating" in page
+    with system_session() as db:
+        actions = db.scalars(select(AuditLog.action)).all()
+        assert "profile.accepted" in actions
+        assert "profile.rejected" in actions
+
+
+def test_two_pages_culet_accepted_by_itself_are_asked_about_too() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    customer_id = with_report(seed)
+    add_account(seed, customer_id, "gems_one")
+    admin = signed_in("a@a.test")
+    assert 'id="decide-profiles"' not in admin.get(f"/dashboard?company={customer_id}").text
+    add_account(seed, customer_id, "gems_two")
+    assert 'id="decide-profiles"' in admin.get(f"/dashboard?company={customer_id}").text
+    decide(admin, customer_id, gems_one="accept", gems_two="reject")
+    assert run_of(customer_id).status == "queued"  # a page that was used no longer is
+
+
+def test_removing_pages_that_were_never_used_costs_nothing() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    customer_id = with_report(seed)
+    add_account(seed, customer_id, "maybe_gems", status="review")
+    decide(signed_in("a@a.test"), customer_id, maybe_gems="reject")
+    assert accounts(customer_id)["maybe_gems"].status == "rejected"
+    assert run_of(customer_id).status == "done"
+
+
+def test_only_pages_waiting_for_a_decision_of_this_company_can_be_decided() -> None:
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    rep = signed_in("rep@a.test")
+    customer_id = with_report(seed)
+    add_account(seed, customer_id, "settled")  # the only one, accepted: nothing to ask
+    add_account(seed, customer_id, "gone", status="rejected")
+    decide(rep, customer_id, settled="reject", gone="accept")
+    known = accounts(customer_id)
+    assert (known["settled"].status, known["gone"].status) == ("accepted", "rejected")
+
+    b = seed_tenant("B", "b@b.test")
+    theirs = with_report(b)
+    add_account(b, theirs, "their_gems", status="review")
+    assert decide(rep, theirs, their_gems="reject").status_code == 404
+    other_id = accounts(theirs)["their_gems"].id
+    form = {"csrf_token": _csrf(rep, "/dashboard"), f"profile_{other_id}": "reject"}
+    rep.post(f"/customers/{customer_id}/decide-profiles", data=form)
+    assert accounts(theirs)["their_gems"].status == "review"
+    del form["csrf_token"]
+    url = f"/customers/{customer_id}/decide-profiles"
+    assert rep.post(url, data=form).status_code == 403
+    form = {"csrf_token": _csrf(rep, "/dashboard"), "profile_x": "accept", "profile_": "evil"}
+    assert rep.post(url, data=form).status_code == 303  # nonsense is ignored
+
+
+# --- the team's contact screen ----------------------------------------------------------------
+
+
+def set_account_id(customer_id: uuid.UUID, ref: str) -> None:
+    with system_session() as db:
+        customer = db.get(Customer, customer_id)
+        assert customer is not None
+        customer.external_ref = ref
+        db.commit()
+
+
+SCREEN = {"company_name": "ACME JEWELS CO INC DBA SAMPLE GEMS", "website": "WWW.ACME-GEMS.TEST",
+          "city": "NEW YORK", "country": "USA", "address": "1 SAMPLE AVE, NEW YORK, NY 10036",
+          "account_id": "ACMEJEW"}  # fmt: skip
+
+
+def test_a_contact_screen_finds_the_company_by_its_account_id(
+    cipher: PiiCipher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed = seed_tenant("A", "a@a.test")
+    customer_id = seed_customer_with_claims(seed, cipher)  # "Acme Jewels", another website
+    set_account_id(customer_id, "acmejew")
+    admin = signed_in("a@a.test")
+    # The same ID under a similar name, with the site on file.
+    shown = _business(**{**SCREEN, "company_name": "ACME JEWELS", "website": None})
+    reads(monkeypatch, shown, kind="contact_screen")
+    assert report_of(find(admin, image=_png())) == customer_id
+    assert report_of(find(admin, "ACMEJEW")) == customer_id  # typed too
+    # The ID alone under an unrelated name may be misread: ask.
+    other = _business(**{**SCREEN, "company_name": "TOTALLY OTHER", "website": None})
+    reads(monkeypatch, other, kind="contact_screen")
+    page = find(admin, image=_png())
+    assert page.status_code == 200
+    assert "Same account ID" in page.text
+
+
+def test_a_contact_screen_is_one_company_and_a_new_one_keeps_what_it_showed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seed_tenant("A", "a@a.test")
+    reads(monkeypatch, _business(**SCREEN), _business(company_name="Title Bar Company"),
+          kind="contact_screen")  # fmt: skip
+    customer_id = report_of(find(signed_in("a@a.test"), image=_png()))
+    (customer,) = customers()
+    assert customer.id == customer_id
+    assert customer.trading_name == "SAMPLE GEMS"
+    assert customer.external_ref == "ACMEJEW"
+    assert (customer.city, customer.region, customer.country) == ("NEW YORK", "NY", "US")
+    assert customer.business_domain == "acme-gems.test"
+    assert run_of(customer_id).status == "queued"

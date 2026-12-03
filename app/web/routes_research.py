@@ -11,23 +11,24 @@ from app.research.queue import refresh_social, requeue_after_profile
 from app.research.review import ReviewError, resolve_website_review
 from app.social.review import ProfileReviewError, add_profile, decide_profile
 from app.web.customer_table import website_waiting
-from app.web.deps import Csrf, Db, client_ip, render, require_role, safe_next, with_done
+from app.web.deps import Auth, Csrf, Db, client_ip, render, require_role, safe_next, with_done
+from app.web.review_scope import may_review, mine
 
 router = APIRouter()
 Admin = Annotated[AuthContext, Depends(require_role("admin"))]
 
 
-def _review_counts(db: Db) -> dict[str, int]:
+def _review_counts(db: Db, ctx: AuthContext) -> dict[str, int]:
     websites = db.scalar(
         select(func.count())
         .select_from(Customer)
-        .where(website_waiting(), Customer.status != "merged")
+        .where(website_waiting(), Customer.status != "merged", mine(ctx))
     )
     profiles = db.scalar(
         select(func.count())
         .select_from(SocialAccount)
         .join(Customer, Customer.id == SocialAccount.customer_id)
-        .where(SocialAccount.status == "review", Customer.status != "merged")
+        .where(SocialAccount.status == "review", Customer.status != "merged", mine(ctx))
     )
     return {"websites": websites or 0, "profiles": profiles or 0}
 
@@ -67,7 +68,7 @@ def _websites_page(
     page: int = 1,
     batch: uuid.UUID | None = None,
 ) -> Response:
-    where = (*_WEBSITE_PENDING, *((Customer.batch_id == batch,) if batch else ()))
+    where = (*_WEBSITE_PENDING, mine(ctx), *((Customer.batch_id == batch,) if batch else ()))
     total = db.scalar(select(func.count()).select_from(Customer).where(*where)) or 0
     waiting = (
         db.scalar(select(func.count()).select_from(Customer).where(*where, website_waiting())) or 0
@@ -89,14 +90,14 @@ def _websites_page(
             select(Customer.id).where(Customer.id.in_([c.id for c in customers]), website_waiting())
         )
     )
-    lists = _queue_lists(db, _WEBSITE_PENDING)
+    lists = _queue_lists(db, (*_WEBSITE_PENDING, mine(ctx)))
     response = render(
         request,
         "review_websites.html",
         ctx,
         customers=customers,
         error=error,
-        counts=_review_counts(db),
+        counts=_review_counts(db, ctx),
         total=total,
         waiting=waiting,
         waiting_ids=waiting_ids,
@@ -116,7 +117,7 @@ def _websites_page(
 def website_review_page(
     request: Request,
     db: Db,
-    ctx: Admin,
+    ctx: Auth,
     error: str | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     batch: uuid.UUID | None = None,
@@ -132,7 +133,7 @@ def _profiles_page(
     page: int = 1,
     batch: uuid.UUID | None = None,
 ) -> Response:
-    pending = (SocialAccount.status == "review", Customer.status != "merged")
+    pending = (SocialAccount.status == "review", Customer.status != "merged", mine(ctx))
     where = (*pending, *((Customer.batch_id == batch,) if batch else ()))
     total = (
         db.scalar(
@@ -169,7 +170,7 @@ def _profiles_page(
         ctx,
         rows=rows,
         error=error,
-        counts=_review_counts(db),
+        counts=_review_counts(db, ctx),
         total=total,
         page=page,
         pages=pages,
@@ -187,7 +188,7 @@ def _profiles_page(
 def profile_review_page(
     request: Request,
     db: Db,
-    ctx: Admin,
+    ctx: Auth,
     page: Annotated[int, Query(ge=1)] = 1,
     batch: uuid.UUID | None = None,
 ) -> Response:
@@ -198,14 +199,14 @@ def profile_review_page(
 def profile_review_action(
     request: Request,
     db: Db,
-    ctx: Admin,
+    ctx: Auth,
     account_id: uuid.UUID,
     action: Annotated[Literal["accept", "reject"], Form()],
     next: Annotated[str, Form(max_length=2000)] = "",
 ) -> Response:
     account = db.get(SocialAccount, account_id)
-    if account is None:
-        raise HTTPException(status_code=404)
+    if account is None or not may_review(db, ctx, account.customer_id):
+        raise HTTPException(status_code=404)  # a rep reviews only the companies they searched
     try:
         decide_profile(
             db, account=account, action=action, user_id=ctx.user_id, ip=client_ip(request)
@@ -260,15 +261,15 @@ def add_profile_action(
 def website_review_action(
     request: Request,
     db: Db,
-    ctx: Admin,
+    ctx: Auth,
     customer_id: uuid.UUID,
     action: Annotated[Literal["confirm", "reject", "set_url"], Form()],
     url: Annotated[str, Form(max_length=2048)] = "",
     next: Annotated[str, Form(max_length=2000)] = "",
 ) -> Response:
     customer = db.get(Customer, customer_id)
-    if customer is None:
-        raise HTTPException(status_code=404)
+    if customer is None or not may_review(db, ctx, customer.id):
+        raise HTTPException(status_code=404)  # a rep reviews only the companies they searched
     try:
         resolve_website_review(
             db,

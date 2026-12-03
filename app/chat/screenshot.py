@@ -46,7 +46,8 @@ SAFE_KINDS = {
     "business_card": "a business card", "letterhead": "a letterhead", "invoice": "an invoice",
     "website": "a web page", "social_profile": "a social media profile",
     "social_post": "a social media post", "chat": "a chat", "email": "an email",
-    "listing": "a directory listing", "shop_sign": "a shop sign", "other": "an image",
+    "listing": "a directory listing", "shop_sign": "a shop sign",
+    "contact_screen": "a contact screen", "other": "an image",
 }  # fmt: skip
 
 
@@ -128,14 +129,42 @@ def read(
         )
     except BudgetExhaustedError as exc:
         raise ScreenshotError("This month's research budget is used up.") from exc
-    except (CustomerCapError, LLMUnavailableError) as exc:
+    except LLMUnavailableError as exc:
+        raise ScreenshotError(_why_unread(router, str(exc))) from exc
+    except CustomerCapError as exc:
+        # The larger backup model costs more than one image may: reached only after the first
+        # model failed, so say why that one failed (D133), not that the picture was bad.
+        failed = [c.error or c.status for c in budget.calls if c.status != "ok"]
+        if failed:
+            raise ScreenshotError(_why_unread(router, failed[-1])) from exc
         raise ScreenshotError("I couldn't read that image. Try a sharper screenshot.") from exc
     return reading(out, typed)
+
+
+def _why_unread(router: Router, error: str) -> str:
+    """Why no model answered, so a service that is down is never blamed on the picture (D123)."""
+    down = router.paused("anthropic") or ""
+    if "auth" in f"{down} {error}".casefold():
+        return (
+            "Images can't be read right now: the AI service no longer accepts Culet's key. A "
+            "sales admin has to put in a new one. Until then, type the company's name."
+        )
+    # Only an answer that came back unusable is about the picture; anything else (no connection,
+    # a time-out, an overloaded service) is the service's, as on 3 Dec at 02:38 (D133).
+    answered = re.search(r"(?:invalid|refused)", error) is not None
+    if down or not answered:
+        return (
+            "Images can't be read right now: the AI service isn't answering. Try again in a "
+            "few minutes, or type the company's name."
+        )
+    return "I couldn't read that image. Try a sharper screenshot."
 
 
 def reading(out: prompts.ScreenshotOut, typed: Details) -> Reading:
     """The model's answer as a lookup: the first business that has anything usable, with what
     the person typed taking precedence; the others offered as their own lookups."""
+    from app.chat.thread import scrub_contacts  # imported late: a cycle otherwise
+
     usable = [b for b in out.businesses if _details(b).company or _details(b).website or
               _details(b).email or _details(b).phone]  # fmt: skip
     if not usable:
@@ -143,17 +172,19 @@ def reading(out: prompts.ScreenshotOut, typed: Details) -> Reading:
             "I couldn't read a company name, website, email or phone number in that image. "
             "Try a sharper or closer screenshot, or type what you can see."
         )
-    first, rest = usable[0], usable[1:]
+    first, rest = usable[0], usable[1:] if out.kind != "contact_screen" else []
     found = _details(first)
     details = Details(
         company=typed.company or found.company, phone=typed.phone or found.phone,
         website=typed.website or found.website, email=typed.email or found.email,
         country=typed.country or found.country, address=typed.address or found.address,
+        city=typed.city or found.city, account_id=typed.account_id or found.account_id,
     )  # fmt: skip
     return Reading(
         kind=out.kind, details=details, confidence=first.confidence,
         socials=[c for c in (_clean(s, 200) for s in first.socials) if c][:6],
-        other=[c for c in (_clean(s, 160) for s in first.other) if c][:5],
+        # A fax number or address among the notes is a contact detail too: never kept (D123).
+        other=[c for c in (_clean(scrub_contacts(s), 160) for s in first.other) if c][:5],
         more_phones=max(0, len(_phones(first)) - 1),
         more_emails=max(0, len(_emails(first)) - 1),
         also=[{"company": d.company, "website": d.website, "country": d.country}
@@ -190,12 +221,19 @@ def _details(b: prompts.BusinessRead) -> Details:
     details = Details(
         company=_clean(b.company_name, 300), phone=phones[0] if phones else None,
         website=website, email=emails[0] if emails else None, country=country,
-        address=_clean(b.address, 500),
+        address=_clean(b.address, 500), city=_clean(b.city, 120),
+        account_id=_clean(b.account_id, 60),
     )  # fmt: skip
     return (
         details
         if not read_details(details).items
-        else Details(company=details.company, phone=details.phone, address=details.address)
+        else Details(
+            company=details.company,
+            phone=details.phone,
+            address=details.address,
+            city=details.city,
+            account_id=details.account_id,
+        )
     )
 
 

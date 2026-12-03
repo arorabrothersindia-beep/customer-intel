@@ -25,6 +25,7 @@ from app.models import (
     Source,
 )
 from app.pii.crypto import PiiCipher
+from app.research.queue import research_busy
 
 DEADLINE = dt.timedelta(days=30)
 
@@ -108,6 +109,61 @@ def erase(
                 log_entry=False,  # already in the erasure log line above
             )
 
+    counts = _remove(db, customer)
+    request.status = "completed"
+    request.completed_at = dt.datetime.now(dt.UTC)
+    request.completed_by = user_id
+    request.summary = counts
+    audit.record(
+        db,
+        tenant_id=request.tenant_id,
+        user_id=user_id,
+        action="deletion.completed",
+        target=str(request.id),
+        ip=ip,
+        details=counts,
+    )
+    return counts
+
+
+def delete_company(
+    db: Session, *, customer: Customer, user_id: uuid.UUID, ip: str | None
+) -> dict[str, int]:
+    """Delete a company the team does not need (D126), with the copies merged into it. Nobody
+    asked to be forgotten: no opt-out is added, so it can be searched for and added again. What
+    an earlier opt-out says stays. Cost ledgers and audit entries keep no more than an id."""
+    if research_busy(db, customer.id):
+        raise DeletionError("busy")
+    family = [customer]  # then the copies merged into it, and into those
+    for c in family:
+        family += db.scalars(select(Customer).where(Customer.merged_into_id == c.id))
+    family.reverse()
+    ids = [c.id for c in family]
+    waiting = select(DeletionRequest.id).where(
+        DeletionRequest.customer_id.in_(ids), DeletionRequest.status == "pending"
+    )
+    if db.scalar(waiting.limit(1)) is not None:
+        raise DeletionError("erasure_open")  # someone's request: Privacy completes it
+    counts: dict[str, int] = {}
+    tenant_id = customer.tenant_id
+    for c in family:
+        for name, n in _remove(db, c).items():
+            counts[name] = counts.get(name, 0) + n
+    for cid in ids:  # outside the database, so an older backup does not bring it back (M6)
+        erasure_log.record(tenant_id=tenant_id, customer_id=cid, suppress=[])
+    audit.record(
+        db,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        action="customer.deleted",
+        target=str(ids[-1]),
+        ip=ip,
+        details=counts,
+    )
+    return counts
+
+
+def _remove(db: Session, customer: Customer) -> dict[str, int]:
     cid = customer.id
     counts: dict[str, int] = {}
 
@@ -128,20 +184,6 @@ def erase(
     # Contact vault, quality issues, duplicates, feedback and call logs go with the customer
     # (CASCADE).
     run("customers", delete(Customer).where(Customer.id == cid))
-
-    request.status = "completed"
-    request.completed_at = dt.datetime.now(dt.UTC)
-    request.completed_by = user_id
-    request.summary = counts
-    audit.record(
-        db,
-        tenant_id=request.tenant_id,
-        user_id=user_id,
-        action="deletion.completed",
-        target=str(request.id),
-        ip=ip,
-        details=counts,
-    )
     return counts
 
 

@@ -15,6 +15,7 @@ from app.auth.service import AuthContext
 from app.fmt import inr
 from app.models import Customer, ResearchRun, SocialAccount
 from app.web.deps import budget_warning
+from app.web.review_scope import mine
 
 SEEN_COOKIE = "ui_seen"
 RECENT = dt.timedelta(days=7)
@@ -76,41 +77,39 @@ def load(
     live = Customer.status != "merged"
     notes: list[Note] = []
 
-    if staff:
-        to_decide = db.scalars(
-            select(Customer)
-            .where(live, Customer.website_status == "review")
-            .order_by(Customer.updated_at.desc())
-        ).all()
-        for c in to_decide[:INLINE_DECISIONS]:
-            site = (c.resolved_website or "").replace("https://", "").replace("http://", "")
-            confidence = (
-                f", {round(100 * c.website_confidence)}% match" if c.website_confidence else ""
-            )
-            notes.append(Note(
-                "task", "external", f"Is this {c.company_name or 'the customer'}'s website?",
-                f"{site.rstrip('/') or 'A site'}{confidence}", "/review/websites",
-                _aware(c.updated_at, now),
-                decide={"customer_id": str(c.id), "url": c.resolved_website or ""},
-            ))  # fmt: skip
-        if len(to_decide) > INLINE_DECISIONS:
-            more = len(to_decide) - INLINE_DECISIONS
-            notes.append(Note(
-                "task", "inbox", f"{more} more website{'s' if more != 1 else ''} to confirm",
-                "Decide them side by side with the evidence", "/review/websites",
-                _aware(to_decide[INLINE_DECISIONS].updated_at, now),
-            ))  # fmt: skip
-        profiles, newest = db.execute(
-            select(func.count(), func.max(SocialAccount.created_at))
-            .select_from(SocialAccount)
-            .join(Customer, Customer.id == SocialAccount.customer_id)
-            .where(SocialAccount.status == "review", live)
-        ).one()
-        if profiles:
-            notes.append(Note(
-                "task", "users", f"{_n(profiles, 'social profile')} to check",
-                "Accepted profiles feed the briefing", "/review/profiles", _aware(newest, now),
-            ))  # fmt: skip
+    # Websites and pages to decide: every role, within the companies they review (D131).
+    to_decide = db.scalars(
+        select(Customer)
+        .where(live, Customer.website_status == "review", mine(ctx))
+        .order_by(Customer.updated_at.desc())
+    ).all()
+    for c in to_decide[:INLINE_DECISIONS]:
+        site = (c.resolved_website or "").replace("https://", "").replace("http://", "")
+        confidence = f", {round(100 * c.website_confidence)}% match" if c.website_confidence else ""
+        notes.append(Note(
+            "task", "external", f"Is this {c.company_name or 'the customer'}'s website?",
+            f"{site.rstrip('/') or 'A site'}{confidence}", "/review/websites",
+            _aware(c.updated_at, now),
+            decide={"customer_id": str(c.id), "url": c.resolved_website or ""},
+        ))  # fmt: skip
+    if len(to_decide) > INLINE_DECISIONS:
+        more = len(to_decide) - INLINE_DECISIONS
+        notes.append(Note(
+            "task", "inbox", f"{more} more website{'s' if more != 1 else ''} to confirm",
+            "Decide them side by side with the evidence", "/review/websites",
+            _aware(to_decide[INLINE_DECISIONS].updated_at, now),
+        ))  # fmt: skip
+    profiles, newest = db.execute(
+        select(func.count(), func.max(SocialAccount.created_at))
+        .select_from(SocialAccount)
+        .join(Customer, Customer.id == SocialAccount.customer_id)
+        .where(SocialAccount.status == "review", live, mine(ctx))
+    ).one()
+    if profiles:
+        notes.append(Note(
+            "task", "users", f"{_n(profiles, 'social profile')} to check",
+            "Accepted profiles feed the briefing", "/review/profiles", _aware(newest, now),
+        ))  # fmt: skip
 
     if staff:
         failed, newest_fail = db.execute(

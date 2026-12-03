@@ -170,7 +170,8 @@ def test_a_list_run_goes_through_batches_and_finishes(cipher: PiiCipher) -> None
     # Images are asked live (D109): a queued request would keep the picture in the database.
     assert {i.task for i in items} == {"extract", "verify"}
     assert all(i.status == "succeeded" and i.charged and i.request is None for i in items)
-    assert sorted(c.task for c in calls) == ["extract", "images", "verify"]  # each charged once
+    # Each charged once; what is new and attractive is asked live too, at the last entry (D125).
+    assert sorted(c.task for c in calls) == ["extract", "highlights", "images", "verify"]
     assert run.cost_inr == sum((c.cost_inr for c in calls), Decimal(0))
     assert run.attempts <= 1  # waiting for answers used no attempts
     assert any(c.status == "verified" for c in claims)

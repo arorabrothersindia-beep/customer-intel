@@ -1,6 +1,5 @@
 """D106: the last twelve items of the UI audit."""
 
-import re
 from pathlib import Path
 
 import pytest
@@ -10,14 +9,6 @@ from tests.test_calls import _csrf, briefed, signed_in  # pyright: ignore[report
 
 pytestmark = pytest.mark.usefixtures("db_clean")
 STATIC = Path(__file__).parent.parent / "app" / "static"
-
-
-def test_the_dashboard_links_every_figure() -> None:
-    seed_tenant("A", "a@a.test")
-    page = signed_in("a@a.test").get("/dashboard").text
-    assert re.search(r'<a class="kpi tone-sapphire"[^>]*href="/research/recent"', page)
-    assert re.search(r'<a class="kpi tone-emerald"[^>]*href="/customers\?show=reports"', page)
-    assert re.search(r'<a class="kpi tone-ruby"[^>]*href="/customers\?show=failed"', page)
 
 
 def test_admin_pages_say_requests_and_empty_sections_take_one_line() -> None:

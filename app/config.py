@@ -224,6 +224,9 @@ class Settings(BaseSettings):
         # Business potential (D112): written alongside the pitch from the same facts.
         "assess": LLMRoute(model="claude-haiku-5-5", effort="medium", max_tokens=8000,
                            fallback_model=None),
+        # What is new and attractive about them (D125): read from the stored posts and pages.
+        "highlights": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=6000,
+                               fallback_model=None),
         # Image search (D111): reads a pasted screenshot. Sonnet when Haiku cannot read it.
         "screenshot": LLMRoute(model="claude-haiku-5-5", effort="low", max_tokens=3000,
                                fallback_model="claude-sonnet-5-5"),

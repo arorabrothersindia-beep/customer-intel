@@ -248,3 +248,41 @@ def test_an_email_domain_that_blocks_bots_goes_to_review() -> None:
     assert (result.outcome, result.url, result.source) == ("review", "http://acme.example", "email")
     assert result.gap is not None
     assert "blocks automated visits" in result.gap
+
+
+def test_a_given_website_that_refuses_robots_is_never_swapped_for_a_search_hit() -> None:
+    """D134: Weston Jewelers' own site (from their ERP screen) answered 403 to Culet, and a
+    search offered a locked page of another Weston instead."""
+    from decimal import Decimal
+
+    from app.research.search import SearchCall, SearchHit
+
+    blocked = FetchResult(
+        url="https://weston.example", final_url="https://weston.example", status=403,
+        content_type="text/html", body=b"Just a moment...", redirects=(), truncated=False,
+    )  # fmt: skip
+    other = html_page("https://other-weston.example/password",
+                      "<title>Weston Jewelers</title><p>Jewelry in Weston.</p>")  # fmt: skip
+    pages: dict[str, FetchResult | FetchError] = {
+        **{u: blocked for u in ("https://weston.example", "https://www.weston.example",
+                                "http://weston.example", "http://www.weston.example")},
+        "https://other-weston.example/password": other,
+    }  # fmt: skip
+
+    class Search:
+        name = "stub"
+
+        def search(self, query: str, *, country: str | None) -> tuple[list[SearchHit], SearchCall]:
+            hits = [SearchHit("https://other-weston.example/password", "Weston Jewelers")]
+            return hits, SearchCall(self.name, 1, Decimal(0), 1, "ok")
+
+    data = research_input(company_name="Weston Jewelers Inc", company_key="weston jewelers",
+                          supplied_url="https://weston.example")  # fmt: skip
+    result = resolve_website(data, StubFetcher(pages), confirm_threshold=THRESHOLD,
+                             search=Search())  # type: ignore[arg-type]  # fmt: skip
+    assert (result.outcome, result.source) == ("review", "supplied")
+    assert result.url is not None
+    assert "weston.example" in result.url
+    assert "other-weston" not in result.url
+    assert result.gap is not None
+    assert result.gap.startswith("Their website blocks automated visits")

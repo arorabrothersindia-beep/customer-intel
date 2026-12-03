@@ -117,10 +117,9 @@ Tick each step in order. Nothing here touches the laptop's data until step 13.
    check and an UptimeRobot account.
 2. On the laptop, commit everything you want on the server (`deploy.ps1` ships `HEAD` only)
    and let running lists finish, or pause them on the Lists page.
-3. Decide about data. **Fresh start** (recommended while there is little research): upload
-   the ERP files again on the server; research is paid again (each list's page shows what
-   it cost per customer on the laptop). **Carry over**:
-   steps 7-8 below copy the laptop database.
+3. Decide about data. **Carry over** (recommended now that companies are researched): steps 5
+   and 7-8 below copy the laptop database. **Fresh start**: companies are searched for and
+   researched again on the server, and paid again.
 
 **Server**
 4. *First install* steps 1-4 (`deploy.ps1 -Install`, then edit `.env`). Keep
@@ -154,8 +153,8 @@ Tick each step in order. Nothing here touches the laptop's data until step 13.
 12. Backups and the restore drill below. Do not upload real lists until both pass.
 
 **Cut over**
-13. Smoke test on the server: upload a small list (5-20 rows), run research, and check that
-    Costs and failures shows the calls and their cost, a report opens, and the export downloads.
+13. Smoke test on the server: search for one new company on the dashboard, and check that
+    Costs and failures shows the calls and their cost, a report opens, and its PDF downloads.
 14. Stop the laptop stack so two workers never research (and pay for) the same customers:
     `docker compose stop app worker` in the repo on the laptop. Keep its data for two weeks as
     a fallback, then remove it once nightly backups and one Sunday restore check have passed.

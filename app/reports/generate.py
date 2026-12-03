@@ -25,7 +25,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.admin import settings as tenant_settings
-from app.llm.router import Budget, CallLog, CustomerCapError, LLMUnavailableError
+from app.llm.router import (
+    LOCAL_PREFIX,
+    Budget,
+    CallLog,
+    CustomerCapError,
+    LLMUnavailableError,
+)
 from app.models import (
     Claim,
     Opportunity,
@@ -53,7 +59,7 @@ from app.research.analyze import batch_key_for, is_sensitive, ledger_sink, tenan
 from app.research.jewelry import JewelryProfile, Opening, jewelry_profile, openings
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult
 from app.research.profile_types import Evidenced
-from app.research.reuse import claim_key, pitch_fingerprint, reuse_pitch
+from app.research.reuse import claim_key, has_brief, pitch_fingerprint, reuse_pitch
 from app.research.social_signals import social_signals
 from app.research.website import TRADE_WORDS
 
@@ -566,6 +572,9 @@ def claim_jewelry(claims: dict[str, Claim]) -> tuple[JewelryProfile, dict[str, l
     return jewelry_profile(items), ids
 
 
+KEPT_REPORT = "The AI could not write it this time, so the earlier sales brief was kept"
+
+
 class _Unsaved:
     """The report and the account's own facts, written only after the pitch is back: a write
     locks rows (the old ERP claims; the customer, by its key) that a page may need, and a
@@ -574,9 +583,10 @@ class _Unsaved:
     def __init__(self, db: Session, run: ResearchRun, report: Report, erp: list[tuple[Claim, str]]):
         self.db, self.run, self.report, self.erp = db, run, report, erp
         self.saved = False
+        self.keep_earlier = False  # nothing better was written: the report before this stays
 
     def save(self) -> None:
-        if not self.saved:
+        if not self.saved and not self.keep_earlier:
             self.saved = True
             save_erp_claims(self.db, self.run, self.erp)
             self.db.add(self.report)
@@ -711,14 +721,24 @@ def _report(
             if pool is not None:
                 pool.shutdown(wait=True)
     except CustomerCapError:  # a first pitch call may have been paid before the cap (audit M9)
+        unsaved.keep_earlier = has_brief(db, customer.id)
         return StepResult(
             cost_inr=budget.spent_inr, gaps=["Per-customer cost cap reached; pitch was skipped"]
         )
     except LLMUnavailableError:
+        if has_brief(db, customer.id):
+            unsaved.keep_earlier = True
+            return StepResult(cost_inr=budget.spent_inr, gaps=[KEPT_REPORT])
         return StepResult(
             cost_inr=budget.spent_inr,
             gaps=["Pitch failed: the language model did not return a usable answer"],
         )
+    local = [m.startswith(LOCAL_PREFIX) for m in answered_by]
+    main = ctx.settings.llm_route("pitch").model
+    if local and all(local) and not main.startswith(LOCAL_PREFIX) and has_brief(db, customer.id):
+        # The small local model stood in for the AI service: never over the main model's report.
+        unsaved.keep_earlier = True
+        return StepResult(cost_inr=budget.spent_inr, gaps=[KEPT_REPORT])
     unsaved.save()  # the answer is in: now the rows, before opportunities point at the report
 
     offer = " ".join(

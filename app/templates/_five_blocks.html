@@ -1,119 +1,79 @@
 {% import "_ui.html" as ui with context %}
-{# The research output in Luke's five blocks (D116): crisp, point-to-point answers. A point
-   with nothing found is left out, never shown as "not available"; a block with nothing at
-   all is left out. Every point keeps its source link. #}
+{# Luke's five points (D116, D123), as app.reports.quick puts them together: short lines a rep can
+   read before and during the call. `base` is where the numbered sources are, when not here. #}
+{% macro src(numbers, base) %}{% for n in numbers[:1] %}<a class="src" href="{{ base }}#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
 
-{% macro src(numbers) %}{% for n in numbers[:2] %}<a class="src" href="#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
+{% macro said(l, base) %}{% if l.ask %}<span class="fb-say">“{{ l.text }}”</span>{% elif l.url %}<a href="{{ l.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ l.text }}</a>{% else %}{{ l.text }}{% endif %}{{ src(l.refs, base) }}{% if l.reply %}<span class="fb-reply"><b>You say:</b> {{ l.reply }}</span>{% endif %}{% endmacro %}
 
-{# One fact, cut to one line. #}
-{% macro line(c, n=95) %}{{ c.text|truncate(n, false, "…") }}{{ src([c.number]) }}{% endmacro %}
-
-{# A website signal as a short tag ("Shopify store", "Ring builder"). #}
-{% macro tag(t) -%}
-{%- if "Shopify" in t %}Shopify store{% elif "WooCommerce" in t %}WooCommerce store{% elif "BigCommerce" in t %}BigCommerce store
-{%- elif "ring builder" in t %}Ring builder{% elif "loose diamond search" in t %}Loose diamond search
-{%- elif "RapNet" in t %}RapNet feed{% elif "IDEX" in t %}IDEX feed{% elif "Nivoda" in t %}Nivoda feed{% elif "VDB" in t %}VDB feed
-{%- elif "financing through" in t %}Financing ({{ t.split("through ")[-1].rstrip(".") }})
-{%- elif "trade show" in t %}{{ t.split("mentions the ")[-1].replace(" trade show.", "") }} show
-{%- elif "careers" in t %}Hiring{% else %}{{ t|truncate(40, false, "…") }}{% endif -%}
-{%- endmacro %}
-
-{% macro point(label) %}<div class="fb-pt"><dt>{{ label }}</dt><dd>{{ caller() }}</dd></div>{% endmacro %}
-
-{% macro five_blocks(v, trade, prep) %}
-{% set F = v.claims_by_field %}
-{% set s = trade.social %}{% set A = v.assessment or {} %}
-{% set words = {"high": "High", "medium": "Medium", "low": "Low", "unknown": "Not known"} %}
-{% set tones = {"high": "green", "medium": "orange", "low": "", "unknown": ""} %}
-{% set site_tags = (F.get("Sales channels", []) + F.get("Diamond sourcing", []))|selectattr("text", "matches", "Their (online store|website)|They offer customer financing")|list %}
-{% set activity_tags = F.get("Recent activity", [])|selectattr("text", "matches", "Their website (mentions|has a careers)")|list %}
-<div class="five-blocks">
-
-{# 1. Website ---------------------------------------------------------------------------- #}
-{% set price = (F.get("Prices", [])|selectattr("text", "matches", "Prices on their website")|list or [none])[0] %}
-{% if trade.site or trade.kinds or trade.labels or F.get("Target markets") or trade.openings %}
-<section class="fb-block" aria-labelledby="fb-1"{{ help_tip("blocks.website") }}>
-  <header class="fb-head"><span class="fb-n">1</span><h3 id="fb-1">Website Research Criteria</h3></header>
-  <dl class="fb-points">
-    {% if trade.kinds %}{% call point("Business model") %}{{ trade.kinds[:3]|join(", ") }}{% endcall %}{% endif %}
-    {% if trade.labels %}{% call point("Sells") %}<span class="chips">{% for l in trade.labels[:6] %}<span class="badge {{ 'tone-' ~ (l|jewel) if l|jewel }}">{{ l }}</span>{% endfor %}</span>{% endcall %}{% endif %}
-    {% if F.get("Target markets") %}{% call point("Customers") %}{{ line(F["Target markets"][0]) }}{% endcall %}{% endif %}
-    {% if trade.price_tier or price %}{% call point("Positioning") %}{% if trade.price_tier %}{{ {"budget": "Budget", "mid": "Mid-range", "luxury": "Luxury"}[trade.price_tier] }}{% endif %}{% if price %}{{ ", " if trade.price_tier }}{{ price.text.replace("Prices on their website run from ", "")|truncate(70, false, "…") }}{{ src([price.number]) }}{% endif %}{% endcall %}{% endif %}
-    {% if site_tags %}{% call point("Website setup") %}<span class="chips">{% for c in site_tags[:5] %}<span class="badge">{{ tag(c.text) }}</span>{% endfor %}</span>{% endcall %}{% endif %}
-    {% if trade.openings %}{% call point("Opportunity for us") %}<ul class="fb-list">{% for o in trade.openings[:3] %}<li>{{ o.title }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
-  </dl>
-</section>
-{% endif %}
-
-{# 2. Social media -------------------------------------------------------------------- #}
-{% set read = v.accounts|selectattr("platform", "in", v.stats.keys()|list)|list %}
-{% set liked = (s.interest|rejectattr("level", "equalto", "none")|list) if s else [] %}
-{% if read or (s and s.posts_read) or liked %}
-<section class="fb-block" aria-labelledby="fb-2"{{ help_tip("blocks.social") }}>
-  <header class="fb-head"><span class="fb-n">2</span><h3 id="fb-2">Social Media Research Criteria</h3></header>
-  <dl class="fb-points">
-    {% for a in read %}{% set st = v.stats[a.platform] %}
-    {% call point(platform_name(a.platform)) %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ "%g"|format(st.posts_per_month) if st.posts_per_month else "0" }} posts/month</a>{% if st.last_post %}, last {{ st.last_post|day }}{% endif %}{% if st.avg_engagement %}, ~{{ st.avg_engagement|round|int }} likes and comments/post{% endif %}{% endcall %}
+{# What is new and what is attractive about them (D125), each with a line to say. #}
+{% macro spark_list(id, title, icon, items, base) %}
+<section class="spark-card spark-{{ id }}" aria-labelledby="spark-{{ id }}"{{ help_tip("blocks." ~ id) }}>
+  <h3 id="spark-{{ id }}">{{ ui.icon(icon) }}{{ title }}</h3>
+  <ul>
+    {% for x in items %}
+    <li><p class="spark-what">{{ x.text }}{{ src(x.refs, base) }}</p>
+      {% if x.say %}<p class="spark-say"><b>Say:</b> “{{ x.say }}”</p>{% endif %}
+      {% if x.source or x.at %}<p class="fb-sub">{% if x.url %}<a href="{{ x.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ x.source or "Source" }}</a>{% else %}{{ x.source }}{% endif %}{% if x.at %}{{ ", " if x.source }}{{ x.at|day }}{% endif %}</p>{% endif %}
+    </li>
     {% endfor %}
-    {% if s and s.mix %}{% call point("Posts feature") %}{% for label, n, pct in s.mix[:3] %}{{ label }}{{ ", " if not loop.last }}{% endfor %}{% endcall %}{% endif %}
-    {% if s and s.launches %}{% set p = s.launches[0] %}{% call point("Latest launch") %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a> {{ p.excerpt|truncate(70, false, "…") }}{% endcall %}{% endif %}
-    {% set best = (s.top_posts|selectattr("embed")|list)[:2] if s else [] %}
-    {% if best %}{% call point("Best posts") %}<div class="fb-embeds">{% for p in best %}<figure class="fb-embed{{ ' is-video' if 'youtube' in p.embed }}"><iframe src="{{ p.embed }}" title="{{ p.platform }} post, {{ p.engagement }} likes and comments" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation" allow="encrypted-media; picture-in-picture; fullscreen"></iframe><figcaption class="fb-sub"><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a>, {{ p.engagement }} likes and comments{% if p.topics %}, {{ p.topics[:2]|join(", ")|lower }}{% endif %}</figcaption></figure>{% endfor %}</div>{% endcall %}{% endif %}
-    {% if s and s.top_posts and not best %}{% set p = s.top_posts[0] %}{% call point("Most engaged") %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.engagement }} likes and comments</a>{% if p.topics %}: {{ p.topics[:2]|join(", ")|lower }}{% endif %}{% endcall %}{% endif %}
-    {% if liked %}{% call point("Interest") %}<span class="chips">{% for i in liked %}<span class="badge {{ 'green' if i.level == 'strong' else 'orange' }}">{{ i.label.replace(" diamonds", "").replace(" jewellery", "") }}: {{ i.level_label }}</span>{% endfor %}</span>{% endcall %}{% endif %}
-  </dl>
+  </ul>
+</section>
+{% endmacro %}
+
+{# The call in 5 to 10 points (D129): the attractive ones first, then what makes the talk easy. #}
+{% macro call_summary(points, name, base="") %}
+{% if points %}
+<section class="call-sum" aria-labelledby="call-sum-title"{{ help_tip("blocks.summary") }}>
+  <header><h2 id="call-sum-title">{{ ui.icon("phone") }}Call summary</h2>
+    <button type="button" class="btn small secondary js-only" data-copy="call-sum-text">{{ ui.icon("copy") }}<span data-copy-label aria-live="polite">Copy summary</span></button></header>
+  <pre hidden id="call-sum-text">{{ points|call_summary_text(name) }}</pre>
+  <ol>
+    {% for p in points %}
+    <li{% if p.hook %} class="is-hook"{% endif %}><span class="cs-n" aria-hidden="true">{{ loop.index }}</span>
+      <div><p class="cs-label">{{ p.label }}</p>
+        <p class="cs-text">{% if p.spoken %}“{{ p.text }}”{% elif p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.text }}</a>{% else %}{{ p.text }}{% endif %}{{ src(p.refs, base) }}</p>
+        {% if p.say %}<p class="cs-say"><b>Say:</b> “{{ p.say }}”</p>{% endif %}</div></li>
+    {% endfor %}
+  </ol>
 </section>
 {% endif %}
+{% endmacro %}
 
-{# 3. Business potential -------------------------------------------------------------- #}
-{% if A %}
-{% set FD = {} %}{% for f in A.findings %}{% if f.points %}{% set _ = FD.update({f.key: f.points}) %}{% endif %}{% endfor %}
-{% set E = trade.estimate %}
-<section class="fb-block" aria-labelledby="fb-3"{{ help_tip("blocks.potential") }}>
-  <header class="fb-head"><span class="fb-n">3</span><h3 id="fb-3">Business Potential and Opportunity Identification</h3></header>
+{% macro five_blocks(q, base="", name="") %}
+<div class="fb-wrap">
+{% if q.new or q.special %}
+<div class="sparks{{ ' one' if not (q.new and q.special) }}">
+{% if q.new %}{{ spark_list("new", "What is new with them", "bell", q.new, base) }}{% endif %}
+{% if q.special %}{{ spark_list("special", "What makes them special", "sparkles", q.special, base) }}{% endif %}
+</div>
+{% endif %}
+<div class="five-blocks">
+{% for b in q.blocks %}
+<section class="fb-block tone-{{ b.tone }}" aria-labelledby="fb-{{ b.n }}"{{ help_tip("blocks." ~ b.tip) }}>
+  <header class="fb-head"><span class="fb-n">{{ b.n }}</span><h3 id="fb-{{ b.n }}">{{ b.title }}</h3></header>
+  {% if b.points %}
   <dl class="fb-points">
-    {% call point("Worth prospecting?") %}{{ ui.badge(words[A.potential] ~ " potential", tones[A.potential]) }} {{ ui.badge(words[A.priority] ~ " priority", tones[A.priority]) }}{% if A.priority_reason %}<span class="fb-sub">{{ A.priority_reason.text|truncate(110, false, "…") }}{{ src(A.priority_reason.refs) }}</span>{% endif %}{% endcall %}
-    {% if A.capacity != "unknown" or FD.purchasing or (E and E.available) %}{% call point("Buying power") %}{% if A.capacity != "unknown" %}{{ ui.badge(words[A.capacity], tones[A.capacity]) }} {% endif %}{% if FD.purchasing %}{{ FD.purchasing[0].text|truncate(90, false, "…") }}{{ src(FD.purchasing[0].refs) }}{% endif %}{% if E and E.available and E.yearly %}<span class="fb-sub">Est. {{ E.currency }} {{ "{:,.0f}".format(E.yearly[0]) }}–{{ "{:,.0f}".format(E.yearly[1]) }} a year</span>{% endif %}{% endcall %}{% endif %}
-    {% set gap = (FD.gaps or []) + (FD.cross_sell or []) %}
-    {% if gap or A.offers %}{% call point("Gaps we can fill") %}<ul class="fb-list">{% for p in gap[:2] %}<li>{{ p.text|truncate(90, false, "…") }}{{ src(p.refs) }}</li>{% endfor %}{% if A.offers %}<li><b>Offer:</b> {{ A.offers[:3]|map(attribute="name")|join(", ") }}</li>{% endif %}</ul>{% endcall %}{% endif %}
-    {% set rep = (FD.repeat or []) + (FD.partnership or []) %}
-    {% if rep or A.repeat_level != "unknown" %}{% call point("Repeat business") %}{% if A.repeat_level != "unknown" %}{{ ui.badge(words[A.repeat_level], tones[A.repeat_level]) }} {% endif %}{% if rep %}{{ rep[0].text|truncate(90, false, "…") }}{{ src(rep[0].refs) }}{% endif %}{% endcall %}{% endif %}
+    {% for p in b.points %}
+    <div class="fb-pt"><dt>{{ p.label }}</dt><dd>
+      {%- if p.chips %}<span class="chips">{% for c in p.chips %}<span class="badge{{ ' tone-' ~ (c|jewel) if c|jewel }}">{{ c }}</span>{% endfor %}</span>{% endif %}
+      {%- if p.lines|length == 1 %}{{ said(p.lines[0], base) }}
+      {%- elif p.short_links %}{% for l in p.lines %}{{ said(l, base) }}{{ ", " if not loop.last }}{% endfor %}
+      {%- elif p.lines %}<ul class="fb-list">{% for l in p.lines %}<li>{{ said(l, base) }}</li>{% endfor %}</ul>{% endif -%}
+    </dd></div>
+    {% endfor %}
   </dl>
+  {% endif %}
+  {% if b.missing %}
+  <div class="fb-missing"><p>Not found, so ask them:</p><ul>{% for m in b.missing %}<li>“{{ m }}”</li>{% endfor %}</ul></div>
+  {% endif %}
+  {% if b.posts %}
+  <details class="fb-more"><summary>{{ ui.icon("image") }}See their best post{{ "s" if b.posts|length > 1 }}</summary>
+    <div class="fb-embeds">{% for p in b.posts %}<figure class="fb-embed{{ ' is-video' if 'youtube' in p.embed }}"><iframe src="{{ p.embed }}" title="{{ p.platform }} post, {{ p.engagement }} likes and comments" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation" allow="encrypted-media; picture-in-picture; fullscreen"></iframe><figcaption class="fb-sub"><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a>, {{ p.engagement }} likes and comments{% if p.topics %}, {{ p.topics[:2]|join(", ")|lower }}{% endif %}</figcaption></figure>{% endfor %}</div>
+  </details>
+  {% endif %}
 </section>
-{% endif %}
-
-{# 4. Pre-call ---------------------------------------------------------------------- #}
-{% set known = (prep or [])|rejectattr("missing")|selectattr("label", "in", ["How they buy", "What is new"])|list %}
-{% if known or v.likely_needs or v.opener or v.discovery_questions %}
-<section class="fb-block" aria-labelledby="fb-4"{{ help_tip("blocks.precall") }}>
-  <header class="fb-head"><span class="fb-n">4</span><h3 id="fb-4">Pre-Call Preparation and Sales Approach</h3></header>
-  <dl class="fb-points">
-    {% if known %}{% call point("Know before calling") %}<ul class="fb-list">{% for p in known[:3] %}<li>{{ (p.text.split("; ")[0].split(". ")[0].rstrip(".") ~ ".")|truncate(95, false, "…") }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
-    {% if v.likely_needs %}{% call point("Likely needs") %}<ul class="fb-list">{% for n in v.likely_needs[:3] %}<li>{{ n.need.text.replace("They probably need ", "")|capitalize|truncate(80, false, "…") }}<span class="fb-sub">Ask: “{{ n.question.text }}”</span></li>{% endfor %}</ul>{% endcall %}{% endif %}
-    {% if v.opener %}{% call point("Open with") %}<span class="fb-say">“{{ v.opener.text|greet(contact) }}”</span>{% endcall %}{% endif %}
-    {% if v.discovery_questions %}{% call point("Ask") %}<ul class="fb-list">{% for q in v.discovery_questions[:3] %}<li>{{ q.text }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
-    {% call point("Mindset") %}Curious, not assuming: confirm every need before offering.{% endcall %}
-    {% set own, total = v.personal %}{% if total %}{% call point("Personalised") %}{{ own }} of {{ total }} lines are about them{% if own < total %}; make {{ total - own }} more specific{% endif %}{% endcall %}{% endif %}
-  </dl>
-</section>
-{% endif %}
-
-{# 5. Additional parameters ------------------------------------------------------------ #}
-{% set g = trade.google %}
-{% set said = F.get("What customers say", [])|rejectattr("text", "matches", "(Google shows|The Google business profile)")|list %}
-{% set certs = F.get("Certifications", []) %}
-{% if (g and g.rating is not none) or said or activity_tags or trade.stores or certs %}
-<section class="fb-block" aria-labelledby="fb-5"{{ help_tip("blocks.additional") }}>
-  <header class="fb-head"><span class="fb-n">5</span><h3 id="fb-5">Additional Research Parameters</h3></header>
-  <dl class="fb-points">
-    {% if g and g.rating is not none %}{% call point("Google") %}<a href="{{ g.url }}" target="_blank" rel="noopener noreferrer nofollow">★ {{ "%g"|format(g.rating) }}{% if g.rating_count is not none %} ({{ g.rating_count }} reviews){% endif %}</a>{% if g.category %}, {{ g.category }}{% endif %}{% endcall %}{% endif %}
-    {% if said %}{% call point("Customers say") %}<ul class="fb-list">{% for c in said[:2] %}<li>{{ line(c, 90) }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
-    {% if activity_tags %}{% call point("Trade activity") %}<span class="chips">{% for c in activity_tags[:4] %}<span class="badge">{{ tag(c.text) }}</span>{% endfor %}</span>{% endcall %}{% endif %}
-    {% if trade.stores %}{% call point("Stores") %}{{ trade.stores|truncate(70, false, "…") }}{% endcall %}{% endif %}
-    {% if certs %}{% call point("Certifications") %}{{ line(certs[0], 80) }}{% endcall %}{% endif %}
-  </dl>
-</section>
-{% endif %}
-
+{% endfor %}
+</div>
+{{ call_summary(q.summary, name, base) }}
 </div>
 {% endmacro %}

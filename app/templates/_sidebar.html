@@ -1,4 +1,5 @@
-{# The navy sidebar (D117, Luke's spec): the same five primary places for every role, then the
+{# The navy sidebar (D117, Luke's spec; Settings moved to the account menu in D132): the same
+   primary places for every role, then the
    extras each role may open in one folded "More" group, so nothing becomes unreachable. A
    drawer on phones; collapses to icons on wider screens. #}
 {% import "_ui.html" as ui with context %}
@@ -6,14 +7,12 @@
 <a class="sb-item" href="{{ href }}" {% if current %}aria-current="page"{% endif %}{% if tip %}{{ help_tip(tip, place="right") }}{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
 {%- endmacro %}
 {% set staff = auth.role == "admin" %}
-{% set settings_href = "/admin/settings" if auth.role == "admin" else "/account/password" %}
 <nav class="sidebar" id="sidebar" aria-label="Main">
   <a class="brand" href="{{ home_for(auth.role) }}">{{ ui.mark() }}<span class="sb-label">Culet</span></a>
   <ul class="sb-list sb-primary">
     <li>{{ item("/dashboard", "dashboard", "Dashboard", path.startswith("/dashboard"), "shell.nav_dashboard") }}</li>
     <li>{{ item("/customers", "building", "All Companies", path.startswith("/customers"), "shell.nav_customers") }}</li>
     <li>{{ item("/research/recent", "clock", "Recent Research", path.startswith("/research/recent"), "shell.nav_recent") }}</li>
-    <li>{{ item(settings_href, "gear", "Settings", path.startswith(settings_href), "shell.nav_settings" if auth.role == "admin" else "shell.nav_account") }}</li>
     <li><form class="sb-logout" data-confirm="Are you sure you want to log out?" data-confirm-ok="Yes, log out" method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ auth.csrf_token }}"><button class="sb-item"{{ help_tip("shell.nav_logout", place="right") }}>{{ ui.icon("logout") }}<span class="sb-label">Logout</span></button></form></li>
   </ul>
   {% if pinned_views %}
@@ -26,7 +25,7 @@
   {% endif %}
   {# The extras, folded: open when one of them is the current page. #}
   {% set more = [] %}
-  {% if staff %}{% set more = more + [("/review/websites", "inbox", "Review", "/review", "shell.nav_review")] %}{% endif %}
+  {% set more = more + [("/review/websites", "inbox", "Review", "/review", "shell.nav_review")] %}
   {% if auth.role == "admin" %}{% set more = more + [("/admin/product-profile", "box", "Products", "/admin/product-profile", "shell.nav_products"),
       ("/admin/users", "users", "Users", "/admin/users", "shell.nav_users")] %}{% endif %}
   {% if staff %}{% set more = more + [("/reports", "doc", "Reports", "/reports", "shell.nav_reports")] %}{% endif %}

@@ -133,6 +133,14 @@ def test_the_most_prominent_business_is_looked_up_and_the_others_offered() -> No
     assert "555" not in json.dumps(shown)  # the chat never stores the number itself
 
 
+def test_contact_details_among_the_notes_are_never_kept() -> None:
+    out = _out(_business(company_name="Acme", other=["Fax: 212-555-0143", "mail x@y.test",
+                                                     "Site: https://acme-two.test/"]))  # fmt: skip
+    r = shots.reading(out, Details())
+    assert r.other == ["Fax: [number removed]", "mail [email removed]",
+                       "Site: https://acme-two.test/"]  # fmt: skip
+
+
 def test_an_image_with_no_business_details_says_so() -> None:
     with pytest.raises(shots.ScreenshotError, match="couldn't read a company name"):
         shots.reading(_out(_business(other=["A sunset"]), kind="other"), Details())

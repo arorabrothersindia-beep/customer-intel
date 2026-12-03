@@ -98,7 +98,7 @@ def test_every_role_gets_the_same_five_places_in_order_and_the_extras_under_more
         ("/dashboard", "Dashboard"), ("/customers", "All Companies"),
         ("/research/recent", "Recent Research"),
     ]  # fmt: skip
-    for email, settings in (("a@a.test", "/admin/settings"), ("rep@a.test", "/account/password")):
+    for email in ("a@a.test", "rep@a.test"):
         page = signed_in(email).get("/research/recent").text
         nav = page[
             page.index('<nav class="sidebar"') : page.index(
@@ -109,8 +109,11 @@ def test_every_role_gets_the_same_five_places_in_order_and_the_extras_under_more
         found = re.findall(
             r'<a class="sb-item" href="([^"]+)"[^>]*>.*?<span class="sb-label">([^<]+)</span>', main
         )
-        assert found == [*primary, (settings, "Settings")], email
-        assert main.index('action="/logout"') > main.index(">Settings<")  # Logout last
+        assert found == primary, email  # no Settings in the sidebar (D132)
+        assert main.index('action="/logout"') > main.index(">Recent Research<")  # Logout last
+        # The spending limits stay one click away for a sales admin, in the account menu.
+        account = page[page.index('aria-label="Account"') :]
+        assert ('href="/admin/settings"' in account) is (email == "a@a.test"), email
         assert re.search(
             r'action="/logout">\s*<input type="hidden" name="csrf_token" value="[^"]+">', main
         )
@@ -123,7 +126,7 @@ def test_every_role_gets_the_same_five_places_in_order_and_the_extras_under_more
                 assert f'href="{href}"' in more, href
         else:
             assert 'href="/admin/users"' not in more
-            assert 'href="/review/websites"' not in more
+            assert 'href="/review/websites"' in more  # their own searches only (D131)
     current = signed_in("rep@a.test").get("/research/recent").text
     assert 'href="/research/recent" aria-current="page"' in current
 
@@ -355,7 +358,7 @@ def test_sales_notes_are_their_own_tab_with_author_and_time() -> None:
     assert "Buyer is Priya" not in tabs  # notes stay out of the researched tabs
 
 
-def test_the_dashboard_searches_and_counts_research() -> None:
+def test_the_dashboard_searches_and_the_filters_find_unfinished_research() -> None:
     seed = seed_tenant("A", "a@a.test")
     add_user(seed, "rep@a.test", "rep")
     done, queued, failed = briefed(seed, 3)
@@ -381,25 +384,8 @@ def test_the_dashboard_searches_and_counts_research() -> None:
     assert 'type="file" name="image" accept="image/*"' in form
     assert 'placeholder="Company name, website or social profile URL"' in form
     assert "Find company" in form
-    assert "Drop an image with the company's name" in form
-    figures = dict(
-        re.findall(
-            r'<span class="kpi-label">([^<]+)</span></span>\s*<b class="kpi-value">([^<]+)</b>',
-            page,
-        )
-    )
-    assert figures == {
-        "Total companies researched": "3", "Successfully researched": "3",
-        "Pending research": "1", "Failed research jobs": "1",
-    }  # fmt: skip
-    for href in ("/research/recent", "/customers?show=reports", "/customers?show=pending",
-                 "/customers?show=failed"):  # fmt: skip
-        assert f'href="{href}"' in page, href
-    activity = page[page.index('class="ra-list"') :]
-    assert "Researching" not in activity
-    assert "Queued" in activity
-    assert "Failed" in activity
-    assert "Requested by: Automatic" in activity
+    assert "Drop your contact screenshot here" in form
+    assert "kpi-value" not in page  # no figures (D127); the filters still find them
     pending = signed_in("a@a.test").get("/customers?show=pending").text
     assert "Co 1" in pending
     assert "Co 0" not in pending

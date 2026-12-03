@@ -1,0 +1,34 @@
+{% import "_ui.html" as ui with context %}
+{# Two profiles on one platform, or one Culet is not sure of: whoever is looking says which are
+   the company's (D123). A dialog where scripts run; without them a plain form on the page. #}
+{% set social_icons = {"instagram": "instagram", "facebook": "facebook", "linkedin": "linkedin", "youtube": "youtube", "x": "x-social"} %}
+{% macro decide_profiles(c, name, groups, back) %}
+<noscript><style>.decide-dialog { display: block !important; position: static; margin: 0; }</style></noscript>
+{% set n = groups|map(attribute="accounts")|map("length")|sum %}
+<dialog class="decide-dialog" id="decide-profiles" aria-labelledby="decide-title" data-decide="{{ c.id }}" data-decide-n="{{ n }}">
+  <form method="post" action="/customers/{{ c.id }}/decide-profiles" data-busy="Saving…">
+    {{ ui.csrf() }}<input type="hidden" name="back" value="{{ back }}">
+    <header class="decide-head"><h2 class="title u-m-0" id="decide-title"{{ help_tip("decide.profiles") }}>Which pages really belong to {{ name }}?</h2>
+      <p class="small muted u-m-0">Culet found {{ n }} social page{{ "s" if n != 1 }} it isn't sure about. Open each one, then accept the real ones and remove the rest.</p></header>
+    {% for g in groups %}
+    <fieldset class="decide-group"><legend>{{ ui.icon(social_icons.get(g.platform, "link")) }}{{ platform_name(g.platform) }}</legend>
+      {% for a in g.accounts %}
+      <div class="decide-row">
+        <div class="decide-who">
+          <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow"><b>{{ a.shown }}</b>{{ ui.icon("external") }}<span class="visually-hidden"> (opens in a new tab)</span></a>
+          {% if a.closest %}{{ ui.badge("Closest match", "green") }}{% endif %}
+          <span class="small muted u-block">{{ a.evidence }}</span>
+        </div>
+        <div class="decide-choice" role="radiogroup" aria-label="{{ platform_name(g.platform) }} {{ a.shown }}">
+          <label class="yes"><input type="radio" name="profile_{{ a.id }}" value="accept" required><span>{{ ui.icon("check") }}Accept</span></label>
+          <label class="no"><input type="radio" name="profile_{{ a.id }}" value="reject"><span>{{ ui.icon("x") }}Remove</span></label>
+        </div>
+      </div>
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <p class="small muted u-m-0">Accepted pages are read and the details updated, which costs a little. Removed pages are never used.</p>
+    <div class="confirm-actions"><button type="button" class="btn secondary js-only" data-decide-later>Decide later</button><button class="btn">Save choices</button></div>
+  </form>
+</dialog>
+{% endmacro %}

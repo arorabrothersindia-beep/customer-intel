@@ -107,6 +107,7 @@
         <a class="btn quiet"{{ help_tip("report.view_history") }} href="#history">{{ ui.icon("history") }}View Previous Research</a>
         {% if not c.suppressed %}<a class="btn quiet"{{ help_tip("report.add_note") }} href="#log-call">{{ ui.icon("note") }}Add Sales Note</a>{% endif %}
         <form class="inline" method="post" action="/assistant/customer/{{ c.id }}">{{ ui.csrf() }}<button class="btn quiet"{{ help_tip("report.ask") }}>{{ ui.icon("message") }}Ask Culet</button></form>
+        {{ ui.delete_company(c, name, "/customers/" ~ c.id ~ "/report") }}
         <details class="menu">
           <summary class="btn quiet"{{ help_tip("report.download") }}>{{ ui.icon("download") }}Download</summary>
           <div class="menu-panel">
@@ -154,6 +155,9 @@
     {% endif %}
 
 
+    {% if unsure %}
+    <div class="notice warning ask-profiles u-mt-4">{{ ui.icon("alert") }}<p>{{ unsure }} social page{{ "s" if unsure != 1 }} may not be theirs.</p><a class="btn small" href="/dashboard?company={{ c.id }}#company">Accept or remove</a></div>
+    {% endif %}
     {% set lt = local_time(c) %}
     {# Two columns (D88): what to say on the left, who they are on the right. On a phone the
        opening lines come first, then the facts about the customer, then the tabs. #}
@@ -221,7 +225,7 @@
     {# 1. Overview: the research output in Luke's five blocks. #}
     <section id="overview" class="briefing-section tab-panel" aria-labelledby="overview-title">
       <h2 id="overview-title" class="visually-hidden">Overview</h2>
-      {{ five_blocks(v, trade, prep) }}
+      {{ five_blocks(quick, name=name) }}
     </section>
 
     {# 2. AI Sales Brief: how to prepare, the call plan, potential, products and
@@ -498,7 +502,6 @@
                "unavailable": ("Unavailable", "orange", "Needs a login or was rate-limited")}.get(a.activity) %}
           <span class="grow profile-line"><span class="primary">{{ ui.icon(social_icons.get(a.platform, "link")) }}{{ platform_name(a.platform) }}</span>
             <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ a.handle }}{{ ui.icon("external") }}</a>
-            {% if a.followers is not none %}<span class="small muted">{{ "{:,}".format(a.followers) }} followers</span>{% endif %}
             {% if state %}{{ ui.badge(state[0], state[1]) }}{% if state[2] %}<span class="small muted">{{ state[2] }}</span>{% endif %}
             {% elif a.activity %}<span class="small muted">{{ ui.humanize(a.activity) }}</span>{% endif %}</span>
           {% set flag = flags.get(a.id) %}

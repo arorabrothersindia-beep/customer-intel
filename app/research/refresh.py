@@ -10,12 +10,14 @@ spending limits apply to every refresh, as to any run.
 
 import datetime as dt
 import logging
+import uuid
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.models import Customer, ImportBatch, ResearchRun, SocialAccount
+from app.ops.health import ai_down
 from app.research.queue import rerun_after_social
 from app.social.urls import COLLECTABLE
 from app.sources.base import Adapter
@@ -56,6 +58,7 @@ def refresh_due_profiles(
         .order_by(Customer.priority_score.desc().nulls_last())  # best prospects first
     ).all()
     queued = 0
+    down: dict[uuid.UUID, bool] = {}  # by account: new posts wait until the AI can read them
     for customer in candidates:
         if queued >= settings.social_refresh_per_day:
             break  # the rest follow tomorrow: spreads the cost and the platform calls
@@ -70,6 +73,10 @@ def refresh_due_profiles(
         if run is None or run.status not in ("done", "partial"):
             continue
         if run.finished_at is None or run.finished_at >= cutoff:
+            continue
+        if customer.tenant_id not in down:
+            down[customer.tenant_id] = ai_down(db, customer.tenant_id)
+        if down[customer.tenant_id]:
             continue
         if rerun_after_social(db, customer=customer, action=REFRESH_ACTION, user_id=None, ip=None):
             queued += 1

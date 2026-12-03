@@ -40,8 +40,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "shell.nav_dashboard": (
         "Dashboard",
-        "Search to research any company, the research figures that matter and the latest "
-        "research activity, on one page.",
+        "Search to research any company; its details open right there.",
     ),
     "shell.nav_features": (
         "Features",
@@ -83,7 +82,7 @@ HELP: dict[str, tuple[str, str]] = {
         "research can finish; the number is how many are waiting.",
     ),
     "shell.nav_settings": (
-        "Settings",
+        "Spending limits and settings",
         "Workspace settings for admins: this month's spend and budget, which data sources "
         "research may use, order values and how long data is kept.",
     ),
@@ -114,10 +113,6 @@ HELP: dict[str, tuple[str, str]] = {
     "shell.nav_recent": (
         "Recent Research",
         "Every research pass, newest first, with who asked for it and how it went.",
-    ),
-    "shell.nav_account": (
-        "Settings",
-        "Your account settings: change the password you sign in with.",
     ),
     "shell.nav_logout": (
         "Logout",
@@ -441,13 +436,28 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "dashboard.search": (
         "Find a company",
-        "Type its name or paste its website or social profile link. Its report opens; a "
-        "company you don't have yet is researched.",
+        "Type its name, or paste its website or social profile link. Its details appear below; "
+        "a company you don't have yet is researched first.",
     ),
     "dashboard.drop": (
         "Search with an image",
-        "Any picture that shows the company's name. AI reads the name, finds the company and "
-        "drops the picture; it is never stored.",
+        "Your contact screen, or any picture with the company's name. AI reads it to find the "
+        "company, then drops it; it is never stored.",
+    ),
+    "company.delete": (
+        "Delete company",
+        "Removes this company and everything on it: research, reports, sales notes and contact "
+        "details. It can't be undone. You can search and add it again later.",
+    ),
+    "company.full": (
+        "Full report",
+        "Everything about this company: the call plan, every fact with its source, social "
+        "posts, research history and sales notes.",
+    ),
+    "decide.profiles": (
+        "Accept or remove",
+        "Accept the pages that are really this company's and remove the others. Sales reps "
+        "and sales admins can both decide.",
     ),
     "find.matches": (
         "Companies that match",
@@ -455,8 +465,8 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "find.new": (
         "Research as new",
-        "Adds the company to All Companies and researches it. Its report opens and fills in "
-        "by itself.",
+        "Adds the company to All Companies and researches it. Its details appear on the "
+        "dashboard by themselves.",
     ),
     "find.others": (
         "Also in your image",
@@ -474,45 +484,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Check the website",
         "Open the site and see if it is the same company. No means the report rests on your "
         "own records.",
-    ),
-    "dashboard.kpi_researched": (
-        "Companies researched",
-        "Every company research has started on, finished or not. Opens Recent Research.",
-    ),
-    "dashboard.kpi_succeeded": (
-        "Successfully researched",
-        "Companies with a sales brief written from their research, ready for a call. "
-        "Opens them in All Companies.",
-    ),
-    "dashboard.kpi_pending": (
-        "Pending research",
-        "Companies whose latest research is waiting its turn or running now. Opens them "
-        "in All Companies.",
-    ),
-    "dashboard.kpi_failed": (
-        "Failed research",
-        "Companies whose latest research stopped with an error. Open one and use Fetch "
-        "Latest Details to try again.",
-    ),
-    "dashboard.prospects": (
-        "Call these first",
-        "The companies with the highest fit scores and a sales brief ready. Companies that "
-        "opted out are left out.",
-    ),
-    "dashboard.fit": (
-        "Fit strength",
-        "How the fit scores of companies with a sales brief spread, from 0 to 100. 60 and "
-        "over is a strong fit.",
-    ),
-    "dashboard.kinds": (
-        "Types of business",
-        "What each company is, from its newest research. A company can be more than one "
-        "type, so the bars add up to more than the total.",
-    ),
-    "dashboard.products": (
-        "What they sell",
-        "What the researched companies sell, from their newest research. A company can sell "
-        "several of these.",
     ),
     "history.requested_by": (
         "Requested by",
@@ -594,11 +565,6 @@ HELP: dict[str, tuple[str, str]] = {
         "highlighted.",
     ),
     # dashboard
-    "dashboard.activity": (
-        "Recent research activity",
-        "The latest research: passes that finished, with what changed, and research still "
-        "waiting, running or stopped.",
-    ),
     # features
     "features.briefings_ready": (
         "Briefings ready",
@@ -1128,30 +1094,45 @@ HELP: dict[str, tuple[str, str]] = {
         "Everything research found, in five blocks: website, social media, business "
         "potential, pre-call preparation and additional research parameters.",
     ),
+    "blocks.new": (
+        "What is new with them",
+        "Their latest news from their own posts: new pieces, sales, events, launches. Say the "
+        "line under it, or open the post first.",
+    ),
+    "blocks.special": (
+        "What makes them special",
+        "What is attractive about this company: what they are proud of and what their customers "
+        "praise. A good way to start the talk.",
+    ),
+    "blocks.summary": (
+        "Call summary",
+        "The whole company in 5 to 10 points. Open with the first ones: they are there to get "
+        "their attention. Copy it into your notes or a message.",
+    ),
     "blocks.website": (
         "Website Research Criteria",
-        "What their own website shows: business model, products, customers, positioning, and "
-        "what in their current offer points to an opportunity for us.",
+        "Who they are, what they sell, their prices and customers, and where we could help, from "
+        "their own website.",
     ),
     "blocks.social": (
-        "Social Media Research Criteria",
-        "Their business profiles: activity, products in their posts, launches, engagement, and "
-        "interest in lab-grown, natural and coloured diamonds and custom jewellery.",
+        "Social Media Research",
+        "What their own posts show: the pieces they post most, the shapes and stones, what gets "
+        "the best response, what is new, and what to say about it on the call.",
     ),
     "blocks.potential": (
         "Business Potential",
-        "Whether they are worth prospecting, buying power, gaps we could fill, and signs of "
-        "repeat business, each from checked facts. Not available means not found.",
+        "Whether they are worth a call, what they can buy, what to offer them and the chance of "
+        "repeat orders.",
     ),
     "blocks.precall": (
         "Pre-Call Preparation",
-        "What to know before the call, likely needs with a question to confirm each, the "
-        "opener and questions with the fact behind them, and how personal the plan is.",
+        "What to say first, what to mention, what they may need, what to ask and how to answer "
+        "them.",
     ),
     "blocks.additional": (
         "Additional Research",
-        "Google reputation and reviews, diamond sourcing, online selling, trade shows, hiring, "
-        "stores, certifications, and which sources were checked.",
+        "Google rating, what customers say, stores, certificates, recent news, and what was not "
+        "found, so you can ask.",
     ),
     "report.potential": (
         "Business potential",

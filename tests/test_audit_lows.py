@@ -74,14 +74,17 @@ def test_pages_ask_search_engines_not_to_index_them() -> None:
 
 def _others_writing() -> int:
     """Transactions in this database, other than ours, that have written something: a row
-    lock, or an insert holding the customer by its key (audit M13)."""
+    lock, or an insert holding the customer by its key (audit M13). The cost ledger is the one
+    exception by design: each call is written at once in its own short transaction, and with
+    calls asked side by side (D110, D125) one call's entry can land while another is asked."""
     with system_session() as db:
         return (
             db.scalar(
                 text(
                     "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
                     "WHERE l.locktype = 'transactionid' AND l.pid <> pg_backend_pid() "
-                    "AND a.datname = current_database()"
+                    "AND a.datname = current_database() "
+                    "AND a.query NOT ILIKE 'INSERT INTO llm_calls%'"
                 )
             )
             or 0
@@ -105,8 +108,7 @@ def test_analysis_writes_nothing_while_the_model_is_answering(cipher: PiiCipher)
     seed_analysis(seed_tenant("A", "a@a.test"), cipher)
     model = _Watching(FakeModel())
     run_analysis(model)  # pyright: ignore[reportArgumentType]
-    assert len(model.writing) == 3  # extract, verify, images
-    assert model.writing == [0, 0, 0]
+    assert model.writing == [0, 0, 0, 0]  # extract, verify, images, highlights (D125)
     with system_session() as db:
         assert (db.scalar(select(func.count()).select_from(Claim)) or 0) > 0  # written after
 

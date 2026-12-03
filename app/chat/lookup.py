@@ -35,9 +35,11 @@ from app.research.website import registrable
 
 # Match strengths: an exact contact or domain match beats any name similarity, and an exact
 # name or address beats a similar one (D92: ties used to let a near name outrank the exact one).
-STRENGTH = {"email": 100, "phone": 100, "website": 90, "address": 95, "building": 75,
+STRENGTH = {"account": 110, "email": 100, "phone": 100, "website": 90, "address": 95,
+            "building": 75,
             "email_domain": 80, "name": 75, "similar_name": 60, "name_part": 55}  # fmt: skip
 REASONS = {
+    "account": "Same account ID",
     "email": "Same email",
     "phone": "Same mobile number",
     "website": "Same website",
@@ -68,10 +70,14 @@ class Details:
     email: str | None = None
     country: str | None = None
     address: str | None = None  # a contact detail too: matched on this server only
+    city: str | None = None
+    account_id: str | None = None  # their ID in the team's own system, e.g. FROSTCO
 
     @property
     def empty(self) -> bool:
-        return not any((self.company, self.phone, self.website, self.email, self.address))
+        return not any(
+            (self.company, self.phone, self.website, self.email, self.address, self.account_id)
+        )
 
 
 @dataclass(slots=True)
@@ -199,6 +205,7 @@ def route(details: Details) -> Details:
     return Details(
         company=slots["company"], phone=slots["phone"], website=slots["website"],
         email=slots["email"], country=details.country, address=details.address,
+        city=details.city, account_id=details.account_id,
     )  # fmt: skip
 
 
@@ -217,6 +224,16 @@ def find_customers(db: Session, cipher: PiiCipher, details: Details) -> list[Mat
         match.add(reason, STRENGTH.get(reason, STRENGTH["name"]))
 
     live = Customer.status != "merged"
+
+    # The team's own account ID, read from their contact screen or typed as the name.
+    ids = [i for i in (details.account_id, details.company) if i and " " not in i.strip()]
+    if ids:
+        for customer in db.scalars(
+            select(Customer).where(
+                live, func.lower(Customer.external_ref).in_([i.strip().casefold() for i in ids])
+            )
+        ):
+            hit(customer, "account")
 
     if details.email:
         email, domain = read_email(details.email)

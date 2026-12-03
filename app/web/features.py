@@ -13,9 +13,10 @@ from app import calls
 from app.models import CallLog, Customer, Report, SocialAccount
 from app.research.jewelry import TRADE_TOPICS
 from app.web.customer_table import website_waiting
-from app.web.dashboard import STRONG_FIT
 
 DAYS = 14  # the briefings chart
+
+STRONG_FIT = 60  # a fit score at or above this is a strong prospect (Features, Customers)
 
 
 @dataclass

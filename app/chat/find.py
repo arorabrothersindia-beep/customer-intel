@@ -1,5 +1,5 @@
 """Find a company from the dashboard (D121): a name, a website, a social profile link or a
-picture with the company's name leads straight to that company's report page.
+picture with the company's name leads straight to that company's details.
 
 A match Culet is sure of opens at once. One it is not sure of, or several, is asked about. A
 company not on file is added to the "Chat lookups" list and researched. Contact details read in
@@ -39,7 +39,9 @@ SAME_PROFILE = "Same social profile"
 SIMILAR_HANDLE = "Name like their profile's"
 # What proves a company is the one asked for. A similar name, the same building or an email on
 # their domain only suggests it, so the person is asked.
-EXACT = {REASONS[k] for k in ("email", "phone", "website", "address", "name")} | {SAME_PROFILE}
+EXACT = {REASONS[k] for k in ("account", "email", "phone", "website", "address", "name")} | {
+    SAME_PROFILE
+}
 MAX_AGE = dt.timedelta(hours=1)  # how long "Which company?" can be answered
 
 
@@ -179,7 +181,11 @@ def matches(db: Session, cipher: PiiCipher, query: Query) -> list[Match]:
 
 
 def _contradicts(match: Match, query: Query) -> bool:
-    """The website asked for is not the one this company is known by: a namesake, maybe."""
+    """The website asked for is not the one this company is known by: a namesake, maybe. Or
+    only the account ID matches while a name was given: an ID can be misread by a letter."""
+    asked = query.details
+    if asked.account_id and asked.company and match.reasons == [REASONS["account"]]:
+        return True
     if not query.details.website or REASONS["website"] in match.reasons:
         return False
     theirs = (
@@ -220,7 +226,7 @@ def named_profile(query: Query) -> bool:
 
 def _track(db: Session, query: Query, customer: Customer, *, new: bool, user_id: uuid.UUID,
            ip: str | None) -> None:  # fmt: skip
-    fields = ("company", "phone", "website", "email", "address")
+    fields = ("company", "account_id", "phone", "website", "email", "address")
     audit.record(
         db, tenant_id=customer.tenant_id, user_id=user_id, action="company.lookup",
         target=str(customer.id), ip=ip,
@@ -329,4 +335,6 @@ def progress(db: Session, customer: Customer) -> dict[str, Any]:
     return {
         "state": state, "stage": stage, "at": STAGES.index(stage) if stage else 0,
         "stages": STAGES, "paused": paused, "waiting": state in ("queued", "running"),
+        # Being researched now, also again after a report: the page shows it is updating.
+        "busy": run is not None and run.status in ("queued", "running"),
     }  # fmt: skip

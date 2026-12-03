@@ -158,3 +158,8 @@
 {%- else %}<span class="crumb crumb-current" aria-current="page">{{ icon(icon_name) }}<span>{{ label }}</span></span>{% endif %}
 {%- endfor %}
 {%- endmacro %}
+
+{# Delete a company (D126): Sales admins only, and it always asks first. #}
+{% macro delete_company(c, name, next, classes="btn quiet danger-text") -%}
+{% if auth.role == "admin" %}<form class="inline" method="post" action="/customers/{{ c.id }}/delete" data-confirm="Delete {{ name or 'this company' }}? Its research, reports, sales notes and contact details are removed for good. This can't be undone." data-confirm-ok="Yes, delete">{{ csrf() }}<input type="hidden" name="next" value="{{ next }}"><button class="{{ classes }}"{{ help_tip("company.delete") }}>{{ icon("x-circle") }}Delete</button></form>{% endif %}
+{%- endmacro %}

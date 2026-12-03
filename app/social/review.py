@@ -2,6 +2,7 @@
 
 import datetime as dt
 import uuid
+from collections import defaultdict
 from typing import Literal
 
 from sqlalchemy import select
@@ -39,6 +40,54 @@ def decide_profile(
         ip=ip,
         details={"platform": account.platform, "machine": machine},
     )
+
+
+def undecided(db: Session, customer: Customer) -> dict[str, list[SocialAccount]]:
+    """The pages a person has to accept or remove, by platform (D123): any Culet was not sure
+    of, and every one it accepted by itself on a platform where there are several."""
+    by_platform: dict[str, list[SocialAccount]] = defaultdict(list)
+    for account in db.scalars(
+        select(SocialAccount)
+        .where(
+            SocialAccount.customer_id == customer.id,
+            SocialAccount.status != "rejected",
+            SocialAccount.account_type != "personal",
+        )
+        .order_by(SocialAccount.platform, SocialAccount.match_score.desc())
+    ):
+        by_platform[account.platform].append(account)
+    out: dict[str, list[SocialAccount]] = {}
+    for platform, accounts in by_platform.items():
+        unsure = any(a.status == "review" for a in accounts) or len(accounts) > 1
+        asked = [a for a in accounts if a.status == "review" or a.decided_by is None]
+        if unsure and asked:
+            out[platform] = asked
+    return out
+
+
+def decide_many(
+    db: Session,
+    *,
+    customer: Customer,
+    choices: dict[str, str],
+    user_id: uuid.UUID,
+    ip: str | None,
+) -> bool:
+    """Accept or remove several pages at once; anything not waiting for a decision is left as
+    it is. True when what research may read changed, so the details should be written again."""
+    changed = False
+    for accounts in undecided(db, customer).values():
+        for account in accounts:
+            choice = choices.get(str(account.id))
+            if choice not in ("accept", "reject"):
+                continue
+            before = account.status
+            decide_profile(
+                db, account=account, action="accept" if choice == "accept" else "reject",
+                user_id=user_id, ip=ip,
+            )  # fmt: skip
+            changed = changed or (account.status == "accepted") != (before == "accepted")
+    return changed
 
 
 def add_profile(

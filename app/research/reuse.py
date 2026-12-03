@@ -180,3 +180,19 @@ def reuse_pitch(
             if str(c) in remap
         )  # fmt: skip
     return True
+
+
+def last_brief_run(db: Session, customer_id: uuid.UUID) -> ResearchRun | None:
+    """The research behind this customer's latest written sales brief."""
+    for report in db.scalars(
+        select(Report).where(Report.customer_id == customer_id).order_by(Report.version.desc())
+    ):
+        if report.pitch:
+            return db.get(ResearchRun, report.run_id)
+    return None
+
+
+def has_brief(db: Session, customer_id: uuid.UUID) -> bool:
+    """A sales brief was written for this customer before: a failing AI service must not take
+    its place (D123)."""
+    return last_brief_run(db, customer_id) is not None

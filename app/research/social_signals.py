@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.models import Claim, Evidence, SocialAccount, SocialPost
 from app.research.analyze import engagement
 from app.research.jewelry import JewelryProfile, post_topics
+from app.research.post_items import PostItems, count_items
 from app.social.urls import platform_name
 
 RECENT_POSTS = 30  # the newest posts across their accounts that the mix and interest read
@@ -124,6 +125,7 @@ class SocialSignals:
     launches: list[PostRef] = field(default_factory=list[PostRef])
     top_posts: list[PostRef] = field(default_factory=list[PostRef])
     interest: list[Interest] = field(default_factory=list[Interest])
+    pieces: PostItems = field(default_factory=PostItems)  # item by item (D130)
 
     @property
     def activity_label(self) -> str | None:
@@ -178,6 +180,7 @@ def social_signals(
     out = SocialSignals()
     recent: list[PostRef] = []
     tagged: list[set[str]] = []
+    read: list[tuple[str, str, int, str]] = []  # (text, url, reactions, platform): items
     for post, platform in rows:
         day = post.posted_at.date()
         if (today - day).days <= 90:
@@ -189,6 +192,9 @@ def social_signals(
             continue
         caption = " ".join((post.caption_excerpt or "").split())
         topics = post_topics(f"{caption} {seen.get(post.id, '')}", post.hashtags or [])
+        tags = " ".join(t.lstrip("#") for t in post.hashtags or [])
+        read.append((f"{caption} {tags} {seen.get(post.id, '')}", post.permalink,
+                     engagement(post.metrics or {}), platform))  # fmt: skip
         recent.append(PostRef(
             url=post.permalink, day=day, at=post.posted_at, platform=name,
             excerpt=caption[:EXCERPT_CHARS],
@@ -200,6 +206,7 @@ def social_signals(
         out.interest = _interest(jewelry, [], [], 0)
         return out
     out.posts_read = len(recent)
+    out.pieces = count_items(read)
     out.last_post_at = rows[0][0].posted_at
     out.last_post = out.last_post_at.date()
     age = (today - out.last_post).days

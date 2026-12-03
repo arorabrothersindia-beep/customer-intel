@@ -19,7 +19,7 @@
         li.className = i < p.at ? "done" : i === p.at ? "now" : "";
         if (i === p.at) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
       });
-      if (said) said.textContent = p.stage || "";
+      if (said) said.textContent = (steps[p.at]?.dataset.doing || p.stage || "") + "…";
     }
     if (worker) worker.hidden = !p.worker_down;
   }
@@ -32,7 +32,8 @@
       if (!res.ok) throw new Error(String(res.status));
       const p = await res.json();
       const paused = p.paused ? "true" : "false";
-      if (p.state !== panel.dataset.state || paused !== panel.dataset.paused) { window.location.reload(); return; }
+      const busy = p.busy ? "true" : "false";
+      if (p.state !== panel.dataset.state || paused !== panel.dataset.paused || busy !== panel.dataset.busy) { window.location.reload(); return; }
       show(p);
     } catch (_) { /* a network blip: ask again later */ }
     setTimeout(poll, polls > 90 ? SLOW_MS : FAST_MS);

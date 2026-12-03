@@ -249,7 +249,8 @@ def add_company(
         k: v.strip()
         for k, v in {"company_name": details.company, "website": details.website,
                      "email": details.email, "phone": phone, "country": details.country,
-                     "address": details.address}.items()
+                     "address": details.address, "city": details.city,
+                     "external_ref": details.account_id}.items()
         if v and v.strip()
     }  # fmt: skip
     row = MappedRow(row_number=batch.row_count + 1,

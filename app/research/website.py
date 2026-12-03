@@ -252,10 +252,15 @@ def _resolve(
             (a["url"] for a in attempts if a["error"] in ("HTTP 401", "HTTP 403", "HTTP 429")),
             None,
         )
-        if refused is not None and options[0][1] == "email":
+        if refused is not None and options[0][1] in ("email", "supplied"):
+            # The site is there but turns robots away (a "verify you are human" check). A site
+            # the customer's own record or email names is kept for a person to confirm, never
+            # swapped for a search hit: Weston Jewelers' own site refused Culet and a locked
+            # page of another Weston was offered instead (D134).
+            whose = "The business email's website" if options[0][1] == "email" else "Their website"
             return WebsiteResult(
-                "review", refused, review_floor, "email", {"refused_bots": True},
-                gap="The business email's website blocks automated visits; confirm it in Review",
+                "review", refused, review_floor, options[0][1], {"refused_bots": True},
+                gap=f"{whose} blocks automated visits; confirm it in Review",
                 attempts=attempts,
             )  # fmt: skip
         return WebsiteResult(

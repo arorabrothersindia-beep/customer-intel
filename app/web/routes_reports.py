@@ -1,4 +1,5 @@
 import datetime as dt
+import re
 import uuid
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -11,7 +12,7 @@ from app import audit, calls
 from app.admin import settings as tenant_settings
 from app.auth.service import AuthContext
 from app.intake.normalize import is_listing_host
-from app.models import CallLog, Customer, Feedback, ResearchRun, SocialAccount
+from app.models import CallLog, Customer, Feedback, ProductProfile, ResearchRun, SocialAccount
 from app.pii.vault import Contact, read_contact
 from app.reports.assessment import estimate
 from app.reports.exports import (
@@ -24,6 +25,7 @@ from app.reports.exports import (
 )
 from app.reports.prep import before_you_call
 from app.reports.profile import latest_profile
+from app.reports.quick import quick
 from app.reports.view import (
     ReportView,
     build_view,
@@ -33,12 +35,14 @@ from app.reports.view import (
     what_changed,
 )
 from app.research import changes as rules
+from app.research import highlights
 from app.research.company_profile import build_profile
 from app.research.jewelry import BUSINESS_KINDS, TRADE_TOPICS, openings, trade_topics
 from app.research.places import google_profile
 from app.research.queue import regenerate_report, research_busy
 from app.research.snapshots import logo_data_uri
 from app.research.social_signals import social_signals
+from app.social.review import undecided
 from app.web import history
 from app.web.deps import (
     Auth,
@@ -133,6 +137,7 @@ def _report_page(
         call_error=call_error, call_form=call_form or {},
         trade=(trade := trade_card(db, customer, view.run.id, social=True)),
         prep=before_you_call(view, trade, customer),
+        quick=quick(view, trade, contact=contact),
         **_research_context(db, customer, view, trade),
     )  # fmt: skip
     if call_error:
@@ -155,6 +160,7 @@ def _research_context(
         "passes": history.customer_passes(db, customer),
         "names": history.user_names(db, customer.tenant_id),
         "run_status": run.status if run else None,
+        "unsure": sum(len(a) for a in undecided(db, customer).values()),
         "busy": run is not None and run.status in ("queued", "running"),
         "researched_at": history.last_success(db, customer),
         "verify": history.to_verify(view, trade),
@@ -185,11 +191,19 @@ def trade_card(
         chosen = tenant_settings.for_tenant(db, customer.tenant_id)
         values = {k: v.model_dump() for k, v in chosen.order_values.items()}
         money = estimate(values, chosen.order_currency, jewelry, customer.segment_kind)
+    seen = highlights.stored(db, customer) if social else []  # D125: new and attractive
+    profile = latest_profile(db) if social else None
+    ours = strengths(profile)  # D129
+    names = [str(p.get("name") or "") for p in (profile.products if profile else [])]  # D130
     if jewelry is None:
         return {"site": site, "labels": [], "stores": None, "price_tier": None, "kinds": [],
-                "openings": [], "social": signals, "estimate": money}  # fmt: skip
+                "openings": [], "social": signals, "estimate": money,
+                "highlights": seen, "strengths": ours, "products": names}  # fmt: skip
     return {
         "social": signals,
+        "highlights": seen,
+        "strengths": ours,
+        "products": names,
         "estimate": money,
         "google": google_profile(db, customer.id) if social else None,  # D114
         "site": site,
@@ -209,6 +223,13 @@ def trade_card(
             for o in openings(jewelry)
         ],
     }
+
+
+def strengths(profile: ProductProfile | None) -> list[str]:
+    """Why customers buy from us, one line each, from the product profile."""
+    lines = (profile.proof_points if profile else "").splitlines()
+    found = (re.sub(r"^\s*(?:\d+[.)]|[-*•])\s*", "", x).strip() for x in lines)
+    return [x for x in found if len(x) >= 12]
 
 
 @router.get("/customers/{customer_id}/preview")

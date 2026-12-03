@@ -74,6 +74,7 @@
       <div class="menu-panel">
         <div class="menu-head"><strong class="truncate">{{ auth.email }}</strong><span class="tiny muted">{{ ui.role_name(auth.role) }}</span></div>
         <hr>
+        {% if auth.role == "admin" %}<a href="/admin/settings"{{ help_tip("shell.nav_settings") }}>{{ ui.icon("gear") }}Spending limits and settings</a>{% endif %}
         <a href="/account/password">{{ ui.icon("lock") }}Change password</a>
         <button type="button" data-help-toggle hidden>{{ ui.icon("info") }}<span data-help-toggle-label>Turn off help tips</span></button>
         <button type="button" data-keys-toggle hidden>{{ ui.icon("keyboard") }}<span data-keys-toggle-label>Turn off keyboard shortcuts</span></button>

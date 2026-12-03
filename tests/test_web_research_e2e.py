@@ -205,7 +205,13 @@ def test_controls_and_review_are_lead_only_and_tenant_scoped() -> None:
 
     rep = _client("rep@lgd.test")
     assert _research(rep, ids.values()).status_code == 403
-    assert rep.get("/review/websites").status_code == 403
+    # A rep reviews only the companies they searched themselves (D131): not this list's.
+    assert "Star Diamonds" not in rep.get("/review/websites").text
+    refused = rep.post(
+        f"/review/websites/{ids['plumber']}",
+        data={"csrf_token": _csrf(rep, "/review/websites"), "action": "reject"},
+    )
+    assert refused.status_code == 404
 
     seed_tenant("Other", "admin@other.test")
     intruder = _client("admin@other.test")

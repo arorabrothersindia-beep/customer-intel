@@ -15,6 +15,19 @@
   const say = (message) => { note.textContent = message; note.hidden = !message; };
   text.required = true;  // until there is an image
 
+  // A nice wait over the page while the search runs (D123); Esc closes it if the search was stopped.
+  const wait = document.querySelector("[data-find-wait]");
+  form.addEventListener("submit", () => {
+    if (!wait?.showModal || wait.open) return;
+    const image = input.files.length > 0;
+    const asked = text.value.trim();
+    wait.querySelector("[data-find-wait-title]").textContent = image
+      ? "Please wait, we are reading your image…" : "Please wait, we are searching for " + (asked.length > 60 ? "this company" : asked) + "…";
+    wait.querySelector("[data-find-wait-note]").textContent = image
+      ? "Finding the company's name, then everything about it." : "Finding the right company for you.";
+    wait.showModal();
+  });
+
   function clear() {
     input.value = "";
     box.hidden = true;
@@ -57,6 +70,22 @@
     event.preventDefault();
     use(item.getAsFile(), true);
   });
+
+  // Accept or remove the social pages Culet is unsure of (D123): asked once a visit, and any
+  // time from the button.
+  const decide = document.getElementById("decide-profiles");
+  if (decide?.showModal) {
+    const key = "decide:" + decide.dataset.decide + ":" + decide.dataset.decideN;
+    let later = false;
+    try { later = sessionStorage.getItem(key) === "later"; } catch (_) { /* storage is off */ }
+    document.querySelector("[data-decide-open]")?.addEventListener("click", () => decide.showModal());
+    decide.querySelector("[data-decide-later]").addEventListener("click", () => decide.close());
+    decide.addEventListener("close", () => { try { sessionStorage.setItem(key, "later"); } catch (_) { /* storage is off */ } });
+    if (!later) decide.showModal();
+  }
+  // Straight to the company that was searched for.
+  const result = document.getElementById("company");
+  if (result && window.location.hash === "#company" && !decide?.open) result.focus();
 
   // The whole page takes the drop, so a near miss never opens the image instead.
   let depth = 0;

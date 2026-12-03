@@ -202,7 +202,7 @@ def test_claims_need_verbatim_evidence_and_verification(cipher: PiiCipher) -> No
         assert img_ev.image_description == "A solitaire ring on a white background."
         calls = db.scalars(select(LLMCall)).all()
         run = db.scalars(select(ResearchRun)).one()
-    assert {c.task for c in calls} == {"extract", "verify", "images"}
+    assert {c.task for c in calls} == {"extract", "verify", "images", "highlights"}
     assert run.cost_inr == sum((c.cost_inr for c in calls), Decimal(0))
     assert run.status == "done"
     stats: dict[str, Any] = run.analysis["platforms"]["instagram"] if run.analysis else {}

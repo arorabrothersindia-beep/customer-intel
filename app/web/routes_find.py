@@ -1,10 +1,11 @@
-"""The dashboard's search (D121): a name, website, social profile link or picture opens that
-company's report page; and that page while the company's first research runs."""
+"""The dashboard's search (D121, D123): a name, website, social profile link or picture shows that
+company's details under the search; the questions its research asks; and its report page while
+the first research runs."""
 
 import uuid
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from app.admin import settings as tenant_settings
@@ -15,17 +16,25 @@ from app.chat.lookup import Details, Match
 from app.chat.thread import start_if_needed
 from app.config import get_settings
 from app.models import Customer
-from app.ops.health import live_workers
 from app.pii.crypto import PiiCipher
+from app.research.queue import requeue_after_profile
 from app.research.review import ReviewError, resolve_website_review
+from app.social.review import decide_many
+from app.web import company as company_page
 from app.web.deps import Auth, Cipher, Csrf, Db, client_ip, render, with_done
 from app.web.routes_customers import render_dashboard
 
 router = APIRouter()
 
 
-def _report(customer: Customer) -> Response:
-    return RedirectResponse(f"/customers/{customer.id}/report", status_code=303)
+Back = Annotated[Literal["dashboard", "report"], Form()]
+
+
+def _shown(customer: Customer, back: str = "dashboard") -> Response:
+    """The company on the dashboard, or on its report page when the question was asked there."""
+    if back == "report":
+        return RedirectResponse(f"/customers/{customer.id}/report", status_code=303)
+    return RedirectResponse(f"/dashboard?company={customer.id}#company", status_code=303)
 
 
 def _ask(
@@ -66,7 +75,7 @@ def _search(
             db, cipher, query, tenant_id=ctx.tenant_id, user_id=ctx.user_id, ip=ip
         )
     db.commit()
-    return _report(customer)
+    return _shown(customer)
 
 
 def _read_image(
@@ -145,7 +154,7 @@ def choose_company(
         db.rollback()
         return render_dashboard(request, db, ctx, error=str(exc), status=400)
     db.commit()
-    return _report(customer)
+    return _shown(customer)
 
 
 def _choice(db: Db, choice: str) -> Customer:
@@ -158,27 +167,21 @@ def _choice(db: Db, choice: str) -> Customer:
     return customer
 
 
-# --- the report page while there is no report yet -------------------------------------------------
+# --- what a company's research asks, on the dashboard and on its report page ---------------------
 
 
 def _customer(db: Db, customer_id: uuid.UUID) -> Customer:
-    customer = db.get(Customer, customer_id)
-    if customer is None or customer.status == "merged":
+    customer = company_page.find_customer(db, customer_id)
+    if customer is None:
         raise HTTPException(status_code=404)
     return customer
-
-
-def _progress(db: Db, customer: Customer) -> dict[str, Any]:
-    state = finder.progress(db, customer)
-    # Nothing moves without the research worker: say so instead of waiting forever.
-    state["worker_down"] = state["waiting"] and not live_workers(db, get_settings())
-    return state
 
 
 @router.get("/customers/{customer_id}/progress")
 def progress_json(db: Db, ctx: Auth, customer_id: uuid.UUID) -> JSONResponse:
     return JSONResponse(
-        _progress(db, _customer(db, customer_id)), headers={"Cache-Control": "no-store"}
+        company_page.research_state(db, _customer(db, customer_id)),
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -187,8 +190,9 @@ def progress_page(
 ) -> Response:
     """Who they are and how their research is going; the page becomes the report by itself."""
     response = render(
-        request, "report_progress.html", ctx, c=customer, p=_progress(db, customer), error=error
-    )
+        request, "report_progress.html", ctx, c=customer, error=error,
+        p=company_page.research_state(db, customer), known_as=company_page.company_name(customer),
+    )  # fmt: skip
     if error:
         response.status_code = 400
     return response
@@ -202,13 +206,14 @@ def confirm_website(
     customer_id: uuid.UUID,
     action: Annotated[Literal["confirm", "reject", "set_url"], Form()],
     url: Annotated[str, Form(max_length=2048)] = "",
+    back: Back = "report",
 ) -> Response:
     """The website question of a first research, answered on the page by whoever is looking at
     it, as in Ask Culet (D91). Only while it is being asked: later it is Review's, for
     sales admins."""
     customer = _customer(db, customer_id)
     if finder.progress(db, customer)["state"] != "review":
-        return _report(customer)  # answered meanwhile
+        return _shown(customer, back)  # answered meanwhile
     try:
         resolve_website_review(
             db, customer=customer, action=action, url=url or None, user_id=ctx.user_id,
@@ -216,18 +221,61 @@ def confirm_website(
         )  # fmt: skip
     except ReviewError as exc:
         db.rollback()
-        return progress_page(request, db, ctx, _customer(db, customer_id), error=str(exc))
+        customer = _customer(db, customer_id)
+        if back == "report":
+            return progress_page(request, db, ctx, customer, error=str(exc))
+        return render_dashboard(
+            request, db, ctx, customer=customer, company_error=str(exc), status=400
+        )
     db.commit()
-    return _report(customer)
+    return _shown(customer, back)
 
 
 @router.post("/customers/{customer_id}/start-research", dependencies=[Csrf])
-def start_research(request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID) -> Response:
+def start_research(
+    request: Request, db: Db, ctx: Auth, customer_id: uuid.UUID, back: Back = "report"
+) -> Response:
     """Research a company that has no report: never researched, or its research stopped."""
     customer = _customer(db, customer_id)
     if not start_if_needed(db, customer, user_id=ctx.user_id, ip=client_ip(request)):
         db.rollback()
-        back = f"/customers/{customer_id}/report"
-        return RedirectResponse(with_done(back, "research_not_started"), status_code=303)
+        page = f"/customers/{customer_id}/report"
+        if back == "dashboard":
+            page = f"/dashboard?company={customer_id}"
+        return RedirectResponse(with_done(page, "research_not_started"), status_code=303)
     db.commit()
-    return _report(customer)
+    return _shown(customer, back)
+
+
+async def _choices(request: Request) -> dict[str, str]:
+    """The page's accept or remove for each profile: fields named profile_<id>."""
+    form = await request.form()
+    return {
+        key.removeprefix("profile_"): value
+        for key, value in form.items()
+        if key.startswith("profile_") and isinstance(value, str)
+    }
+
+
+@router.post("/customers/{customer_id}/decide-profiles", dependencies=[Csrf])
+def decide_profiles(
+    request: Request,
+    db: Db,
+    ctx: Auth,
+    customer_id: uuid.UUID,
+    choices: Annotated[dict[str, str], Depends(_choices)],
+    back: Back = "dashboard",
+) -> Response:
+    """Which social pages are this company's (D123): any role, and only pages still undecided.
+    An accepted page is read and the details written again; one set of choices, one pass."""
+    customer = _customer(db, customer_id)
+    changed = decide_many(
+        db, customer=customer, choices=choices, user_id=ctx.user_id, ip=client_ip(request)
+    )
+    if changed:
+        requeue_after_profile(db, customer=customer, user_id=ctx.user_id, ip=client_ip(request))
+    db.commit()
+    page = f"/customers/{customer_id}/report#social"
+    if back == "dashboard":
+        page = f"/dashboard?company={customer_id}#company"
+    return RedirectResponse(with_done(page, "profiles_decided"), status_code=303)

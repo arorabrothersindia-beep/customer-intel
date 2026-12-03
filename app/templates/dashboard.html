@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% import "_history.html" as h with context %}
+{% from "_company_result.html" import company_result with context %}
 {% block title %}Dashboard · Culet{% endblock %}
-{% block head %}<script src="{{ static_url('find.js') }}" defer></script>{% endblock %}
+{% block head %}<script src="{{ static_url('find.js') }}" defer></script>
+<script src="{{ static_url('progress.js') }}" defer></script>
+{% if company and company.progress.waiting %}<noscript><meta http-equiv="refresh" content="10"></noscript>{% endif %}{% endblock %}
 {% block content %}
-{% set d = dash %}
 {# The navy band (D117): one search that researches any company, the first thing on the page. #}
 <section class="dash-hero" aria-labelledby="dash-title">
   {# A brilliant cut seen from the side, splitting light into the page's six gem colours (D120). #}
@@ -20,9 +21,9 @@
   <div class="dash-head">
     {% if now %}{% set today = now|local %}<p class="eyebrow-date">{{ today.strftime("%A") }}, {{ today.day }} {{ today.strftime("%B") }}</p>{% endif %}
     <h1 class="display" id="dash-title">Company intelligence</h1>
-    <p class="lede">Research any jewellery business for LGD USA: their website, social media and Google profile, ready as a sales brief.</p>
+    <p class="lede">Research any jewellery business for LGD USA: their website, social media and Google profile, explained simply for your next call.</p>
   </div>
-  {# Type it or drop a picture of it (D121): either way the company's report page opens. #}
+  {# Type it or drop a picture of it (D121): the company's details open below (D123). #}
   <form class="dash-search" method="post" action="/find" enctype="multipart/form-data" data-find data-busy="Finding them…">
     {{ ui.csrf() }}
     {% if error %}<div class="dash-error">{{ ui.notice(error, "error") }}</div>{% endif %}
@@ -34,7 +35,7 @@
     <button class="btn gold large">{{ ui.icon("sparkles") }}Find company</button>
     <label class="dash-drop"{{ help_tip("dashboard.drop") }} data-find-zone>
       <span class="drop-icon" aria-hidden="true">{{ ui.icon("image") }}</span>
-      <span><b>Drop an image with the company's name</b><span class="u-block">A business card, shop sign, website or Instagram screenshot. Click to choose one, or paste it with Ctrl+V.</span></span>
+      <span><b>Drop your contact screenshot here</b><span class="u-block">Or any image with the company's name: a business card, shop sign or Instagram page. Click to choose one, or paste it with Ctrl+V.</span></span>
       <input type="file" name="image" accept="image/*" class="visually-hidden" data-find-image>
     </label>
     <div class="dash-shot" data-find-preview hidden>
@@ -44,98 +45,19 @@
     </div>
     <p class="dash-note" role="alert" data-find-note hidden></p>
   </form>
-  <p class="dash-hint">The company's report opens right away. A company you don't have yet is researched, and its report fills in by itself.</p>
+  <p class="dash-hint">Their details appear below. A company you don't have yet is researched first, which takes a few minutes.</p>
 </section>
 
-{% if gs %}{% include "_getting_started.html" %}{% endif %}
+{% if ai_down %}<div class="dash-ai">{{ ui.notice("The AI service isn't answering Culet, so images can't be read and new research is thin. " ~ ("Check the AI key in Culet's settings file, then start Culet again." if auth.role == "admin" else "Please tell a sales admin."), "warning") }}</div>{% endif %}
+{% if gs and not company %}{% include "_getting_started.html" %}{% endif %}
 
-<section class="kpis dash-kpis" aria-label="Research figures">
-  <a class="kpi tone-sapphire"{{ help_tip("dashboard.kpi_researched") }} href="/research/recent">
-    <span class="kpi-head"><span class="kpi-icon tone-sapphire" aria-hidden="true">{{ ui.icon("building") }}</span><span class="kpi-label">Total companies researched</span></span>
-    <b class="kpi-value">{{ "{:,}".format(d.researched) }}</b>
-    <span class="kpi-note">Every company research has started on</span>
-  </a>
-  <a class="kpi tone-emerald"{{ help_tip("dashboard.kpi_succeeded") }} href="/customers?show=reports">
-    <span class="kpi-head"><span class="kpi-icon tone-emerald" aria-hidden="true">{{ ui.icon("check-circle") }}</span><span class="kpi-label">Successfully researched</span></span>
-    <b class="kpi-value">{{ "{:,}".format(d.succeeded) }}</b>
-    <span class="kpi-note">With a sales brief ready</span>
-  </a>
-  <a class="kpi tone-aqua"{{ help_tip("dashboard.kpi_pending") }} href="/customers?show=pending">
-    <span class="kpi-head"><span class="kpi-icon tone-aqua" aria-hidden="true">{{ ui.icon("clock") }}</span><span class="kpi-label">Pending research</span></span>
-    <b class="kpi-value">{{ "{:,}".format(d.pending) }}</b>
-    <span class="kpi-note">{{ "Queued or being researched now" if d.pending else "Nothing waiting" }}</span>
-  </a>
-  <a class="kpi tone-ruby"{{ help_tip("dashboard.kpi_failed") }} href="/customers?show=failed">
-    <span class="kpi-head"><span class="kpi-icon tone-ruby" aria-hidden="true">{{ ui.icon("alert") }}</span><span class="kpi-label">Failed research jobs</span></span>
-    <b class="kpi-value">{{ "{:,}".format(d.failed) }}</b>
-    <span class="kpi-note">{{ "Open them to try again" if d.failed else "No failures" }}</span>
-  </a>
-</section>
+{% if company %}{{ company_result(company) }}{% endif %}
 
-{% macro bars(title, id, tip, icon_name, tone, rows, note) %}
-<section class="card dash-panel tone-{{ tone }}" aria-labelledby="{{ id }}">
-  <div class="dash-card-head"><h2 class="subtitle" id="{{ id }}"{{ help_tip(tip) }}><span class="head-tile" aria-hidden="true">{{ ui.icon(icon_name) }}</span>{{ title }}</h2></div>
-  <ul class="bar-list">
-    {% for r in rows %}
-    <li title="{{ r.label }}: {{ r.count }} {{ 'company' if r.count == 1 else 'companies' }}"><span class="bar-label">{{ r.label }}</span><span class="bar-track" aria-hidden="true"><span class="bar-fill gem-{{ r.gem }}" style="width: {{ '%.1f'|format(r.pct) }}%"></span></span><b class="bar-n">{{ "{:,}".format(r.count) }}</b></li>
-    {% endfor %}
-  </ul>
-  <p class="tiny muted u-m-0">{{ note }}</p>
-</section>
-{% endmacro %}
-{% if d.prospects %}
-<div class="dash-duo">
-  <section class="card dash-panel tone-ruby" aria-labelledby="prospects-title">
-    <div class="dash-card-head"><h2 class="subtitle" id="prospects-title"{{ help_tip("dashboard.prospects") }}><span class="head-tile" aria-hidden="true">{{ ui.icon("sparkles") }}</span>Call these first</h2>
-      <a class="textlink small" href="/customers?show=reports">All briefs{{ ui.icon("chevron-right") }}</a></div>
-    <ol class="prospects">
-      {% for p in d.prospects %}
-      <li><span class="mono-gem gem-{{ p.gem }}" aria-hidden="true">{{ p.company[:1]|upper }}</span>
-        <span class="ra-main"><a class="ra-name" href="/customers/{{ p.customer_id }}/report">{{ p.company|name_case }}</a>{% if p.place %}<span class="tiny muted">{{ p.place }}</span>{% endif %}</span>
-        <span class="prospect-score"><b>{{ p.score }}</b><span class="tiny muted">fit</span></span></li>
-      {% endfor %}
-    </ol>
-  </section>
-  <section class="card dash-panel tone-sapphire" aria-labelledby="fit-title">
-    <div class="dash-card-head"><h2 class="subtitle" id="fit-title"{{ help_tip("dashboard.fit") }}><span class="head-tile" aria-hidden="true">{{ ui.icon("gem") }}</span>Fit strength</h2></div>
-    <div class="fit-ring-wrap">
-      <svg class="fit-ring" viewBox="0 0 120 120" role="img" aria-label="{{ d.strong }} of {{ d.scored }} companies are a strong fit">
-        {% for s in d.fit if s.count %}<circle class="band-{{ d.fit.index(s) }}" cx="60" cy="60" r="48" pathLength="100" stroke-dasharray="{{ '%.2f'|format([s.pct - 1, 0.5]|max) }} 100" stroke-dashoffset="{{ '%.2f'|format(-s.start) }}"><title>{{ s.label }}: {{ s.count }}</title></circle>{% endfor %}
-        <text class="ring-n" x="60" y="62">{{ d.strong }}</text><text class="ring-t" x="60" y="78">strong</text>
-      </svg>
-      <ul class="fit-legend">{% for s in d.fit %}<li><i class="band-{{ loop.index0 }}" aria-hidden="true"></i><span>{{ s.label }}</span><b>{{ s.count }}</b></li>{% endfor %}</ul>
-    </div>
-  </section>
-</div>
-{% endif %}
-{% if d.kinds or d.products %}
-<div class="dash-duo even">
-  {% if d.kinds %}{{ bars("Types of business", "kinds-title", "dashboard.kinds", "building", "emerald", d.kinds, "Companies by type. One company can be several.") }}{% endif %}
-  {% if d.products %}{{ bars("What they sell", "products-title", "dashboard.products", "gem", "amethyst", d.products, "Companies selling each. One company can sell several.") }}{% endif %}
-</div>
-{% endif %}
-
-<section class="card dash-activity dash-panel tone-aqua" aria-labelledby="activity-title">
-  <div class="dash-card-head">
-    <h2 class="subtitle" id="activity-title"{{ help_tip("dashboard.activity") }}><span class="head-tile" aria-hidden="true">{{ ui.icon("clock") }}</span>Recent research activity</h2>
-    <a class="textlink small" href="/research/recent">All research{{ ui.icon("chevron-right") }}</a>
-  </div>
-  {% if d.activity %}
-  <ol class="ra-list">
-    {% for a in d.activity %}
-    <li class="ra-row">
-      <span class="mono-gem gem-{{ a.gem }}" aria-hidden="true">{{ a.company[:1]|upper }}</span>
-      <span class="ra-main">
-        <a class="ra-name" href="/customers/{{ a.customer_id }}/report">{{ a.company|name_case }}</a>
-        <span class="tiny muted">{% if a.who %}Requested by: {{ a.who }}{% else %}{{ h.run_words(a.status) }}{% endif %}</span>
-      </span>
-      {{ h.status_badge(a.status) }}
-      <span class="ra-when tiny muted">{{ ui.when(a.at) }}</span>
-    </li>
-    {% endfor %}
-  </ol>
-  {% else %}
-  {{ ui.empty("sparkles", "No research yet", "Search for a company above to research it. Each pass and what it found appears here.", compact=true) }}
-  {% endif %}
-</section>
+{# What a search says while it runs: shown over the page until the next one arrives. #}
+<dialog class="wait-dialog" data-find-wait aria-labelledby="wait-title">
+  {{ ui.stone() }}
+  <p class="title u-m-0" id="wait-title" role="status" data-find-wait-title>Please wait, we are searching…</p>
+  <p class="small muted u-m-0" data-find-wait-note>Finding the right company for you.</p>
+  <span class="wait-bar" aria-hidden="true"><i></i></span>
+</dialog>
 {% endblock %}

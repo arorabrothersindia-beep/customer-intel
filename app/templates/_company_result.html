@@ -1,0 +1,36 @@
+{% import "_ui.html" as ui with context %}
+{% from "_five_blocks.html" import five_blocks with context %}
+{% from "_progress_panel.html" import progress_panel with context %}
+{% from "_decide_profiles.html" import decide_profiles with context %}
+{# What the dashboard shows under its search once a company was searched for (D123, D127). #}
+{% set social_icons = {"instagram": "instagram", "facebook": "facebook", "linkedin": "linkedin", "youtube": "youtube", "x": "x-social"} %}
+{% macro company_result(r) %}
+{% set c = r.customer %}{% set report = "/customers/" ~ c.id ~ "/report" %}
+<section class="company-result" id="company" aria-label="{{ r.name }}" tabindex="-1">
+{% if r.error %}{{ ui.notice(r.error, "error") }}{% endif %}
+{% if not r.quick %}
+{{ progress_panel(c, r.progress, r.name, "dashboard") }}
+{% else %}
+  <header class="card result-head">
+    <span class="co-logo{{ ' has-img' if r.logo }}">{% if r.logo %}<img src="{{ r.logo }}" alt="" width="64" height="64">{% else %}{% set words = r.name.replace("&", " ").replace(".", " ").split() %}<span aria-hidden="true">{{ (words[0][:1] ~ (words[1][:1] if words|length > 1 else ""))|upper }}</span>{% endif %}</span>
+    <div class="result-who">
+      <div class="title-row"><h2 class="title u-m-0">{{ r.name }}</h2>{% if c.priority_score is not none %}<span class="badge blue"{{ help_tip("report.fit") }}>Fit {{ c.priority_score }}</span>{% endif %}</div>
+      <p class="co-meta u-m-0"><span>{{ ui.icon("pin") }}{{ place(c) or "Location unknown" }}</span>{% if r.site %}<a href="{{ r.site }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("globe") }}<span>{{ r.site.replace("https://", "").replace("http://", "").replace("www.", "").rstrip("/") }}</span></a>{% endif %}
+        {% for a in r.accounts %}<a class="social-link" href="{{ a.url }}" target="_blank" rel="noopener noreferrer nofollow" title="{{ platform_name(a.platform) }}: {{ a.handle }}">{{ ui.icon(social_icons.get(a.platform, "link"), platform_name(a.platform) ~ ": " ~ a.handle) }}</a>{% endfor %}</p>
+      {% if r.quick.headline %}<p class="result-line">{{ r.quick.headline }}</p>{% endif %}
+    </div>
+    <div class="result-actions"><a class="btn" href="{{ report }}"{{ help_tip("company.full") }}>{{ ui.icon("doc") }}Full report</a>{% if not c.suppressed %}<a class="btn secondary" href="{{ report }}#log-call">{{ ui.icon("note") }}Add sales note</a>{% endif %}{{ ui.delete_company(c, r.name, "/dashboard?company=" ~ c.id) }}</div>
+  </header>
+  {% if c.suppressed %}{{ ui.notice("Opted out: this company asked not to be contacted.", "warning") }}{% endif %}
+  {% if r.progress.busy %}
+  <div class="updating" role="status" data-progress="/customers/{{ c.id }}/progress" data-state="{{ r.progress.state }}" data-paused="{{ 'true' if r.progress.paused else 'false' }}" data-busy="true" data-waiting="true"><span class="spin" aria-hidden="true"></span>Please wait, we are updating {{ r.name }} with your choices. The new details appear here by themselves.</div>
+  <noscript><meta http-equiv="refresh" content="15"></noscript>
+  {% elif r.groups %}
+  {% set n = r.groups|map(attribute="accounts")|map("length")|sum %}
+  <div class="notice warning ask-profiles">{{ ui.icon("alert") }}<p>{{ n }} social page{{ "s" if n != 1 }} may not be theirs.</p><button type="button" class="btn small js-only" data-decide-open>Accept or remove</button></div>
+  {{ decide_profiles(c, r.name, r.groups, "dashboard") }}
+  {% endif %}
+  {{ five_blocks(r.quick, report, r.name) }}
+{% endif %}
+</section>
+{% endmacro %}

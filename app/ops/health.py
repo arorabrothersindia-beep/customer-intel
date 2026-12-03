@@ -99,6 +99,26 @@ class Snapshot:
     integrity: dict[str, dict[str, int]] = field(default_factory=dict[str, dict[str, int]])
 
 
+AI_DOWN_AFTER = 3  # this many AI calls in a row without an answer
+
+
+def ai_down(db: Session, tenant_id: uuid.UUID) -> bool:
+    """The last few calls to the AI service, this past week, all failed: a key that is no
+    longer accepted, or an outage (D123). The local model answering does not count as up."""
+    week = dt.datetime.now(dt.UTC) - dt.timedelta(days=7)
+    last = db.scalars(
+        select(LLMCall.status)
+        .where(
+            LLMCall.tenant_id == tenant_id,
+            LLMCall.provider == "anthropic",
+            LLMCall.created_at >= week,
+        )
+        .order_by(LLMCall.created_at.desc())
+        .limit(AI_DOWN_AFTER)
+    ).all()
+    return len(last) == AI_DOWN_AFTER and all(status == "error" for status in last)
+
+
 def provider_rates(db: Session, since: dt.datetime) -> list[Rate]:
     errors = func.count().filter(ProviderCall.status != "ok")
     rows = db.execute(
