@@ -63,21 +63,20 @@ def fact(text: str, number: int = 1, **kw: Any) -> Any:
 
 def test_what_was_not_found_becomes_a_question_and_is_never_filled_in() -> None:
     found = blocks(view())
-    assert list(found) == [1, 2, 3, 4, 5]  # all five are there for every company
+    assert list(found) == [1, 2, 3, 4]  # all four are there for every company (D139)
     assert not found[1].points
     assert "What sells best for you right now?" in found[1].missing
     assert found[2].missing == [
         "Which social page do you use most with your customers?",
         "Which pieces sell best for you right now?",
     ]
-    assert said(found[3]) == {"Worth a call?": ["Yes, call them soon (fit 72 of 100)."]}
-    assert said(found[4]) == {
+    assert said(found[3]) == {
         "With us": ["No order from us yet."],
         "Your mindset": ["You are a guest. Be curious about their work first, sell second."],
     }
-    assert "Who supplies your diamonds today?" in found[5].missing
+    assert "Who supplies your diamonds today?" in found[4].missing
     known = blocks(view(claims_by_field={"Diamond sourcing": [fact("Buys from Antwerp.")]}))
-    assert "Who supplies your diamonds today?" not in known[5].missing
+    assert "Who supplies your diamonds today?" not in known[4].missing
 
 
 def test_new_and_special_come_from_what_was_read_and_are_not_repeated_below() -> None:
@@ -108,8 +107,8 @@ def test_new_and_special_come_from_what_was_read_and_are_not_repeated_below() ->
         "Google customers give them 5 of 5 stars (253 reviews).",  # no follower counts (D130)
     ]
     found = {b.n: said(b) for b in q.blocks}
-    assert found[2]["What they push"] == ["Shows necklaces in layers."]
-    assert "Lately" not in found[5]  # the party is on top already
+    assert found[2]["Promoting now"] == ["Shows necklaces in layers."]
+    assert "Lately" not in found[4]  # the party is on top already
 
 
 def test_a_company_read_before_that_shows_its_dated_and_proudest_facts() -> None:
@@ -128,7 +127,7 @@ def test_a_company_read_before_that_shows_its_dated_and_proudest_facts() -> None
 
 def test_the_mindset_follows_what_is_known() -> None:
     def mind(trade: dict[str, Any], v: Any = None) -> str:
-        return said(blocks(v or view(), trade)[4])["Your mindset"][0]
+        return said(blocks(v or view(), trade)[3])["Your mindset"][0]
 
     assert "second source" in mind({"labels": ["Lab-grown", "Custom work"]})
     assert "are the trade" in mind({"kinds": ["Wholesaler"], "labels": []})
@@ -162,43 +161,102 @@ def test_the_five_blocks_in_lukes_order_with_his_headings() -> None:
     q = quick(v, trade, now=NOW)
     assert [b.title for b in q.blocks] == list(HEADINGS)
     assert q.headline == "Acme makes bridal jewellery in New York."
-    one, two, three, four, five = (said(b) for b in q.blocks)
-    assert one["Who they are"] == ["Wholesaler and custom maker in New York, NY."]
-    assert one["They sell"] == ["Bridal"]  # how they trade is not something they sell
-    assert one["Website"] == ["acme.test"]
-    assert two["Posting"] == ["Instagram: active, about 7 posts a month, last post 27 Nov 2026."]
-    assert two["Also on"] == ["X"]
-    assert three["Worth a call?"] == [
-        "Yes, worth a call (high potential, fit 72 of 100).",
-        "Bridal orders are active.",
-    ]
-    assert three["Offer them"] == ["Round Solitaire Diamonds", "Melee"]
-    assert four["Start with"] == ["Hello there, I saw your bridal line."]
-    assert four["If they say"] == ["We have a supplier."]
-    assert five["Google rating"] == ["4.9 stars from 124 reviews."]
-    assert five["Certificates"] == ["Their rings are GIA certified."]
-    assert three["Why these"] == ["Round Solitaire Diamonds: they sell solitaire rings."]
-    assert "Who supplies your diamonds today?" in q.blocks[4].missing
+    one, two, three, four = (said(b) for b in q.blocks)
+    # How they trade is not something they sell.
+    assert one["What they do"] == ["Wholesaler and custom maker in New York, NY. They sell bridal."]
+    assert one["Offer first"] == ["Round Solitaire Diamonds: They sell solitaire rings."]
+    assert two["Activity"] == [
+        "Instagram: active, about 7 posts a month, last post 27 Nov 2026.",
+        "Also on X; posts not read.",
+    ]  # fmt: skip
+    assert three["Start with"] == ["Hello there, I saw your bridal line."]
+    assert three["If they say"] == ["We have a supplier."]
+    assert four["Google rating"] == ["4.9 stars from 124 reviews."]
+    assert four["Certificates"] == ["Their rings are GIA certified."]
+    assert "Who supplies your diamonds today?" in q.blocks[3].missing
 
 
 def test_a_quiet_profile_is_called_quiet() -> None:
     stats = {"youtube": {"posts_per_month": 0, "last_post": "2023-11-28T10:00:00+00:00"}}
     account = SimpleNamespace(platform="youtube", url="https://y.test", followers=None)
     two = blocks(view(accounts=[account], stats=stats))[2]
-    assert said(two) == {"Posting": ["YouTube: quiet, last post 28 Nov 2023."]}
+    assert said(two) == {"Activity": ["YouTube: quiet, last post 28 Nov 2023."]}
 
 
 def test_names_are_said_only_when_the_contact_was_asked_for() -> None:
     v = view(opener=cited("Hello [contact], good morning.", 1))
-    assert said(blocks(v)[4])["Start with"] == ["Hello there, good morning."]
+    assert said(blocks(v)[3])["Start with"] == ["Hello there, good morning."]
     contact = SimpleNamespace(contact_name="Sam Sample")
-    assert said(blocks(v, contact=contact)[4])["Start with"] == ["Hello Sam, good morning."]
+    assert said(blocks(v, contact=contact)[3])["Start with"] == ["Hello Sam, good morning."]
 
 
 def test_questions_and_needs_are_short_and_limited() -> None:
     needs = [{"need": cited(f"They probably need item {i}.", i), "question": cited(f"Q{i}?", i)}
              for i in range(4)]  # fmt: skip
-    v = view(likely_needs=needs, discovery_questions=[cited("Other?", 9)] * 4)
-    four = said(blocks(v)[4])
-    assert four["They may need"] == ["Item 0.", "Item 1.", "Item 2."]
-    assert four["Ask"] == ["Q0?", "Q1?", "Other?", "Other?"]
+    asks = ["Which shapes?", "Which sizes?", "Which metals?", "Which colours?"]
+    v = view(likely_needs=needs, discovery_questions=[cited(q, 9) for q in asks])
+    found = blocks(v)
+    three = said(found[3])
+    assert three["They may need"] == ["Item 0.", "Item 1.", "Item 2."]
+    assert said(found[1])["Open with"] == ["Which shapes?"]  # point 1 opens with it (D137)
+    assert three["Ask"] == ["Q0?", "Q1?", "Which sizes?", "Which metals?"]
+
+
+def test_point_one_is_five_lines_for_a_cold_call_with_facts_and_ideas_apart() -> None:
+    """D137: what they do, one thing to mention, the opportunity, what to offer and why, and how
+    to open, each one or two sentences; what their site shows is Confirmed, the rest Opportunity."""
+    site = Highlight("special", "Every ring is designed and cast in their own Queens workshop.",
+                     "How long does a custom ring take from sketch to finished piece?",
+                     "https://acme.test/about", "their website", None)  # fmt: skip
+    post = Highlight("special", "Their Instagram shows only oval stones.", "Why ovals?",
+                     "https://i.test/p", "Instagram", None)  # fmt: skip
+    v = view(
+        discovery_questions=[cited("Who casts your rings today?", 9)],
+        assessment={"offers": [{"name": "Oval Diamonds",
+                                "reason": cited("Their custom rings use oval centre stones.", 5)}]},
+    )  # fmt: skip
+    trade = {
+        "kinds": ["Custom maker"], "labels": ["Bridal", "Fine jewellery", "Retail"],
+        "highlights": [post, site],
+        "openings": [{"title": "Makes custom or made-to-order pieces",
+                      "need": "Custom work needs loose stones to order, matched to each design.",
+                      "url": "https://acme.test/custom", "inferred": False}],
+    }  # fmt: skip
+    one = blocks(v, trade)[1]
+    assert [(p.label, p.tag) for p in one.points] == [
+        ("What they do", "Confirmed"), ("Mention this", "Confirmed"),
+        ("Business opportunity", "Opportunity"), ("Offer first", "Opportunity"),
+        ("Open with", ""),
+    ]  # fmt: skip
+    got = said(one)
+    assert got["What they do"] == [
+        "Custom maker in New York, NY. They sell bridal and fine jewellery."
+    ]
+    assert got["Mention this"] == ["Every ring is designed and cast in their own Queens workshop."]
+    assert got["Business opportunity"] == [
+        "Makes custom or made-to-order pieces. Custom work needs loose stones to order, matched "
+        "to each design."
+    ]
+    assert got["Offer first"] == ["Oval Diamonds: Their custom rings use oval centre stones."]
+    # The question their site prompts, said once: not again under Ask in point 4.
+    assert got["Open with"] == ["How long does a custom ring take from sketch to finished piece?"]
+    assert all(len(line) <= 200 for lines in got.values() for line in lines)
+    assert not one.missing
+
+
+def test_what_point_one_calls_confirmed_is_only_the_fact() -> None:
+    """A call plan line may end with what to make of it; Confirmed keeps only the fact."""
+    v = view(personal_points=[
+        cited("Your store has been in business for 25 years, a milestone worth recognising.", 4),
+    ])  # fmt: skip
+    assert said(blocks(v)[1])["Mention this"] == ["Your store has been in business for 25 years."]
+
+
+def test_point_one_opens_with_a_question_from_their_site_and_never_guesses() -> None:
+    v = view(discovery_questions=[cited("Do you stock lab-grown?", 3, own=False),
+                                  cited("Who sets your melee?", 4)])  # fmt: skip
+    found = blocks(v, {"labels": ["Bridal"]})
+    got = said(found[1])
+    assert got == {"What they do": ["They sell bridal."], "Open with": ["Who sets your melee?"]}
+    assert "What is hardest for you to source right now?" in found[1].missing
+    assert "Who sets your melee?" not in said(found[3]).get("Ask", [])

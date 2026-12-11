@@ -120,15 +120,40 @@ def test_every_role_gets_the_same_five_places_in_order_and_the_extras_under_more
         more = nav[nav.index('<details class="sb-group"') :]
         assert 'href="/features"' in more
         if email == "a@a.test":
-            for href in ("/review/websites", "/admin/product-profile", "/admin/users", "/reports",
-                         "/admin/privacy", "/admin/health", "/admin/quality", "/admin/costs",
-                         "/admin/feedback"):  # fmt: skip
+            for href in ("/review/websites", "/admin/product-profile", "/admin/users",
+                         "/admin/costs"):  # fmt: skip
                 assert f'href="{href}"' in more, href
         else:
             assert 'href="/admin/users"' not in more
             assert 'href="/review/websites"' in more  # their own searches only (D131)
     current = signed_in("rep@a.test").get("/research/recent").text
     assert 'href="/research/recent" aria-current="page"' in current
+
+
+GONE = ("/reports", "/admin/privacy", "/admin/feedback", "/admin/health", "/admin/quality")
+
+
+def test_five_pages_left_the_sidebar_and_it_cannot_be_collapsed() -> None:
+    """D135: Luke asked for Reports, Privacy, Rep feedback, Health and Quality to leave the
+    sidebar, and for the sidebar to stay shown; the pages still open from their addresses."""
+    seed = seed_tenant("A", "a@a.test")
+    add_user(seed, "rep@a.test", "rep")
+    admin = signed_in("a@a.test")
+    admin.cookies.set("ui_sidebar", "collapsed")  # a choice saved before D135 is ignored
+    for who in (admin, signed_in("rep@a.test")):
+        page = who.get("/dashboard").text
+        nav = page[
+            page.index('<nav class="sidebar"') : page.index(
+                "</nav>", page.index('<nav class="sidebar"')
+            )
+        ]
+        for href in GONE:
+            assert f'href="{href}"' not in nav, href
+        assert "data-sidebar-toggle" not in page
+        assert "Collapse sidebar" not in page
+        assert "is-collapsed" not in page
+    for href in GONE:
+        assert admin.get(href).status_code == 200, href
 
 
 def test_the_removed_pages_are_gone_and_old_links_land_somewhere_useful() -> None:

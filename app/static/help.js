@@ -44,9 +44,6 @@
     ? target
     : target.querySelector("input:not([type=hidden]), select, textarea, button, a[href], summary");
 
-  // Collapsed, the sidebar already names each icon beside it (app.js), so it keeps that job.
-  const suppressed = (target) => !!target.closest(".is-collapsed #sidebar");
-
   function place(target) {
     const r = target.getBoundingClientRect();
     const w = tip.offsetWidth;
@@ -78,7 +75,7 @@
 
   function show(target) {
     clearTimeout(timer);
-    if (sessionOff || !target || suppressed(target) || !target.isConnected) return;
+    if (sessionOff || !target || !target.isConnected) return;
     if (current === target && !tip.hidden) return;
     hide();
     const body = target.dataset.help;

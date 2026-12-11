@@ -27,7 +27,6 @@
 {% set shell = auth %}
 {% if shell %}
 {% set path = request.url.path %}
-{% set sidebar_collapsed = request.cookies.get("ui_sidebar") == "collapsed" %}
 {% set sections = [("/dashboard", "Dashboard"), ("/assistant", "Ask Culet"), ("/find", "Dashboard"), ("/customers", "All Companies"),
    ("/research/recent", "Recent Research"), 
    ("/review", "Review"), ("/admin/product-profile", "Products"), ("/admin/users", "Users"), ("/admin/settings", "Settings and spend"),
@@ -41,7 +40,7 @@
    "Costs and failures": "chart", "Account": "lock", "Features": "info", "Reports": "doc"} %}
 {% set ns = namespace(section="") %}
 {% for prefix, name in sections %}{% if not ns.section and path.startswith(prefix) %}{% set ns.section = name %}{% endif %}{% endfor %}
-<div class="app-shell{% if sidebar_collapsed %} is-collapsed{% endif %}" data-shell>
+<div class="app-shell" data-shell>
 {% include "_sidebar.html" %}
 <div class="drawer-scrim" data-drawer-close hidden></div>
 <div class="app-main">

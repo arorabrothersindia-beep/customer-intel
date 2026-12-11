@@ -76,5 +76,5 @@ def test_the_quality_page_is_for_admins() -> None:
     page = signed_in(seed.admin_email).get("/admin/quality?days=90")
     assert page.status_code == 200
     assert "Research quality" in page.text
-    assert 'href="/admin/quality"' in page.text  # in the Admin group of the sidebar
+    assert 'href="/admin/quality"' not in page.text  # out of the sidebar (D135)
     assert signed_in("rep@a.test").get("/admin/quality").status_code == 403

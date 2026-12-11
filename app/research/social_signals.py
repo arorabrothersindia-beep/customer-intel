@@ -20,9 +20,10 @@ from sqlalchemy.orm import Session
 from app.models import Claim, Evidence, SocialAccount, SocialPost
 from app.research.analyze import engagement
 from app.research.jewelry import JewelryProfile, post_topics
-from app.research.post_items import PostItems, count_items
+from app.research.post_items import SHAPES, PostItems, count_items, items_in
 from app.social.urls import platform_name
 
+_SHAPE_RES = [(label, re.compile(p, re.I)) for label, p in SHAPES]
 RECENT_POSTS = 30  # the newest posts across their accounts that the mix and interest read
 ACTIVE_DAYS = 30
 SLOWING_DAYS = 120
@@ -97,6 +98,68 @@ class PostRef:
 
 
 @dataclass
+class Picture:
+    """One of their posts shown in the Social Media block (D138), through the platform's own
+    player: what it shows, read from the caption or by the image reader, and the pieces in it."""
+
+    url: str
+    at: dt.datetime
+    platform: str
+    shows: str  # what the post shows, in one sentence
+    engagement: int = 0
+    items: list[str] = field(default_factory=list[str])  # post_items keys
+    shapes: list[str] = field(default_factory=list[str])  # SHAPES labels
+
+    @property
+    def embed(self) -> str | None:
+        return embed_url(self.url)
+
+
+PICTURES = 5
+_TAG_OR_EMOJI = re.compile(r"#\w+|@\w+|[🀀-🫿☀-➿️‍]")
+
+
+def _shows(caption: str, seen: str) -> str:
+    """What a post shows in a sentence or two: the image reader's words, else the caption's
+    opening, long enough to say something ("Fair trade." alone does not)."""
+    for read_in_picture, text in ((True, seen), (False, caption)):
+        text = " ".join(_TAG_OR_EMOJI.sub(" ", text).split()).strip(" -|.")
+        if len(text) < 12:
+            continue
+        first = ""
+        for part in re.split(r"(?<=[.!?])\s+", text):
+            first = f"{first} {part}".strip()
+            if len(first) >= 40:
+                break
+        if len(first) < 25 and not read_in_picture:
+            return ""  # "They last longer too." says nothing a rep can use
+        if len(first) > 150:
+            first = first[:150].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+        return first if first.endswith((".", "!", "?", "…")) else f"{first}."
+    return ""
+
+
+def pick_pictures(found: list[Picture], n: int = PICTURES) -> list[Picture]:
+    """Up to n posts a rep can use: ones showing pieces we supply first, a different piece each
+    where possible, then the best liked; ones the page can show before ones it can only link."""
+    useful = [p for p in found if p.shows]
+    ranked = sorted(useful, key=lambda p: (not any(k != "watches" for k in p.items),
+                                           p.embed is None, -p.engagement))  # fmt: skip
+    out: list[Picture] = []
+    leads: set[str] = set()
+    for p in ranked:
+        lead = p.items[0] if p.items else ""
+        if lead and lead in leads:
+            continue
+        leads.add(lead)
+        out.append(p)
+        if len(out) == n:
+            return out
+    out += [p for p in ranked if p not in out][: n - len(out)]
+    return out
+
+
+@dataclass
 class Interest:
     key: str
     label: str
@@ -126,6 +189,7 @@ class SocialSignals:
     top_posts: list[PostRef] = field(default_factory=list[PostRef])
     interest: list[Interest] = field(default_factory=list[Interest])
     pieces: PostItems = field(default_factory=PostItems)  # item by item (D130)
+    pictures: list[Picture] = field(default_factory=list[Picture])  # 4 or 5 to show (D138)
 
     @property
     def activity_label(self) -> str | None:
@@ -181,6 +245,7 @@ def social_signals(
     recent: list[PostRef] = []
     tagged: list[set[str]] = []
     read: list[tuple[str, str, int, str]] = []  # (text, url, reactions, platform): items
+    found: list[Picture] = []
     for post, platform in rows:
         day = post.posted_at.date()
         if (today - day).days <= 90:
@@ -202,11 +267,19 @@ def social_signals(
             topics=[label for key, label in MIX_TOPICS.items() if key in topics],
         ))  # fmt: skip
         tagged.append(topics)
+        text = read[-1][0]
+        found.append(Picture(
+            url=post.permalink, at=post.posted_at, platform=name,
+            shows=_shows(caption, seen.get(post.id, "")),
+            engagement=engagement(post.metrics or {}), items=items_in(text),
+            shapes=[label for label, pattern in _SHAPE_RES if pattern.search(text)],
+        ))  # fmt: skip
     if not rows:
         out.interest = _interest(jewelry, [], [], 0)
         return out
     out.posts_read = len(recent)
     out.pieces = count_items(read)
+    out.pictures = pick_pictures(found)
     out.last_post_at = rows[0][0].posted_at
     out.last_post = out.last_post_at.date()
     age = (today - out.last_post).days

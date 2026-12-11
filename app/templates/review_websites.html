@@ -71,7 +71,7 @@
                 {% if c.website_source == "supplied" %}{{ ui.check(true, "Address came from your spreadsheet") }}
                 {% elif c.website_source == "email" %}{{ ui.check(true, "Address came from the customer's business email") }}{% endif %}
                 {% if s.get("redirected_from") %}{{ ui.check(false, "Redirected here from " ~ s.redirected_from) }}{% endif %}
-                {% for a in s.get("attempts", []) %}{{ ui.check(false, a.url ~ " could not be opened: " ~ a.error) }}{% endfor %}
+                {% for a in s.get("attempts", []) %}{{ ui.check(false, a.url ~ " could not be opened from India: " ~ (a.error|plain_error)) }}{% endfor %}
               </ul>
             {% endif %}
           </div>

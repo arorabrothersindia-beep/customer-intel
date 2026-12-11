@@ -165,7 +165,7 @@ def test_it_is_at_the_bottom_of_the_dashboard_and_of_the_company_page(cipher: Pi
     for page in (f"/dashboard?company={customer_id}", f"/customers/{customer_id}/report"):
         text = _client("rep@lgd.test").get(page).text
         assert text.count('id="call-sum-title"') == 1, page
-        assert text.index('id="fb-5"') < text.index('id="call-sum-title"')  # under the blocks
+        assert text.index('id="fb-4"') < text.index('id="call-sum-title"')  # under the blocks
         part = text.split('id="call-sum-title"')[1].split("</section>")[0]
         assert 5 <= part.count("<li") <= 10
         assert part.index('class="is-hook"') < part.index("<li>")  # the attractive ones first
@@ -180,15 +180,21 @@ def test_the_social_block_is_about_the_pieces_not_the_followers() -> None:
     two = said(
         blocks(v, {"social": feed(), "products": ["Matching Pair Diamonds", "Pear Shape"]})[2]
     )
-    assert two["Posts most about"] == [
-        "Stud earrings: 6 of 10 posts.", "Pendants and necklaces: 3 of 10 posts.",
+    # Five lines for a cold call (D138): facts first, then what we make of them.
+    assert list(two) == [
+        "Activity", "Promoting now", "Best response", "Business opportunity", "Talking point",
     ]  # fmt: skip
-    assert two["Shapes and stones"] == ["Pear (3)"]
+    assert two["Promoting now"] == [
+        "They post most about stud earrings (6 of 10) and pendants and necklaces (3 of 10)."
+    ]
     assert two["Best response"] == ["Their stud posts get the most likes and comments."]
-    assert two["Say on the call"] == [
+    assert two["Business opportunity"] == [
+        "Studs sell in matched pairs: offer Matching Pair Diamonds.",
+        "A pendant needs one good centre stone: offer Pear Shape.",
+    ]
+    assert two["Talking point"] == [
         "Most of your posts are stud earrings. Which sizes and shapes sell best for you?"
     ]
-    assert two["Their posts call for"] == ["Matching Pair Diamonds", "Pear Shape"]
     assert not any("follower" in line for lines in two.values() for line in lines)
 
 
@@ -200,6 +206,6 @@ def test_most_is_said_only_of_what_they_post_most() -> None:
              ("Hello", "https://i.test/h", 10, "instagram")]  # fmt: skip
     social = SocialSignals(posts_read=12, pieces=count_items(posts))
     two = said(blocks(full(), {"social": social})[2])
-    assert two["Say on the call"] == [
+    assert two["Talking point"] == [
         "You post a lot of bracelets and bangles. Which diamond sizes do you set in them?"
     ]

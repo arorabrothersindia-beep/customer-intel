@@ -29,7 +29,8 @@ ITEMS: tuple[tuple[str, str, str], ...] = (
     ("bracelets", "Bracelets and bangles", r"\bbracelets?\b|\bbangles?\b|\bcuffs?\b"),
     ("rings", "Fashion rings", r"\brings?\b|\bsignet\b"),
     ("watches", "Watches",
-     r"\bwatch(?:es)?\b|\btimepieces?\b|\brolex\b|\bpatek\b|\bomega\b|\bbreitling\b"),
+     r"\bwatch(?:es)?\b|\btimepieces?\b|\brolex\b|\bpatek\b|\bomega\b|\bbreitling\b|\btudor\b|"
+     r"\bdials?\b"),
     ("loose", "Loose diamonds", r"\bloose (?:lab[- ]grown |natural )?(?:diamond|stone)s?\b"),
 )  # fmt: skip
 # A broad item and the narrower ones that already say it.

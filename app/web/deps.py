@@ -29,6 +29,7 @@ from app.social.urls import platform_name
 from app.web.customer_table import website_waiting
 from app.web.help import help_tip
 from app.web.history import field_lines
+from app.web.website_why import plain_error, record_error, website_why
 
 SESSION_COOKIE = "ci_session"
 
@@ -232,6 +233,9 @@ templates.env.filters["name_case"] = name_case  # names in capitals, shown in ti
 templates.env.filters["readable"] = readable
 templates.env.filters["call_summary_text"] = lambda points, name: as_text(name, points)  # pyright: ignore
 templates.env.filters["day"] = day
+templates.env.filters["plain_error"] = plain_error  # "HTTP 402" as "the online store ... closed"
+templates.env.globals["website_why"] = website_why  # pyright: ignore[reportArgumentType]
+templates.env.globals["record_error"] = record_error  # pyright: ignore[reportArgumentType]
 
 
 def matches(value: object, pattern: str) -> bool:

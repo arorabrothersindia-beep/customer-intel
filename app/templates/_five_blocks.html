@@ -1,5 +1,5 @@
 {% import "_ui.html" as ui with context %}
-{# Luke's five points (D116, D123), as app.reports.quick puts them together: short lines a rep can
+{# Luke's points, four since D139 (D116, D123), as app.reports.quick puts them together: short lines a rep can
    read before and during the call. `base` is where the numbered sources are, when not here. #}
 {% macro src(numbers, base) %}{% for n in numbers[:1] %}<a class="src" href="{{ base }}#c{{ n }}" aria-label="Source {{ n }}">{{ n }}</a>{% endfor %}{% endmacro %}
 
@@ -54,7 +54,7 @@
   {% if b.points %}
   <dl class="fb-points">
     {% for p in b.points %}
-    <div class="fb-pt"><dt>{{ p.label }}</dt><dd>
+    <div class="fb-pt"><dt>{{ p.label }}{% if p.tag %}<span class="fb-tag is-{{ p.tag|lower }}">{{ p.tag }}</span>{% endif %}</dt><dd>
       {%- if p.chips %}<span class="chips">{% for c in p.chips %}<span class="badge{{ ' tone-' ~ (c|jewel) if c|jewel }}">{{ c }}</span>{% endfor %}</span>{% endif %}
       {%- if p.lines|length == 1 %}{{ said(p.lines[0], base) }}
       {%- elif p.short_links %}{% for l in p.lines %}{{ said(l, base) }}{{ ", " if not loop.last }}{% endfor %}
@@ -62,18 +62,31 @@
     </dd></div>
     {% endfor %}
   </dl>
-  {% endif %}
-  {% if b.missing %}
-  <div class="fb-missing"><p>Not found, so ask them:</p><ul>{% for m in b.missing %}<li>“{{ m }}”</li>{% endfor %}</ul></div>
-  {% endif %}
-  {% if b.posts %}
-  <details class="fb-more"><summary>{{ ui.icon("image") }}See their best post{{ "s" if b.posts|length > 1 }}</summary>
-    <div class="fb-embeds">{% for p in b.posts %}<figure class="fb-embed{{ ' is-video' if 'youtube' in p.embed }}"><iframe src="{{ p.embed }}" title="{{ p.platform }} post, {{ p.engagement }} likes and comments" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation" allow="encrypted-media; picture-in-picture; fullscreen"></iframe><figcaption class="fb-sub"><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.at|day }}</a>, {{ p.engagement }} likes and comments{% if p.topics %}, {{ p.topics[:2]|join(", ")|lower }}{% endif %}</figcaption></figure>{% endfor %}</div>
-  </details>
+  {% else %}
+  <p class="fb-none">Nothing found on their pages yet.</p>
   {% endif %}
 </section>
 {% endfor %}
 </div>
+{# Their posts through the platforms' own players (D138), across the page under the blocks:
+   what each shows, and how it helps the call. #}
+{% set shots = q.blocks[1].posts if q.blocks|length > 1 else [] %}
+{% if shots %}
+<section class="fb-shots" aria-labelledby="fb-shots-title"{{ help_tip("blocks.shots") }}>
+  <h3 id="fb-shots-title">{{ ui.icon("image") }}Their social posts, and how each helps your call</h3>
+  <ul>
+    {% for x in shots %}{% set p = x.picture %}
+    <li class="fb-shot">
+      {% if p.embed %}<iframe class="{{ 'is-video' if 'youtube' in p.embed }}" src="{{ p.embed }}" title="{{ p.platform }} post of {{ p.at|day }}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation" allow="encrypted-media; picture-in-picture; fullscreen"></iframe>
+      {% else %}<a class="fb-shot-open" href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("link") }}Open the {{ p.platform }} post</a>{% endif %}
+      <p class="fb-shot-what"><span class="fb-tag is-confirmed">What it shows</span>{{ p.shows }}</p>
+      <p class="fb-shot-why"><span class="fb-tag is-opportunity">Why it helps you</span>{{ x.why }}</p>
+      <p class="fb-sub"><a href="{{ p.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ p.platform }}, {{ p.at|day }}</a>{% if p.engagement %}, {{ "{:,}".format(p.engagement) }} likes and comments{% endif %}</p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {{ call_summary(q.summary, name, base) }}
 </div>
 {% endmacro %}

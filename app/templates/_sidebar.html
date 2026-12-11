@@ -1,7 +1,8 @@
 {# The navy sidebar (D117, Luke's spec; Settings moved to the account menu in D132): the same
-   primary places for every role, then the
-   extras each role may open in one folded "More" group, so nothing becomes unreachable. A
-   drawer on phones; collapses to icons on wider screens. #}
+   primary places for every role, then the extras each role may open in one folded "More"
+   group. Reports, Privacy, Rep feedback, Health and Quality left the sidebar at Luke's request
+   (D135); their pages still open from their addresses. Always shown in full on wide screens,
+   with no collapse (D135); a drawer on phones. #}
 {% import "_ui.html" as ui with context %}
 {% macro item(href, icon_name, label, current, tip=none) -%}
 <a class="sb-item" href="{{ href }}" {% if current %}aria-current="page"{% endif %}{% if tip %}{{ help_tip(tip, place="right") }}{% endif %}>{{ ui.icon(icon_name) }}<span class="sb-label">{{ label }}</span>{{ caller() if caller is defined }}</a>
@@ -28,16 +29,11 @@
   {% set more = more + [("/review/websites", "inbox", "Review", "/review", "shell.nav_review")] %}
   {% if auth.role == "admin" %}{% set more = more + [("/admin/product-profile", "box", "Products", "/admin/product-profile", "shell.nav_products"),
       ("/admin/users", "users", "Users", "/admin/users", "shell.nav_users")] %}{% endif %}
-  {% if staff %}{% set more = more + [("/reports", "doc", "Reports", "/reports", "shell.nav_reports")] %}{% endif %}
-  {% if auth.role == "admin" %}{% set more = more + [("/admin/privacy", "shield", "Privacy", "/admin/privacy", "shell.nav_privacy"),
-      ("/admin/feedback", "message", "Rep feedback", "/admin/feedback", "shell.nav_feedback"),
-      ("/admin/health", "pulse", "Health", "/admin/health", "shell.nav_health"),
-      ("/admin/quality", "check-circle", "Quality", "/admin/quality", "shell.nav_quality"),
-      ("/admin/costs", "chart", "Costs", "/admin/costs", "shell.nav_costs")] %}{% endif %}
+  {% if auth.role == "admin" %}{% set more = more + [("/admin/costs", "chart", "Costs", "/admin/costs", "shell.nav_costs")] %}{% endif %}
   {% set more = more + [("/features", "info", "Features", "/features", "shell.nav_features")] %}
   {% set ns_more = namespace(open=false) %}
   {% for href, _, _, prefix, _ in more %}{% if path.startswith(prefix) or (prefix == "/admin/costs" and path.startswith("/admin/runs")) %}{% set ns_more.open = true %}{% endif %}{% endfor %}
-  <details class="sb-group" {% if ns_more.open or sidebar_collapsed %}open{% endif %}>
+  <details class="sb-group" {% if ns_more.open %}open{% endif %}>
     <summary><span>More</span>{% if review_waiting %}<span class="navcount" aria-hidden="true">{{ review_waiting if review_waiting < 100 else "99+" }}</span>{% endif %}{{ ui.icon("chevron-down") }}</summary>
     <ul class="sb-list">
       {% for href, icon_name, label, prefix, tip in more %}
@@ -50,7 +46,4 @@
       {% endfor %}
     </ul>
   </details>
-  <div class="sb-foot">
-    <button type="button" class="sb-item sb-collapse"{{ help_tip("shell.sidebar_collapse", place="right") }} data-sidebar-toggle aria-controls="sidebar" aria-expanded="{{ 'false' if sidebar_collapsed else 'true' }}" >{{ ui.icon("panel-left") }}<span class="sb-label" data-collapse-label>{{ 'Expand sidebar' if sidebar_collapsed else 'Collapse sidebar' }}</span></button>
-  </div>
 </nav>

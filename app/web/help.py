@@ -46,35 +46,10 @@ HELP: dict[str, tuple[str, str]] = {
         "Features",
         "What the tool does, with your workspace's own numbers, and where to find each feature.",
     ),
-    "shell.nav_feedback": (
-        "Rep feedback",
-        "What reps flagged on briefings: facts marked useful, wrong or out of date, and "
-        "profiles marked as not the company's.",
-    ),
-    "shell.nav_health": (
-        "System health",
-        "How each research step, data source and model is doing, the data checks over the "
-        "last 7 days, and recent failures.",
-    ),
-    "shell.nav_privacy": (
-        "Privacy",
-        "Add opt-outs by email, phone, website or company so matching customers are never "
-        "researched, now or in later uploads, and handle erasure requests.",
-    ),
     "shell.nav_products": (
         "Products",
         "Your own product list. Briefings use it to suggest which of your products to offer "
         "each customer first. Admins only.",
-    ),
-    "shell.nav_quality": (
-        "Research quality",
-        "How often your team agrees with the websites and profiles research picked, from "
-        "every decision on Review, and what research most often could not find.",
-    ),
-    "shell.nav_reports": (
-        "Reports",
-        "Three ready-made team reports: Calls by rep, Research by list and Pipeline by fit, "
-        "each with an Excel download. Sales admins only.",
     ),
     "shell.nav_review": (
         "Review",
@@ -105,10 +80,6 @@ HELP: dict[str, tuple[str, str]] = {
         "Search customers",
         "Finds customers by company name, city, country, website or account ID, and shows "
         "the matches on the Customers page.",
-    ),
-    "shell.sidebar_collapse": (
-        "Collapse sidebar",
-        "Shrinks the sidebar to icons to give pages more room. This browser remembers your choice.",
     ),
     "shell.nav_recent": (
         "Recent Research",
@@ -1091,8 +1062,8 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "report.research_tab": (
         "Overview",
-        "Everything research found, in five blocks: website, social media, business "
-        "potential, pre-call preparation and additional research parameters.",
+        "Everything research found, in four blocks: website, social media, pre-call "
+        "preparation and additional research parameters.",
     ),
     "blocks.new": (
         "What is new with them",
@@ -1111,18 +1082,20 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "blocks.website": (
         "Website Research Criteria",
-        "Who they are, what they sell, their prices and customers, and where we could help, from "
-        "their own website.",
+        "Five lines to read before a cold call: what they do, one thing from their site to "
+        "mention, the opportunity, what to offer first and why, and how to open. Confirmed is "
+        "what their site shows; Opportunity is our reading of it.",
     ),
     "blocks.social": (
         "Social Media Research",
-        "What their own posts show: the pieces they post most, the shapes and stones, what gets "
-        "the best response, what is new, and what to say about it on the call.",
+        "Five lines from their own posts: where and how often they post, what they promote now, "
+        "what gets the best response, the opportunity for us, and one thing to mention with a "
+        "question. Their posts themselves are shown under the four blocks.",
     ),
-    "blocks.potential": (
-        "Business Potential",
-        "Whether they are worth a call, what they can buy, what to offer them and the chance of "
-        "repeat orders.",
+    "blocks.shots": (
+        "Their social posts",
+        "Up to five of their recent posts, the ones showing pieces we supply first. Each says what "
+        "it shows, from the caption or the picture, and how it helps your call.",
     ),
     "blocks.precall": (
         "Pre-Call Preparation",
@@ -1131,8 +1104,7 @@ HELP: dict[str, tuple[str, str]] = {
     ),
     "blocks.additional": (
         "Additional Research",
-        "Google rating, what customers say, stores, certificates, recent news, and what was not "
-        "found, so you can ask.",
+        "Google rating, what customers say, stores, certificates and recent news.",
     ),
     "report.potential": (
         "Business potential",

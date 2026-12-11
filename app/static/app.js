@@ -44,44 +44,13 @@
     document.querySelectorAll(".menu-panel[popover]:popover-open").forEach((m) => m.hidePopover());
   }, { passive: true });
 
-  let sbTip = null;
-  function hideTip() {
-    sbTip?.remove();
-    sbTip = null;
-  }
-  function showTip(item) {
-    hideTip();
-    if (!item || !shell?.classList.contains("is-collapsed") || window.innerWidth < 900) return;
-    const label = item.querySelector(".sb-label")?.textContent.trim();
-    if (!label) return;
-    const count = item.querySelector(".navcount")?.textContent.trim();
-    sbTip = document.createElement("div");
-    sbTip.className = "sb-tip";
-    sbTip.setAttribute("aria-hidden", "true");  // the label is already the item's name
-    sbTip.textContent = count ? `${label} (${count} waiting)` : label;
-    document.body.append(sbTip);
-    const r = item.getBoundingClientRect();
-    sbTip.style.left = r.right + 8 + "px";
-    sbTip.style.top = r.top + r.height / 2 - sbTip.offsetHeight / 2 + "px";
-  }
-
-  // Sidebar: collapse to icons on wide screens (remembered in a cookie the server reads, so
-  // the next page renders collapsed without a flash); a drawer on narrow ones.
+  // Sidebar: always shown in full on wide screens, with no collapse (D135); a drawer on
+  // narrow ones.
   const shell = document.querySelector("[data-shell]");
   if (shell) {
     const sidebar = document.getElementById("sidebar");
     const scrim = shell.querySelector("[data-drawer-close]");
     const opener = shell.querySelector("[data-drawer-open]");
-    shell.querySelector("[data-sidebar-toggle]")?.addEventListener("click", (event) => {
-      const collapsed = shell.classList.toggle("is-collapsed");
-      document.cookie = "ui_sidebar=" + (collapsed ? "collapsed" : "open") + "; path=/; max-age=31536000; SameSite=Lax";
-      event.currentTarget.setAttribute("aria-expanded", String(!collapsed));
-      const label = event.currentTarget.querySelector("[data-collapse-label]");
-      if (label) label.textContent = collapsed ? "Expand sidebar" : "Collapse sidebar";
-      hideTip();
-      // Collapsed, every item shows as an icon, so groups stay open.
-      if (collapsed) shell.querySelectorAll(".sb-group").forEach((g) => { g.open = true; });
-    });
     const setDrawer = (open) => {
       shell.classList.toggle("drawer-open", open);
       scrim.hidden = !open;
@@ -105,13 +74,6 @@
       else if (!event.shiftKey && document.activeElement === last) { first.focus(); event.preventDefault(); }
     });
     window.matchMedia("(min-width: 900px)").addEventListener("change", (m) => { if (m.matches) setDrawer(false); });
-
-    // Collapsed, each icon shows its name (and the Review count) beside it on hover and focus.
-    sidebar.addEventListener("mouseover", (event) => showTip(event.target.closest(".sb-item, .brand")));
-    sidebar.addEventListener("focusin", (event) => showTip(event.target.closest(".sb-item, .brand")));
-    sidebar.addEventListener("mouseout", hideTip);
-    sidebar.addEventListener("focusout", hideTip);
-    sidebar.addEventListener("scroll", hideTip, { passive: true });
   }
 
   // Confirmation in a styled dialog (window.confirm where <dialog> is missing). The question
@@ -692,7 +654,8 @@
     });
     area.hidden = true;
     area.required = false;  // the server still refuses an empty list, with its own message
-    box.querySelector("[data-products-hint]")?.replaceChildren("One row per product. Code, name and description are needed; the price tier is optional.");
+    box.querySelector("[data-products-hint]")?.replaceChildren("One row per product, up to 40. Briefings suggest only these. Code: a short unique tag such as LGD-SOL. " +
+      "Name: what the buyer calls it. Description: the shapes, sizes and certificates a buyer would ask about. Price tier: optional, such as entry, mid or high.");
     (area.closest("label") || area).after(wrap);
     area.form?.addEventListener("submit", sync);
   });
@@ -971,4 +934,15 @@
     const card = event.target instanceof Element ? event.target.closest(TILT) : null;
     if (card && !card.contains(event.relatedTarget)) settle(card);
   });
+
+  // Text boxes that grow with their text instead of scrolling inside (D141). Browsers with
+  // CSS field-sizing do it themselves; this covers the rest.
+  if (!CSS.supports("field-sizing", "content")) {
+    const grow = (area) => { area.style.height = "auto"; area.style.height = area.scrollHeight + 2 + "px"; };
+    document.querySelectorAll("textarea[data-grow]").forEach((area) => {
+      grow(area);
+      area.addEventListener("input", () => grow(area));
+    });
+    window.addEventListener("resize", () => document.querySelectorAll("textarea[data-grow]").forEach(grow));
+  }
 })();

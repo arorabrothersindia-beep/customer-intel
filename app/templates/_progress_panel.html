@@ -30,8 +30,10 @@
   <div data-worker-notice{% if not p.worker_down %} hidden{% endif %}>{{ ui.notice("The research worker isn't running, so nothing moves until it is started.", "warning") }}</div>
   {% elif p.state == "review" %}
   <h2 class="title u-mt-0"{{ help_tip("progress.website") }}>Is this {{ name }}'s website?</h2>
-  <p class="muted">Culet found a site but isn't sure it is theirs. Open it, then answer. Research goes on from there.</p>
-  {% if site %}<p><a class="btn secondary" href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("external") }}{{ site }}</a></p>{% endif %}
+  <p class="muted">{{ website_why(c) }}</p>
+  {% if record_error(c) %}<p class="small"><a href="{{ c.website_url }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("external") }}Open {{ bare(c.website_url) }} to check it yourself</a></p>{% endif %}
+  {% if site %}<p><a class="btn secondary" href="{{ c.resolved_website }}" target="_blank" rel="noopener noreferrer nofollow">{{ ui.icon("external") }}{{ site }}</a></p>
+  {% set s = c.website_signals or {} %}{% if s.get("site_name") %}<p class="small muted">The site calls itself “{{ s.site_name }}”.{% if s.get("city_on_page") %} It mentions {{ c.city|name_case }}.{% endif %}</p>{% endif %}{% endif %}
   <div class="row u-gap-2 u-wrap">
     {% if site %}{{ answer(c, "confirm", "Yes, it's theirs", "btn", back) }}{% endif %}
     {{ answer(c, "reject", "No, not theirs", "btn secondary", back) }}
