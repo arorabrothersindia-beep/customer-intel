@@ -89,17 +89,28 @@ def save_profile(
     user_id: uuid.UUID,
     ip: str | None,
 ) -> ProductProfile:
-    offering, segments, proof_points = (s.strip() for s in (offering, segments, proof_points))
+    # Browsers send a line break as two characters; the limits count it once, as typed.
+    offering, segments, proof_points, products_text = (
+        s.replace("\r\n", "\n").strip() for s in (offering, segments, proof_points, products_text)
+    )
     if not offering or not segments:
         raise ProfileError("Describe what you sell and who you sell to")
+    for label, value, limit in (
+        ("What you sell", offering, 5000),
+        ("Who you sell to", segments, 3000),
+        ("Why customers buy from you", proof_points, 3000),
+        ("The product list", products_text, 30000),
+    ):
+        if len(value) > limit:
+            raise ProfileError(f"{label} is too long: {len(value)} characters, at most {limit}")
     products = parse_products(products_text)
     version = (db.scalar(select(func.max(ProductProfile.version))) or 0) + 1
     profile = ProductProfile(
         tenant_id=tenant_id,
         version=version,
-        offering=offering[:5000],
-        segments=segments[:3000],
-        proof_points=proof_points[:3000],
+        offering=offering,
+        segments=segments,
+        proof_points=proof_points,
         products=products,
         created_by=user_id,
     )

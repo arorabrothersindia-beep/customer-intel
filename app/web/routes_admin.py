@@ -178,10 +178,12 @@ def save_product_profile(
     request: Request,
     db: Db,
     ctx: Admin,
-    offering: Annotated[str, Form(max_length=5000)],
-    segments: Annotated[str, Form(max_length=3000)],
-    products: Annotated[str, Form(max_length=30000)],
-    proof_points: Annotated[str, Form(max_length=3000)] = "",
+    # Blank or too long is save_profile's to refuse: the page comes back with what was typed,
+    # where a Form limit here would answer with raw JSON.
+    offering: Annotated[str, Form()] = "",
+    segments: Annotated[str, Form()] = "",
+    products: Annotated[str, Form()] = "",
+    proof_points: Annotated[str, Form()] = "",
 ) -> Response:
     try:
         save_profile(

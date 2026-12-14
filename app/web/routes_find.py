@@ -126,6 +126,13 @@ def find_company(
         return render_dashboard(request, db, ctx, error=str(exc), q=q, status=400)
 
 
+@router.get("/find")
+def find_reopened() -> Response:
+    """A search that shows a message leaves the browser on /find: a refresh, a bookmark or a
+    sign-in that returns there opens the dashboard, where the search is."""
+    return RedirectResponse("/dashboard", status_code=303)
+
+
 @router.post("/find/choose", dependencies=[Csrf])
 def choose_company(
     request: Request,

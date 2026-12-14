@@ -36,6 +36,59 @@ def test_saving_shows_a_confirmation() -> None:
     assert "Products saved" not in client.get("/admin/product-profile?done=<script>").text
 
 
+@pytest.mark.parametrize(
+    ("changed", "message"),
+    [
+        ({"products": ""}, "Add at least one product"),
+        ({"offering": ""}, "Describe what you sell and who you sell to"),
+        ({"offering": "x" * 5001}, "What you sell is too long: 5001 characters, at most 5000"),
+        ({"proof_points": "x" * 3001}, "at most 3000"),
+    ],
+)
+def test_products_that_cannot_be_saved_say_why_and_keep_what_was_typed(
+    changed: dict[str, str], message: str
+) -> None:
+    seed = seed_tenant("A", "a@a.test")
+    client = _signed_in(seed.admin_email)
+    token = re.search(
+        r'name="csrf_token" value="([^"]+)"', client.get("/admin/product-profile").text
+    )
+    assert token
+    form = {"csrf_token": token.group(1), "offering": "Lab-grown diamonds.",
+            "segments": "Jewellers in Antwerp.", "proof_points": "",
+            "products": "LGD-SOL | Solitaires | Round stones | mid"}  # fmt: skip
+    refused = client.post("/admin/product-profile", data=form | changed)
+    assert refused.status_code == 400
+    assert refused.headers["content-type"].startswith("text/html")
+    assert message in refused.text
+    assert "Jewellers in Antwerp." in refused.text
+    assert "No products yet." in client.get("/admin/product-profile").text  # nothing was saved
+
+
+def test_product_text_limits_count_a_line_break_once() -> None:
+    """Browsers send a line break as two characters; the limit is on what the person typed."""
+    seed = seed_tenant("A", "a@a.test")
+    client = _signed_in(seed.admin_email)
+    token = re.search(
+        r'name="csrf_token" value="([^"]+)"', client.get("/admin/product-profile").text
+    )
+    assert token
+    saved = client.post(
+        "/admin/product-profile",
+        data={"csrf_token": token.group(1), "offering": "\r\n".join(["x" * 49] * 100),
+              "segments": "Jewellers.", "products": "LGD-SOL | Solitaires | Round stones"},
+    )  # fmt: skip
+    assert saved.status_code == 303
+
+
+def test_reopening_the_search_address_goes_to_the_dashboard() -> None:
+    """A search that shows a message leaves the browser on /find; a refresh asks for it again."""
+    seed = seed_tenant("A", "a@a.test")
+    response = _signed_in(seed.admin_email).get("/find")
+    assert response.status_code == 303
+    assert response.headers["location"] == "/dashboard"
+
+
 def test_static_assets_are_versioned_and_cached() -> None:
     seed = seed_tenant("A", "a@a.test")
     page = _signed_in(seed.admin_email).get("/customers")
