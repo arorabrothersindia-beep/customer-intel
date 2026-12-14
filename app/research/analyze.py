@@ -60,6 +60,7 @@ from app.reports.view import evidence_for
 from app.research import prompts
 from app.research.budget import month_left
 from app.research.highlights import is_current, prepare, read_highlights
+from app.research.listings import LISTING_ADAPTERS, MANTA_ADAPTER, YELP_ADAPTER
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, StepResult, same_site
 from app.research.places import GOOGLE_ADAPTERS, PLACES_ADAPTER, REVIEWS_ADAPTER
 from app.research.reuse import (
@@ -200,12 +201,16 @@ def load_docs(ctx: StepContext) -> list[Doc]:
         row.adapter: row
         for row in ctx.db.scalars(
             select(Source)
-            .where(Source.customer_id == customer.id, Source.adapter.in_(GOOGLE_ADAPTERS))
+            .where(
+                Source.customer_id == customer.id,
+                Source.adapter.in_((*GOOGLE_ADAPTERS, *LISTING_ADAPTERS)),
+            )
             .order_by(Source.fetched_at)  # newest last, so it wins
         )
     }
     for adapter, label in ((PLACES_ADAPTER, "Google business profile"),
-                           (REVIEWS_ADAPTER, "Google reviews")):  # fmt: skip
+                           (REVIEWS_ADAPTER, "Google reviews"), (YELP_ADAPTER, "Yelp listing"),
+                           (MANTA_ADAPTER, "Manta listing")):  # fmt: skip
         row = google.get(adapter)
         if row is not None and row.text:
             seen_urls.add(f"{row.final_url}#{adapter}")

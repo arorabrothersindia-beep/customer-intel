@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import audit
-from app.intake.normalize import normalize_website
+from app.intake.normalize import is_listing_host, normalize_website
 from app.models import Customer, SocialAccount
 from app.research.queue import requeue_after_review
 
@@ -62,6 +62,42 @@ def resolve_website_review(
     )
     # Either way the run goes on: with the confirmed site, or (rejected) from our records alone.
     requeue_after_review(db, customer=customer)
+
+
+def accept_given_website(
+    db: Session,
+    *,
+    customer: Customer,
+    url: str | None,
+    from_image: bool,
+    user_id: uuid.UUID,
+    ip: str | None,
+) -> bool:
+    """A website the person gave when searching, typed or on their contact screenshot (D143):
+    it is theirs, so research uses it without asking. A directory page or a bad address is not
+    a website; False leaves the usual search and check in place. A site a person already
+    decided on stays as they decided."""
+    normalized, host, issue = normalize_website(url)
+    if normalized is None or issue or host is None or is_listing_host(host):
+        return False
+    if customer.website_source == "manual" and customer.website_status in ("confirmed", "rejected"):
+        return False
+    customer.website_status = "confirmed"
+    customer.resolved_website = normalized
+    customer.website_source = "manual"
+    customer.website_confidence = 1.0
+    customer.website_signals = {"given": "screenshot" if from_image else "typed"}
+    audit.record(
+        db,
+        tenant_id=customer.tenant_id,
+        user_id=user_id,
+        action="website.given",
+        target=str(customer.id),
+        ip=ip,
+        details={"host": host, "image": from_image},
+    )
+    requeue_after_review(db, customer=customer)  # a run waiting on the question goes on
+    return True
 
 
 def _site_host(url: str | None) -> str | None:

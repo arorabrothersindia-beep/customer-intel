@@ -26,6 +26,7 @@ from app.chat.thread import ChatError, add_company, addable, start_if_needed
 from app.intake.normalize import is_listing_host, normalize_website
 from app.models import Customer, SocialAccount
 from app.pii.crypto import PiiCipher, PiiDecryptError
+from app.research.review import accept_given_website
 from app.research.website import registrable
 from app.social.discovery import compact_handle
 from app.social.review import add_profile
@@ -236,10 +237,20 @@ def _track(db: Session, query: Query, customer: Customer, *, new: bool, user_id:
     )  # fmt: skip
 
 
+def _given_website(db: Session, query: Query, customer: Customer, *, user_id: uuid.UUID,
+                   ip: str | None) -> None:  # fmt: skip
+    """The website on their contact screen, or typed with the name, is theirs (D143): research
+    uses it and does not ask "Is this their website?"."""
+    if query.details.website:
+        accept_given_website(db, customer=customer, url=query.details.website,
+                             from_image=query.from_image, user_id=user_id, ip=ip)  # fmt: skip
+
+
 def open_existing(db: Session, query: Query, customer: Customer, *, user_id: uuid.UUID,
                   ip: str | None) -> Customer:  # fmt: skip
     """A company on file: researched now if it never was."""
     _track(db, query, customer, new=False, user_id=user_id, ip=ip)
+    _given_website(db, query, customer, user_id=user_id, ip=ip)
     start_if_needed(db, customer, user_id=user_id, ip=ip)
     return customer
 
@@ -265,6 +276,7 @@ def add_new(db: Session, cipher: PiiCipher, query: Query, *, tenant_id: uuid.UUI
         # name a better name than the handle.
         account.match_signals = {"manual": True, "searched": True, "named_from_handle": from_handle}
     _track(db, query, customer, new=True, user_id=user_id, ip=ip)
+    _given_website(db, query, customer, user_id=user_id, ip=ip)
     start_if_needed(db, customer, user_id=user_id, ip=ip)
     return customer
 

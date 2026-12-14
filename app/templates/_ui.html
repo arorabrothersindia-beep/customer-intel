@@ -102,7 +102,7 @@
 {# Where a customer's research is: Website, Pages, Facts, Pitch. run.step is the last step
    that finished, so the one under way is the next. #}
 {% macro step_index(run) -%}
-{{ {"website": 1, "crawl": 1, "social": 1, "collect": 2, "analyze": 3, "report": 3, "priority": 4}.get(run.step, 0) if run else 0 }}
+{{ {"website": 1, "crawl": 1, "social": 1, "collect": 2, "places": 2, "listings": 2, "analyze": 3, "report": 3, "priority": 4}.get(run.step, 0) if run else 0 }}
 {%- endmacro %}
 
 {% macro step_chips(run) -%}

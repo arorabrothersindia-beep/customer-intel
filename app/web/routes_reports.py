@@ -38,6 +38,7 @@ from app.research import changes as rules
 from app.research import highlights
 from app.research.company_profile import build_profile
 from app.research.jewelry import BUSINESS_KINDS, TRADE_TOPICS, openings, trade_topics
+from app.research.listings import directory_listings
 from app.research.places import google_profile
 from app.research.queue import regenerate_report, research_busy
 from app.research.snapshots import logo_data_uri
@@ -194,11 +195,13 @@ def trade_card(
     seen = highlights.stored(db, customer) if social else []  # D125: new and attractive
     profile = latest_profile(db) if social else None
     ours = strengths(profile)  # D129
+    listed = directory_listings(db, customer.id) if social else []  # D143
     names = [str(p.get("name") or "") for p in (profile.products if profile else [])]  # D130
     if jewelry is None:
         return {"site": site, "labels": [], "stores": None, "price_tier": None, "kinds": [],
                 "openings": [], "social": signals, "estimate": money,
-                "highlights": seen, "strengths": ours, "products": names}  # fmt: skip
+                "highlights": seen, "strengths": ours, "products": names,
+                "listings": listed}  # fmt: skip
     return {
         "social": signals,
         "highlights": seen,
@@ -206,6 +209,7 @@ def trade_card(
         "products": names,
         "estimate": money,
         "google": google_profile(db, customer.id) if social else None,  # D114
+        "listings": listed,  # Yelp and Manta (D143)
         "site": site,
         "labels": [TRADE_TOPICS[key] for key in trade_topics(jewelry)],
         "stores": jewelry.store_count[0].value if jewelry.store_count else None,

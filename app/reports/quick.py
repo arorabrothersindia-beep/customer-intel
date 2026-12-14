@@ -19,6 +19,7 @@ from app.fmt import greet, local
 from app.models import Customer
 from app.reports.view import CitedView, ClaimView, ReportView
 from app.research.highlights import NEW_DAYS, Highlight
+from app.research.listings import without_phones
 from app.research.social_signals import Picture, SocialSignals
 from app.social.urls import platform_name
 
@@ -564,6 +565,8 @@ def _additional(v: ReportView, trade: dict[str, Any], said: _Said) -> list[Point
         count = g.get("rating_count")
         text = f"{g['rating']:g} stars{f' from {count:,} reviews' if count else ''}."
         out += _point("Google rating", [Line(text, url=g.get("url"))])
+    for listing in cast(list[dict[str, Any]], trade.get("listings") or []):
+        out += _point(str(listing.get("directory") or "Listing"), [_listed(listing)])
     praise = said.lines(v, "What customers say", 3, _not_the_rating)
     out += _point("Customers say", praise)
     stores = str(trade.get("stores") or "")
@@ -579,6 +582,21 @@ def _additional(v: ReportView, trade: dict[str, Any], said: _Said) -> list[Point
         if f.get("key") == "suppliers" and f.get("points"):
             out += _point("Competitors", said.cited(cast(list[CitedView], f["points"]), 2))
     return out
+
+
+def _listed(listing: dict[str, Any]) -> Line:
+    """A Yelp or Manta listing in one line (D143): its rating, and the name it is listed under,
+    which can differ from the name on file. Phone numbers stay out of the line."""
+    title = str(listing.get("title") or "")
+    name = re.split(r"\s+[-|]\s+", title, maxsplit=1)[0].strip()
+    rating, count = listing.get("rating"), listing.get("rating_count")
+    if isinstance(rating, int | float):
+        stars = f"{rating:g} stars{f' from {count:,} reviews' if isinstance(count, int) else ''}"
+        text = f"{stars}, listed as {name}." if name else f"{stars}."
+    else:
+        about = without_phones(str(listing.get("snippet") or "")).strip(" ,.")
+        text = f"Listed as {name}{f': {about}' if about else ''}." if name else f"{about}."
+    return Line(short(text), url=listing.get("url"))
 
 
 # What a salesperson should know and the research did not find: the question that finds out, by
@@ -623,6 +641,14 @@ def _sparks(
         special.append(Spark(f"Google customers give them {g['rating']:g} of 5 stars "
                              f"({g['rating_count']:,} reviews).", url=g.get("url"),
                              source="Google"))  # fmt: skip
+    for listing in cast(list[dict[str, Any]], trade.get("listings") or []):
+        stars, count = listing.get("rating"), listing.get("rating_count")
+        liked = isinstance(stars, int | float) and stars >= 4.5
+        if liked and isinstance(count, int) and count >= 20:
+            where = str(listing.get("directory") or "Yelp")
+            special.append(Spark(f"{where} customers give them {stars:g} of 5 stars "
+                                 f"({count:,} reviews).", url=listing.get("url"),
+                                 source=where))  # fmt: skip
 
     def facts(fields: tuple[str, ...], dated: bool) -> list[Spark]:
         out: list[Spark] = []

@@ -27,6 +27,7 @@ from app.llm.router import (
 )
 from app.models import Customer, ResearchRun, SocialAccount, SocialPost, Source
 from app.research import prompts
+from app.research.listings import LISTING_ADAPTERS, YELP_ADAPTER
 from app.research.pipeline import WEBSITE_ADAPTER, StepContext, same_site
 from app.research.places import GOOGLE_ADAPTERS
 
@@ -160,10 +161,12 @@ def _clean(text: str) -> str:
 
 
 def _order(docs: list[Any]) -> list[Any]:
-    """The posts first: they are what this reads for. Then reviews, then the main pages."""
+    """The posts first: they are what this reads for. Then reviews and listings, then the main
+    pages."""
     posts = [d for d in docs if d.kind == "post"]
-    google = [d for d in docs if d.kind == "page" and d.label.startswith("Google")]
-    pages = [d for d in docs if d.kind == "page" and not d.label.startswith("Google")]
+    listed = ("Google", "Yelp", "Manta")  # reviews and directory listings (D114, D143)
+    google = [d for d in docs if d.kind == "page" and d.label.startswith(listed)]
+    pages = [d for d in docs if d.kind == "page" and not d.label.startswith(listed)]
     return [*posts, *google, *pages[:PAGES]]
 
 
@@ -472,6 +475,7 @@ def stored(db: Session, customer: Customer) -> list[Highlight]:
             select(Source).where(Source.id.in_(ids["page"]), Source.customer_id == customer.id)
         )
         if s.adapter in GOOGLE_ADAPTERS
+        or s.adapter in LISTING_ADAPTERS
         or (s.adapter == WEBSITE_ADAPTER and same_site(s.final_url, site))
     }
     from app.social.urls import platform_name
@@ -488,9 +492,11 @@ def stored(db: Session, customer: Customer) -> list[Highlight]:
             page = pages.get(row_id)
             if page is None:
                 continue
-            google = page.adapter in GOOGLE_ADAPTERS
             url, at = page.final_url, None
-            where = "Google reviews" if google else "Their website"
+            where = ("Google reviews" if page.adapter in GOOGLE_ADAPTERS
+                     else "Yelp" if page.adapter == YELP_ADAPTER
+                     else "Manta" if page.adapter in LISTING_ADAPTERS
+                     else "Their website")  # fmt: skip
         out.append(Highlight(i["kind"], i["text"], i.get("say") or "", url, where, at))
     return out
 

@@ -45,7 +45,8 @@ from app.research.website import registrable
 CHAT_LIST = "Chat lookups"
 STAGES = ("Finding the website", "Reading their pages", "Checking facts", "Writing the pitch",
           "Scoring")  # fmt: skip
-_STEP_AT = {"website": 1, "crawl": 1, "social": 1, "collect": 2, "analyze": 3, "report": 3,
+_STEP_AT = {"website": 1, "crawl": 1, "social": 1, "collect": 2, "places": 2, "listings": 2,
+            "analyze": 3, "report": 3,
             "priority": 4}  # fmt: skip
 MAX_QUESTION = 1000
 
