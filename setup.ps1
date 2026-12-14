@@ -110,5 +110,5 @@ if ($RunTests) {
 }
 
 Step 'Ready'
-Write-Host 'Web app:  uv run python -m uvicorn app.main:app --reload   -> http://127.0.0.1:8000/login'
+Write-Host 'Web app:  uv run python -m uvicorn app.main:app --reload --port 8010   -> http://127.0.0.1:8010/login'
 Write-Host 'Worker:   uv run python -m app.worker'

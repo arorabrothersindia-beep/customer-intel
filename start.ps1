@@ -17,7 +17,7 @@ param([switch]$NoBrowser)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-$Url = 'http://127.0.0.1:8000'
+$Url = 'http://127.0.0.1:8010'
 $Python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 $PidFile = Join-Path $PSScriptRoot '.culet-pids'  # windows this script opened, for stop.bat
 
@@ -54,6 +54,17 @@ function Update-Path {
 }
 
 Write-Host 'Starting Culet' -ForegroundColor Cyan
+
+# On a server where Culet is installed as Windows services (culet-db, culet-ollama, culet-web,
+# culet-worker), start those instead: they run hidden and start with Windows.
+if (Get-Service culet-web -ErrorAction SilentlyContinue) {
+    foreach ($name in 'culet-db', 'culet-ollama', 'culet-web', 'culet-worker') { Start-Service $name }
+    Wait-Until 'The web app' 90 { Test-Url "$Url/healthz" }
+    Wait-Until 'The research worker' 90 { Test-Url "$Url/healthz/worker" }
+    Write-Host "`nCulet is running in the background at $Url/login" -ForegroundColor Green
+    if (-not $NoBrowser) { Start-Process "$Url/login" }
+    exit 0
+}
 
 # 1. First run on this computer: install tools, create .env and the database.
 if (-not (Test-Path .env) -or -not (Test-Path $Python)) {
@@ -170,7 +181,7 @@ if (Test-Url "$Url/healthz") {
     Ok 'The web app is already running'
 } else {
     $proc = Start-Process cmd -PassThru -WorkingDirectory $PSScriptRoot -WindowStyle Minimized -ArgumentList @(
-        '/k', "title Culet web app && `"$Python`" -m uvicorn app.main:app --host 127.0.0.1 --port 8000")
+        '/k', "title Culet web app && `"$Python`" -m uvicorn app.main:app --host 127.0.0.1 --port 8010")
     Add-Content -Path $PidFile -Value $proc.Id  # stop.bat closes this window and what runs in it
     Wait-Until 'The web app' 90 { Test-Url "$Url/healthz" }
     Ok 'Web app started (window "Culet web app")'

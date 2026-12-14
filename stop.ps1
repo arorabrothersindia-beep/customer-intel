@@ -14,6 +14,13 @@ $PidFile = Join-Path $PSScriptRoot '.culet-pids'
 
 Write-Host 'Stopping Culet' -ForegroundColor Cyan
 
+# Installed as Windows services (see start.ps1): stop those. They start again with Windows.
+if (Get-Service culet-web -ErrorAction SilentlyContinue) {
+    foreach ($name in 'culet-worker', 'culet-web', 'culet-ollama', 'culet-db') { Stop-Service $name }
+    Write-Host "`nCulet is stopped (your data is kept). Run start.bat to start it again." -ForegroundColor Green
+    exit 0
+}
+
 # The windows start.bat opened, each with its whole process tree (the venv's python.exe is a
 # launcher that runs the real Python as a child, so the tree matters).
 $stopped = 0
