@@ -151,9 +151,8 @@ def test_pages_of_one_host_load_together_but_start_a_pace_apart() -> None:
 
     times = sorted(t for _, path, t in site.hits if path in ("/a", "/b", "/c"))
     assert took < 2.0  # one at a time would be 2.4s or more
-    # Starts are 0.2s apart; each opens its own connection, so arrivals can be a little closer.
-    assert times[1] - times[0] >= 0.15
-    assert times[2] - times[1] >= 0.15
+    assert times[1] - times[0] >= 0.19
+    assert times[2] - times[1] >= 0.19
 
 
 def test_a_redirect_is_followed_without_waiting_its_turn() -> None:
