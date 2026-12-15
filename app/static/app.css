@@ -2618,8 +2618,6 @@ form.find-new { align-items: flex-end; }
 .spark-card li:first-child { border-top: 0; padding-top: 4px; }
 .spark-card li:last-child { padding-bottom: 0; }
 .spark-what { margin: 0; font-size: var(--text-md); font-weight: 600; color: var(--ink); line-height: 1.4; overflow-wrap: anywhere; }
-.spark-say { margin: 4px 0 0; font-size: var(--text-sm); color: var(--ink); line-height: 1.45; }
-.spark-say b { color: var(--ink-2); font-weight: 600; }
 /* A block with nothing found says so in one quiet line (D140: no "ask them" box). */
 .fb-none { margin: 0 var(--s4) var(--s4); color: var(--ink-3); font-size: var(--text-sm); font-style: italic; }
 @container fb (max-width: 699px) { .sparks { grid-template-columns: minmax(0, 1fr); } }

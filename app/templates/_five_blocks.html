@@ -5,14 +5,13 @@
 
 {% macro said(l, base) %}{% if l.ask %}<span class="fb-say">“{{ l.text }}”</span>{% elif l.url %}<a href="{{ l.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ l.text }}</a>{% else %}{{ l.text }}{% endif %}{{ src(l.refs, base) }}{% if l.reply %}<span class="fb-reply"><b>You say:</b> {{ l.reply }}</span>{% endif %}{% endmacro %}
 
-{# What is new and what is attractive about them (D125), each with a line to say. #}
+{# What is new and what is attractive about them (D125). The line to say is not shown on the cards (D145). #}
 {% macro spark_list(id, title, icon, items, base) %}
 <section class="spark-card spark-{{ id }}" aria-labelledby="spark-{{ id }}"{{ help_tip("blocks." ~ id) }}>
   <h3 id="spark-{{ id }}">{{ ui.icon(icon) }}{{ title }}</h3>
   <ul>
     {% for x in items %}
     <li><p class="spark-what">{{ x.text }}{{ src(x.refs, base) }}</p>
-      {% if x.say %}<p class="spark-say"><b>Say:</b> “{{ x.say }}”</p>{% endif %}
       {% if x.source or x.at %}<p class="fb-sub">{% if x.url %}<a href="{{ x.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ x.source or "Source" }}</a>{% else %}{{ x.source }}{% endif %}{% if x.at %}{{ ", " if x.source }}{{ x.at|day }}{% endif %}</p>{% endif %}
     </li>
     {% endfor %}
