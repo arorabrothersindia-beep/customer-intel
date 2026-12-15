@@ -103,6 +103,7 @@ def serve(
     host_interval: float = 0.0,
     max_bytes: int = 200_000,
     timeout: float = 5.0,
+    host_concurrency: int = 1,
 ) -> Generator[tuple[Site, Fetcher]]:
     """Yield (site, fetcher).
 
@@ -133,6 +134,7 @@ def serve(
         max_redirects=3,
         host_interval=host_interval,
         backend=backend,
+        host_concurrency=host_concurrency,
     )
     try:
         yield site, fetcher

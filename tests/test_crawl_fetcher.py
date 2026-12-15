@@ -1,5 +1,6 @@
 import gzip
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -132,7 +133,55 @@ def test_requests_to_one_host_are_spaced() -> None:
         fetcher.fetch("http://acme.test/b")
 
     times = [t for _, path, t in site.hits if path in ("/a", "/b")]
-    assert times[1] - times[0] >= 0.39
+    # Starts are spaced (D144); the server sees the first a little late when it had to connect.
+    assert times[1] - times[0] >= 0.35
+
+
+def test_pages_of_one_host_load_together_but_start_a_pace_apart() -> None:
+    # D144: three slow pages open at once, each started at least the interval after the last.
+    with serve(host_interval=0.2, host_concurrency=3) as (site, fetcher):
+        for path in ("/a", "/b", "/c"):
+            site.html("acme.test", path, path, delay=0.8)
+        fetcher.fetch("http://acme.test/robots.txt")  # read once, before the pages
+        started = time.monotonic()
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(fetcher.fetch, ["http://acme.test/a", "http://acme.test/b",
+                                          "http://acme.test/c"]))  # fmt: skip
+        took = time.monotonic() - started
+
+    times = sorted(t for _, path, t in site.hits if path in ("/a", "/b", "/c"))
+    assert took < 2.0  # one at a time would be 2.4s or more
+    # Starts are 0.2s apart; each opens its own connection, so arrivals can be a little closer.
+    assert times[1] - times[0] >= 0.15
+    assert times[2] - times[1] >= 0.15
+
+
+def test_a_redirect_is_followed_without_waiting_its_turn() -> None:
+    # D144: /necklaces -> /necklaces/ is one page load, so the second hop is not spaced out.
+    with serve(host_interval=0.6) as (site, fetcher):
+        site.add("acme.test", "/rings", Page(301, b"", {"Location": "/rings/"}))
+        site.html("acme.test", "/rings/", "rings")
+        fetcher.fetch("http://acme.test/robots.txt")
+        time.sleep(0.7)
+
+        assert fetcher.fetch("http://acme.test/rings").final_url == "http://acme.test/rings/"
+
+    times = {path: t for _, path, t in site.hits}
+    assert times["/rings/"] - times["/rings"] < 0.3
+
+
+def test_a_crawl_delay_in_robots_txt_is_kept() -> None:
+    with serve(host_interval=0.0, host_concurrency=3) as (site, fetcher):
+        robots = Page(body=b"User-agent: *\nCrawl-delay: 1\n",
+                      headers={"Content-Type": "text/plain"})  # fmt: skip
+        site.add("acme.test", "/robots.txt", robots)
+        site.html("acme.test", "/a", "a")
+        site.html("acme.test", "/b", "b")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(fetcher.fetch, ["http://acme.test/a", "http://acme.test/b"]))
+
+    times = sorted(t for _, path, t in site.hits if path in ("/a", "/b"))
+    assert times[1] - times[0] >= 0.99  # the site asked for a second between requests
 
 
 def test_slow_server_times_out() -> None:

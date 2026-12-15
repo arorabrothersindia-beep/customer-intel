@@ -91,6 +91,24 @@ def test_a_redirect_off_the_site_is_not_kept_and_the_cap_is_thirty() -> None:
     assert priority("https://acme.com/our-products") > priority("https://acme.com/blog/x")
 
 
+def test_fetching_three_at_a_time_keeps_the_same_pages_in_the_same_order() -> None:
+    one = crawl_site(SiteFetcher(_site()), "https://acme.com/")
+    three = crawl_site(SiteFetcher(_site()), "https://acme.com/", parallel=3)
+    assert [p.url for p in three] == [p.url for p in one]
+
+
+def test_the_crawl_stops_after_six_failed_links() -> None:
+    # D144: a site whose links are mostly files gives up after six, keeping what it has.
+    files = "".join(f'<a href="/about-file-{i}">About file {i}</a>' for i in range(10))
+    home = _page("https://acme.com/", f"<nav>{files}</nav><h1>Acme</h1>")
+    fetcher = SiteFetcher({"https://acme.com/": home})
+
+    pages = crawl_site(fetcher, "https://acme.com/", max_pages=12, parallel=3)
+
+    assert [p.url for p in pages] == ["https://acme.com/"]
+    assert len(fetcher.calls) <= 1 + 6 + 2  # two may already be loading at the sixth
+
+
 def test_the_crawl4ai_adapter_reads_rendered_html_and_reports_failures() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         url = json.loads(request.content)["urls"][0]

@@ -278,6 +278,7 @@ def crawl_step(ctx: StepContext) -> StepResult:
         customer.resolved_website,
         max_pages=ctx.settings.crawl_max_pages,
         first=_as_fetched(home) if home is not None and recent else None,
+        parallel=ctx.settings.crawler_host_concurrency,
     )
     for crawled in pages:
         stored = _stored(ctx, crawled.page.final_url)

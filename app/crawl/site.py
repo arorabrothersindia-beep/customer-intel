@@ -12,6 +12,8 @@ import ipaddress
 import re
 import threading
 import time
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, cast
 from urllib.parse import urlsplit, urlunsplit
@@ -24,6 +26,9 @@ from app.crawl.netguard import Resolver, is_public_address, system_resolver
 
 MAX_PAGES = 30
 MAX_DEPTH = 3
+# Links that fail (a PDF behind an ordinary link, a dead page) are skipped; after this many the
+# crawl keeps what it has, rather than spend seconds on each of a long list of files (D144).
+MAX_FAILURES = 6
 
 # (pattern in the path or link text, priority): higher is fetched sooner.
 _PRIORITY: tuple[tuple[str, int], ...] = (
@@ -75,11 +80,15 @@ def crawl_site(
     *,
     max_pages: int = MAX_PAGES,
     first: FetchResult | None = None,
+    parallel: int = 1,
 ) -> list[CrawledPage]:
     """Fetch up to `max_pages` pages of the site at `start_url`, best pages first.
 
     `first` is the already-fetched homepage, so it isn't fetched twice. Failures are skipped:
-    a page that won't load is a smaller report, never an error.
+    a page that won't load is a smaller report, never an error. `parallel` pages are fetched
+    at once, the next best starting as the oldest is read; the fetcher keeps each site's pace
+    (D144). Pages are read in the order they were picked, so the result does not depend on
+    which loads first.
     """
     max_pages = max(1, min(max_pages, MAX_PAGES))
     site = _host(start_url)
@@ -117,12 +126,36 @@ def crawl_site(
             visit(start_url, fetcher.fetch(start_url), 0)
         except FetchError:
             return []
-    while frontier and len(pages) < max_pages:
-        _neg, depth, _order, url = heapq.heappop(frontier)
+
+    def get(url: str) -> FetchResult | None:
         try:
-            visit(url, fetcher.fetch(url), depth)
+            return fetcher.fetch(url)
         except FetchError:
-            continue
+            return None
+
+    # A rolling window (D144): up to `parallel` pages loading; the oldest is read first, and as
+    # each is read the next best link starts, so one slow page does not hold the others back.
+    width = max(1, parallel)
+    failures = 0
+    loading: deque[tuple[int, str, Future[FetchResult | None]]] = deque()
+    with ThreadPoolExecutor(max_workers=width) as pool:
+        while True:
+            while (
+                frontier
+                and len(loading) < width
+                and len(pages) + len(loading) < max_pages
+                and failures < MAX_FAILURES
+            ):
+                _neg, depth, _order, url = heapq.heappop(frontier)
+                loading.append((depth, url, pool.submit(get, url)))
+            if not loading:
+                break
+            depth, url, job = loading.popleft()
+            page = job.result()
+            if page is None or page.status >= 400:
+                failures += 1
+            if page is not None and len(pages) < max_pages:
+                visit(url, page, depth)
     return pages
 
 

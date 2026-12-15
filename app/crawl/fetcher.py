@@ -1,7 +1,9 @@
 """Polite, SSRF-safe page fetcher for customer websites.
 
 Rules: http/https on default ports only, no credentials in URLs, every redirect hop
-re-validated, robots.txt obeyed, one request per host per interval, body and time capped.
+re-validated, robots.txt obeyed, at most `host_concurrency` requests open to a host and a new
+one started at most once per interval (or per the site's robots.txt Crawl-delay, if longer),
+body and time capped.
 """
 
 import re
@@ -66,8 +68,10 @@ class PageFetcher(Protocol):
 
 @dataclass
 class _HostState:
-    lock: threading.Lock = field(default_factory=threading.Lock)
-    last_request: float = 0.0
+    slots: threading.Semaphore  # requests open to the host at once
+    pace: threading.Lock = field(default_factory=threading.Lock)  # guards next_start
+    next_start: float = 0.0  # when the next request to the host may start
+    robots_lock: threading.Lock = field(default_factory=threading.Lock)
     robots: RobotFileParser | None = None
     robots_fetched_at: float = 0.0
 
@@ -97,6 +101,7 @@ class Fetcher:
         host_interval: float,
         backend: GuardedBackend | None = None,
         robots_ttl: float = 3600.0,
+        host_concurrency: int = 1,
     ) -> None:
         self.user_agent = user_agent
         self.max_bytes = max_bytes
@@ -104,6 +109,7 @@ class Fetcher:
         self.max_redirects = max_redirects
         self.host_interval = host_interval
         self.robots_ttl = robots_ttl
+        self.host_concurrency = max(1, host_concurrency)
         self._pool = httpcore.ConnectionPool(
             ssl_context=ssl.create_default_context(),
             network_backend=backend or GuardedBackend(),
@@ -123,7 +129,9 @@ class Fetcher:
         for _ in range(self.max_redirects + 1):
             if not self.allowed_by_robots(current):
                 raise FetchError("disallowed by robots.txt", current)
-            status, headers, body, truncated = self._get(current, deadline)
+            # A redirect is followed at once, as a browser does: it is one page, not another
+            # request to space out (D144).
+            status, headers, body, truncated = self._get(current, deadline, paced=not redirects)
             location = headers.get("location")
             if status in (301, 302, 303, 307, 308) and location:
                 redirects.append(current)
@@ -146,11 +154,12 @@ class Fetcher:
     def allowed_by_robots(self, url: str) -> bool:
         parts = urlsplit(url)
         state = self._host(parts.scheme, parts.netloc)
-        now = time.monotonic()
-        if state.robots is None or now - state.robots_fetched_at > self.robots_ttl:
-            state.robots = self._load_robots(f"{parts.scheme}://{parts.netloc}/robots.txt")
-            state.robots_fetched_at = now
-        return state.robots.can_fetch(self.user_agent, url)
+        with state.robots_lock:  # pages fetched together read robots.txt once
+            now = time.monotonic()
+            if state.robots is None or now - state.robots_fetched_at > self.robots_ttl:
+                state.robots = self._load_robots(f"{parts.scheme}://{parts.netloc}/robots.txt")
+                state.robots_fetched_at = now
+            return state.robots.can_fetch(self.user_agent, url)
 
     def _load_robots(self, robots_url: str) -> RobotFileParser:
         parser = RobotFileParser(robots_url)
@@ -168,15 +177,36 @@ class Fetcher:
     def _host(self, scheme: str, netloc: str) -> _HostState:
         key = f"{scheme}://{netloc.lower()}"
         with self._hosts_lock:
-            return self._hosts.setdefault(key, _HostState())
+            state = self._hosts.get(key)
+            if state is None:
+                state = self._hosts[key] = _HostState(threading.Semaphore(self.host_concurrency))
+            return state
 
-    def _get(self, url: str, deadline: float) -> tuple[int, dict[str, str], bytes, bool]:
+    def _interval(self, state: _HostState) -> float:
+        """Seconds between request starts: ours, or the site's Crawl-delay if it asks for more."""
+        delay = state.robots.crawl_delay(self.user_agent) if state.robots is not None else None
+        try:
+            return max(self.host_interval, float(delay or 0))
+        except (TypeError, ValueError):
+            return self.host_interval
+
+    def _wait_turn(self, state: _HostState) -> None:
+        """Take the host's next start time, then sleep until it (D144)."""
+        with state.pace:
+            now = time.monotonic()
+            start = max(now, state.next_start)
+            state.next_start = start + self._interval(state)
+        if start > now:
+            time.sleep(start - now)
+
+    def _get(
+        self, url: str, deadline: float, *, paced: bool = True
+    ) -> tuple[int, dict[str, str], bytes, bool]:
         parts = urlsplit(url)
         state = self._host(parts.scheme, parts.netloc)
-        with state.lock:  # one request per host at a time, spaced by host_interval
-            wait = state.last_request + self.host_interval - time.monotonic()
-            if wait > 0:
-                time.sleep(wait)
+        with state.slots:  # at most host_concurrency requests open to the host
+            if paced:
+                self._wait_turn(state)
             try:
                 return self._request(url, deadline)
             except FetchError as exc:
@@ -184,10 +214,8 @@ class Fetcher:
                 # connection or an unknown domain would only fail again.
                 if not exc.transient or deadline - time.monotonic() < 2 * self.host_interval:
                     raise
-                time.sleep(self.host_interval)
+                self._wait_turn(state)
                 return self._request(url, deadline)
-            finally:
-                state.last_request = time.monotonic()
 
     def _request(self, url: str, deadline: float) -> tuple[int, dict[str, str], bytes, bool]:
         remaining = deadline - time.monotonic()

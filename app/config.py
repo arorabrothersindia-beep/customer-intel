@@ -121,7 +121,10 @@ class Settings(BaseSettings):
     crawler_max_bytes: int = 2 * 1024 * 1024
     crawler_timeout_seconds: float = 15.0
     crawler_max_redirects: int = 5
-    crawler_domain_interval_seconds: float = 1.0  # one request a second per site
+    crawler_domain_interval_seconds: float = 1.0  # a new request at most once a second per site
+    # Pages of one site loading at once (D144): each takes seconds, so one at a time made a
+    # 12-page crawl take close to a minute. Browsers open about six.
+    crawler_host_concurrency: int = Field(default=3, ge=1, le=6)
 
     # Worker / queue
     worker_concurrency: int = 8

@@ -48,6 +48,7 @@ def make_fetcher(settings: Settings) -> Fetcher:
         timeout=settings.crawler_timeout_seconds,
         max_redirects=settings.crawler_max_redirects,
         host_interval=settings.crawler_domain_interval_seconds,
+        host_concurrency=settings.crawler_host_concurrency,
     )
 
 
